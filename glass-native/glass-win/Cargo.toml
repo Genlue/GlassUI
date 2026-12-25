@@ -1,0 +1,9 @@
+[package]
+name = "glass-win"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glass-core.workspace = true
+windows.workspace = true

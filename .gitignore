@@ -1,0 +1,16 @@
+# Build artifacts
+glass-native/target/
+glass-native/target-*/
+glass-native/shots/
+**/build/
+**/.gradle/
+**/.idea/
+*.log
+*.iml
+*.exp
+*.pdb
+local.properties
+
+# Local upstream reference checkouts (exported cleanly under android-overlay/)
+/LiquidTab/
+/miuix/

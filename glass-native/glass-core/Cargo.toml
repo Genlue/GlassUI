@@ -1,0 +1,9 @@
+[package]
+name = "glass-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "glass_core"
+crate-type = ["rlib", "cdylib"]
