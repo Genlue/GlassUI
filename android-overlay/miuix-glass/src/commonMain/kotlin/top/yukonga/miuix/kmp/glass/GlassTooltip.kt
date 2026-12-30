@@ -27,12 +27,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.material.GlassSurfaceRole
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
@@ -50,7 +53,7 @@ fun GlassTooltipBox(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     hoverDelayMillis: Long = 380L,
-    glass: LiquidGlass = LiquidGlass.Overlay,
+    glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Popover),
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -74,6 +77,7 @@ fun GlassTooltipBox(
 
     Box(
         modifier = modifier
+            .semantics { if (text.isNotBlank()) contentDescription = text }
             .hoverable(interactionSource)
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -107,7 +111,7 @@ fun GlassTooltip(
     text: String,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    glass: LiquidGlass = LiquidGlass.Overlay,
+    glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Popover),
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val shape = remember { LiquidSquircleShape(CornerSize(50), LiquidGlassTokens.CornerSmoothing) }
@@ -116,8 +120,8 @@ fun GlassTooltip(
 
     AnimatedVisibility(
         visible = true,
-        enter = fadeIn(spring(stiffness = 600f)) + scaleIn(spring(stiffness = 500f), initialScale = 0.90f),
-        exit = fadeOut(spring(stiffness = 600f)) + scaleOut(spring(stiffness = 500f), targetScale = 0.92f),
+        enter = fadeIn(GlassMotion.tooltipEnter()) + scaleIn(GlassMotion.tooltipEnter(), initialScale = 0.92f),
+        exit = fadeOut(GlassMotion.tooltipExit()) + scaleOut(GlassMotion.tooltipExit(), targetScale = 0.94f),
     ) {
         Box(
             modifier = modifier

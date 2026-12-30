@@ -26,8 +26,8 @@ data class GlassShadow(
 )
 
 /**
- * Predefined shadows tuned to LiquidTab's crisp floating capsule language
- * (`10 dp` radius, light `0.19f` / dark `0.14f` ambient falloff).
+ * Predefined shadows tuned to iOS 27 / v1.0.0 airy floating capsule language
+ * (`7.5 dp` radius, light `0.055f` / dark `0.065f` ambient falloff).
  */
 object GlassShadows {
 
@@ -36,21 +36,21 @@ object GlassShadows {
 
     /** Low-elevation floating surface shadow. */
     @Stable
-    val Low: GlassShadow = GlassShadow(Subtle, 0f, 0f, 24f, 0.5f)
+    val Low: GlassShadow = GlassShadow(Subtle, 0f, 0f, 18f, 0.5f)
 
-    /** Standard floating panel shadow (10 dp ambient). */
+    /** Standard floating panel shadow (7.5 dp airy ambient at 3x source density). */
     @Stable
-    val Regular: GlassShadow = GlassShadow(Ambient, 0f, 0f, 30f, 0.5f)
+    val Regular: GlassShadow = GlassShadow(Ambient, 0f, 0f, 22.5f, 0.5f)
 
     /** Elevated floating surface shadow. */
     @Stable
-    val High: GlassShadow = GlassShadow(Ambient, 0f, 4f, 42f, 0.5f)
+    val High: GlassShadow = GlassShadow(Color(0f, 0f, 0f, 0.11f), 0f, 3f, 30f, 0.5f)
 
     /** Dialog shadow over a dimmed page. */
     @Stable
-    val ExtraHigh: GlassShadow = GlassShadow(Color(0f, 0f, 0f, 0.22f), 0f, 18f, 60f, 0.5f)
+    val ExtraHigh: GlassShadow = GlassShadow(Color(0f, 0f, 0f, 0.16f), 0f, 12f, 45f, 0.5f)
 
-    /** Floating bar / pill / control shadow (LiquidTab 10 dp ambient). */
+    /** Floating bar / pill / control shadow (7.5 dp airy ambient). */
     @Stable
-    val Float: GlassShadow = GlassShadow(Ambient, 0f, 0f, 30f, 0.5f)
+    val Float: GlassShadow = GlassShadow(Ambient, 0f, 0f, 22.5f, 0.5f)
 }

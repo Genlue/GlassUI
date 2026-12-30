@@ -3,7 +3,7 @@
 //! - `SidebarToggleCapsule`: unified Liquid Glass pill gliding smoothly from sidebar top-right to traffic lights
 //! - `DockedSidebar`: clean opaque macOS sidebar surface (`#ECEEF2` / `#15161A`) included in `pool.page`
 
-use glass_core::{ColorF, Rect};
+use glass_core::{ColorF, GlassSurfaceRole, Rect};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::Direct2D::D2D1_ELLIPSE;
 use windows::Win32::Graphics::DirectWrite::{
@@ -14,7 +14,8 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows_numerics::Vector2;
 
 use crate::primitives::{
-    draw_icon, draw_text, fill_rect, fill_rrect, scale_about_center, stroke_rrect, GlassContext, Icon,
+    concentric_radius, draw_icon, draw_text, fill_rect, fill_rrect, press_intensity, press_veil,
+    scale_about_center, stroke_rrect, GlassContext, Icon,
 };
 
 pub struct TrafficLights;
@@ -123,8 +124,8 @@ impl TrafficLights {
                 // 5) Pure vertical top/bottom Liquid Glass specular rim (ZERO left/right glow!)
                 let rim_ell = D2D1_ELLIPSE {
                     point: Vector2 { X: cx, Y: cy },
-                    radiusX: rad - 0.5,
-                    radiusY: rad - 0.5,
+                    radiusX: rad - 0.35,
+                    radiusY: rad - 0.35,
                 };
                 if let Some(rim_g) = crate::primitives::make_linear_gradient(
                     engine,
@@ -132,35 +133,37 @@ impl TrafficLights {
                     (cx, cy + rad),
                     &[
                         (0.0, top_rim.with_alpha(0.95)),
-                        (0.32, top_rim.with_alpha(0.18)),
+                        (0.28, top_rim.with_alpha(0.16)),
                         (0.50, ColorF::TRANSPARENT),
-                        (0.68, bot_rim.with_alpha(0.22)),
+                        (0.72, bot_rim.with_alpha(0.18)),
                         (1.0, bot_rim.with_alpha(0.95)),
                     ],
                 ) {
-                    unsafe { engine.d2d_dc.DrawEllipse(&rim_ell, &rim_g, 1.05, None) };
+                    unsafe { engine.d2d_dc.DrawEllipse(&rim_ell, &rim_g, 0.85, None) };
                 }
-                // 5b) Per-color darkened outer contour line emphasizing left/right bead silhouette
-                // while yielding softly at top/bottom so the caustic specular rims stay luminous!
-                let side_a = if is_dark { 0.62 } else { 0.48 };
+                // 5b) Per-color crisp outer side contour: pushed outward closer to the true edge,
+                // elongated vertically, thinner (0.45 dp), and sharper for authentic Liquid Glass bite!
+                let side_a = if is_dark { 0.82 } else { 0.66 };
                 let outer_ell = D2D1_ELLIPSE {
                     point: Vector2 { X: cx, Y: cy },
-                    radiusX: rad - 0.15,
-                    radiusY: rad - 0.15,
+                    radiusX: rad + 0.12,
+                    radiusY: rad + 0.12,
                 };
                 if let Some(dark_g) = crate::primitives::make_linear_gradient(
                     engine,
                     (cx, cy - rad),
                     (cx, cy + rad),
                     &[
-                        (0.0, side_dark.with_alpha(side_a * 0.18)),
-                        (0.28, side_dark.with_alpha(side_a * 0.72)),
+                        (0.0, side_dark.with_alpha(0.0)),
+                        (0.08, side_dark.with_alpha(side_a * 0.42)),
+                        (0.18, side_dark.with_alpha(side_a * 0.92)),
                         (0.50, side_dark.with_alpha(side_a)),
-                        (0.72, side_dark.with_alpha(side_a * 0.72)),
-                        (1.0, side_dark.with_alpha(side_a * 0.18)),
+                        (0.82, side_dark.with_alpha(side_a * 0.92)),
+                        (0.92, side_dark.with_alpha(side_a * 0.42)),
+                        (1.0, side_dark.with_alpha(0.0)),
                     ],
                 ) {
-                    unsafe { engine.d2d_dc.DrawEllipse(&outer_ell, &dark_g, 0.75, None) };
+                    unsafe { engine.d2d_dc.DrawEllipse(&outer_ell, &dark_g, 0.45, None) };
                 }
                 // 6) Bold rounded hover glyphs synchronized across all 3 beads
                 if hover_group {
@@ -182,20 +185,22 @@ impl TrafficLights {
                     }
                 }
             } else {
-                // Unfocused Liquid Glass smoked monochrome bead (measured from Image 4!)
+                // Unfocused Liquid Glass smoked monochrome bead at 50% opacity:
+                // Light mode deepened (#A8A8B0 -> #94949D) & dark mode lightened (#8A8A90 -> #76767C).
+                let unfocused_layer = engine.push_opacity_layer(0.50);
                 let (u_top, u_bot, rim_top, rim_bot) = if is_dark {
                     (
-                        ColorF::from_hex(0x515052),
-                        ColorF::from_hex(0x484748),
-                        ColorF::from_hex(0x8B8A8B).with_alpha(0.92),
-                        ColorF::from_hex(0x848484).with_alpha(0.88),
+                        ColorF::from_hex(0x8A8A90),
+                        ColorF::from_hex(0x76767C),
+                        ColorF::rgba(1.0, 1.0, 1.0, 0.72),
+                        ColorF::rgba(1.0, 1.0, 1.0, 0.56),
                     )
                 } else {
                     (
-                        ColorF::from_hex(0xD8D8DD),
-                        ColorF::from_hex(0xCBCBD0),
-                        ColorF::rgba(1.0, 1.0, 1.0, 0.90),
-                        ColorF::rgba(1.0, 1.0, 1.0, 0.72),
+                        ColorF::from_hex(0xA8A8B0),
+                        ColorF::from_hex(0x94949D),
+                        ColorF::rgba(1.0, 1.0, 1.0, 0.74),
+                        ColorF::rgba(1.0, 1.0, 1.0, 0.55),
                     )
                 };
                 if let Some(ug) = crate::primitives::make_linear_gradient(
@@ -226,10 +231,11 @@ impl TrafficLights {
                     unsafe { engine.d2d_dc.DrawEllipse(&rim_ell, &rim_g, 1.0, None) };
                 }
                 if !is_dark {
-                    if let Ok(ob) = engine.brush(ColorF::rgba(0.0, 0.0, 0.0, 0.10)) {
-                        unsafe { engine.d2d_dc.DrawEllipse(&ell, &ob, 0.65, None) };
+                    if let Ok(ob) = engine.brush(ColorF::rgba(0.0, 0.0, 0.0, 0.22)) {
+                        unsafe { engine.d2d_dc.DrawEllipse(&ell, &ob, 0.75, None) };
                     }
                 }
+                engine.pop_opacity_layer(unfocused_layer);
             }
         }
         engine.end_d2d();
@@ -247,29 +253,42 @@ impl SidebarToggleCapsule {
         sidebar_open: bool,
         press_scale: f32,
     ) {
+        let press_t = press_intensity(press_scale);
         let r = scale_about_center(rect, press_scale);
+        let rad = ctx.corner_radius(GlassSurfaceRole::Chrome, r);
+        let tint = ctx.tint.with_alpha((ctx.tint.a + 0.12 * press_t).min(1.0));
         engine.draw_glass_dp(
             ctx.backdrop,
             r,
-            r.h * 0.5,
+            rad,
             &ctx.glass,
             ctx.is_dark,
             ctx.appears_active,
             true,
             (0.0, 0.0),
-            Some(ctx.tint),
+            Some(tint),
         );
         engine.begin_d2d(None, None);
-        // Subtle macOS 27 gray capsule outer rim (#EAEAEA light / #737373 top dark).
-        let rim = if ctx.is_dark {
-            ColorF::rgba(1.0, 1.0, 1.0, 0.16)
+        if press_t > 0.01 {
+            fill_rrect(engine, r, rad, press_veil(ctx.is_dark, press_t));
+        }
+        if !engine.apple_edge.enabled {
+            let rim = if ctx.is_dark {
+                ColorF::rgba(1.0, 1.0, 1.0, 0.20)
+            } else {
+                ColorF::rgba(0.0, 0.0, 0.0, 0.115)
+            };
+            stroke_rrect(engine, Rect::new(r.x + 0.15, r.y + 0.15, r.w - 0.3, r.h - 0.3), (rad - 0.15).max(0.0), rim, 0.55);
+        }
+        let fg = if sidebar_open {
+            ctx.txt_primary()
+        } else if ctx.appears_active {
+            ctx.accent
         } else {
-            ColorF::rgba(0.0, 0.0, 0.0, 0.09)
+            ctx.txt_secondary()
         };
-        stroke_rrect(engine, Rect::new(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0), (r.h - 1.0) * 0.5, rim, 0.85);
-        let fg = if sidebar_open { ctx.txt_primary() } else { ctx.accent };
         if let Ok(b) = engine.brush(fg) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Columns, r.center_x(), r.center_y(), 15.0, 1.7, &b);
+            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Columns, r.center_x(), r.center_y(), 15.0 * (1.0 - 0.08 * press_t), 1.7, &b);
         }
         engine.end_d2d();
     }
@@ -291,39 +310,54 @@ impl HistoryNavCapsule {
         pressed_side: Option<usize>,
         press_scale: f32,
     ) {
+        let press_t = match pressed_side {
+            Some(_) => press_intensity(press_scale),
+            None => 0.0,
+        };
         let s = match pressed_side {
-            Some(_) => 0.96 + 0.04 * press_scale,
+            Some(_) => 1.0 + (press_scale - 1.0) * 0.65,
             None => 1.0,
         };
         let r = scale_about_center(rect, s);
+        let rad = ctx.corner_radius(GlassSurfaceRole::Chrome, r);
+        let tint = ctx.tint.with_alpha((ctx.tint.a + 0.10 * press_t).min(1.0));
         engine.draw_glass_dp(
             ctx.backdrop,
             r,
-            r.h * 0.5,
+            rad,
             &ctx.glass,
             ctx.is_dark,
             ctx.appears_active,
             true,
             (0.0, 0.0),
-            Some(ctx.tint),
+            Some(tint),
         );
         engine.begin_d2d(None, None);
-        let rim = if ctx.is_dark {
-            ColorF::rgba(1.0, 1.0, 1.0, 0.16)
-        } else {
-            ColorF::rgba(0.0, 0.0, 0.0, 0.09)
-        };
-        stroke_rrect(engine, Rect::new(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0), (r.h - 1.0) * 0.5, rim, 0.85);
+        if !engine.apple_edge.enabled {
+            let rim = if ctx.is_dark {
+                ColorF::rgba(1.0, 1.0, 1.0, 0.20)
+            } else {
+                ColorF::rgba(0.0, 0.0, 0.0, 0.115)
+            };
+            stroke_rrect(engine, Rect::new(r.x + 0.15, r.y + 0.15, r.w - 0.3, r.h - 0.3), (rad - 0.15).max(0.0), rim, 0.55);
+        }
 
         let half_w = r.w * 0.5;
         let left_r = Rect::new(r.x, r.y, half_w, r.h);
         let right_r = Rect::new(r.x + half_w, r.y, half_w, r.h);
 
-        if can_back && hovered_side == Some(0) {
-            fill_rrect(engine, Rect::new(left_r.x + 3.0, left_r.y + 3.0, left_r.w - 4.0, left_r.h - 6.0), (r.h - 6.0) * 0.5, ctx.subtle_fill());
+        let left_pill = Rect::new(left_r.x + 3.0, left_r.y + 3.0, left_r.w - 4.0, left_r.h - 6.0);
+        let right_pill = Rect::new(right_r.x + 1.0, right_r.y + 3.0, right_r.w - 4.0, right_r.h - 6.0);
+        let pill_rad = concentric_radius(rad, 3.0, left_pill);
+        if pressed_side == Some(0) && press_t > 0.01 {
+            fill_rrect(engine, left_pill, pill_rad, press_veil(ctx.is_dark, press_t));
+        } else if can_back && hovered_side == Some(0) {
+            fill_rrect(engine, left_pill, pill_rad, ctx.subtle_fill());
         }
-        if can_forward && hovered_side == Some(1) {
-            fill_rrect(engine, Rect::new(right_r.x + 1.0, right_r.y + 3.0, right_r.w - 4.0, right_r.h - 6.0), (r.h - 6.0) * 0.5, ctx.subtle_fill());
+        if pressed_side == Some(1) && press_t > 0.01 {
+            fill_rrect(engine, right_pill, pill_rad, press_veil(ctx.is_dark, press_t));
+        } else if can_forward && hovered_side == Some(1) {
+            fill_rrect(engine, right_pill, pill_rad, ctx.subtle_fill());
         }
 
         // Crisp center divider matching macOS 27 segmented navigation pill
@@ -336,11 +370,13 @@ impl HistoryNavCapsule {
 
         let back_col = if can_back { ctx.txt_primary() } else { if ctx.is_dark { ColorF::rgba(0.68, 0.68, 0.70, 0.62) } else { ColorF::rgba(0.45, 0.45, 0.47, 0.55) } };
         let fwd_col = if can_forward { ctx.txt_primary() } else { if ctx.is_dark { ColorF::rgba(0.68, 0.68, 0.70, 0.62) } else { ColorF::rgba(0.45, 0.45, 0.47, 0.55) } };
+        let back_sz = if pressed_side == Some(0) { 13.0 * (1.0 - 0.14 * press_t) } else { 13.0 };
+        let fwd_sz = if pressed_side == Some(1) { 13.0 * (1.0 - 0.14 * press_t) } else { 13.0 };
         if let Ok(b) = engine.brush(back_col) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::ChevronLeft, left_r.center_x() + 0.5, left_r.center_y(), 13.0, 1.85, &b);
+            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::ChevronLeft, left_r.center_x() + 0.5, left_r.center_y(), back_sz, 1.85, &b);
         }
         if let Ok(b) = engine.brush(fwd_col) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::ChevronRight, right_r.center_x() - 0.5, right_r.center_y(), 13.0, 1.85, &b);
+            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::ChevronRight, right_r.center_x() - 0.5, right_r.center_y(), fwd_sz, 1.85, &b);
         }
         engine.end_d2d();
     }
@@ -369,16 +405,17 @@ impl DockedSidebar {
         item_rects: &[Rect],
         active_index: usize,
         hovered_index: Option<usize>,
-        pressed_index: Option<usize>,
-        press_scale: f32,
         pill_top: f32,
         pill_bot: f32,
         scroll_y: f32,
+        transparent_bg: bool,
     ) -> f32 {
         if panel.w < 20.0 {
             return 0.0;
         }
-        fill_rect(engine, panel, ctx.theme.sidebar_bg(ctx.is_dark));
+        if !transparent_bg {
+            fill_rect(engine, panel, ctx.theme.sidebar_bg(ctx.is_dark));
+        }
         fill_rect(engine, Rect::new(panel.right() - 1.0, 0.0, 1.0, panel.h), ctx.separator());
 
         let txt_pri = ctx.txt_primary();
@@ -392,10 +429,16 @@ impl DockedSidebar {
         }
 
         // Brand mark scrolls naturally under the top progressive Gaussian blur pyramid!
+        // Desaturates cleanly when window loses focus (`!ctx.appears_active`).
         let logo_y = 56.0 - scroll_y;
         let logo = Rect::new(panel.x + 16.0, logo_y, 24.0, 24.0);
         fill_rrect(engine, logo, 7.0, ctx.subtle_fill());
-        if let Ok(ab) = engine.brush(ctx.accent) {
+        let brand_ic_col = if ctx.appears_active {
+            ctx.accent
+        } else {
+            txt_sec
+        };
+        if let Ok(ab) = engine.brush(brand_ic_col) {
             draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Sparkle, logo.center_x(), logo.center_y(), 13.0, 1.85, &ab);
         }
         draw_text(engine, brand, Rect::new(logo.right() + 9.0, logo_y, panel.w - 66.0, 24.0), 13.5, DWRITE_FONT_WEIGHT_BOLD, txt_pri, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
@@ -421,17 +464,24 @@ impl DockedSidebar {
             if !active && hovered_index == Some(i) {
                 fill_rrect(engine, r, 9.0, if ctx.is_dark { ColorF::rgba(1.0, 1.0, 1.0, 0.05) } else { ColorF::rgba(0.0, 0.0, 0.0, 0.032) });
             }
-            let rd = if pressed_index == Some(i) { scale_about_center(r, press_scale) } else { r };
-            let fg = if active { ctx.accent } else { txt_pri };
+            let fg = if active {
+                if ctx.appears_active {
+                    ctx.accent
+                } else {
+                    txt_pri.with_alpha(0.58)
+                }
+            } else {
+                txt_pri
+            };
             if let Ok(b) = engine.brush(fg) {
-                draw_icon(&engine.d2d_dc, &engine.d2d_factory, item.icon, rd.x + 18.0, rd.center_y(), 16.0, if active { 1.9 } else { 1.65 }, &b);
+                draw_icon(&engine.d2d_dc, &engine.d2d_factory, item.icon, r.x + 18.0, r.center_y(), 16.0, if active { 1.9 } else { 1.65 }, &b);
             }
-            draw_text(engine, item.label, Rect::new(rd.x + 36.0, rd.y, 92.0, rd.h), 13.0, if active { DWRITE_FONT_WEIGHT_SEMI_BOLD } else { DWRITE_FONT_WEIGHT_MEDIUM }, if active { txt_pri } else { txt_pri.with_alpha(0.84) }, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
-            draw_text(engine, item.label_en, Rect::new(rd.right() - 72.0, rd.y, 62.0, rd.h), 10.0, DWRITE_FONT_WEIGHT_NORMAL, txt_sec, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+            draw_text(engine, item.label, Rect::new(r.x + 36.0, r.y, 92.0, r.h), 13.0, if active { DWRITE_FONT_WEIGHT_SEMI_BOLD } else { DWRITE_FONT_WEIGHT_MEDIUM }, if active { txt_pri } else { txt_pri.with_alpha(0.84) }, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+            draw_text(engine, item.label_en, Rect::new(r.right() - 72.0, r.y, 62.0, r.h), 10.0, DWRITE_FONT_WEIGHT_NORMAL, txt_sec, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
         }
 
         // Additional macOS-style catalog sections so sidebar naturally demonstrates smooth scrolling & top pyramid blur!
-        let mut sy = 284.0 - scroll_y;
+        let mut sy = 324.0 - scroll_y;
         let groups: [(&str, &[(Icon, &str)]); 3] = [
             ("基础组件", &[
                 (Icon::Plus, "按钮与胶囊"),
@@ -473,10 +523,13 @@ impl DockedSidebar {
             engine.d2d_dc.PopAxisAlignedClip();
         }
 
-        // Pinned footer info over opaque sidebar surface
-        fill_rect(engine, Rect::new(panel.x, footer_y, panel.w - 1.0, panel.h - footer_y), ctx.theme.sidebar_bg(ctx.is_dark));
+        // Pinned footer info: when `transparent_bg == true`, the unified `SidebarVeil`
+        // (0.0 = fully transparent, 1.0 = fully opaque) already covers the entire sidebar cleanly.
+        if !transparent_bg {
+            fill_rect(engine, Rect::new(panel.x, footer_y, panel.w - 1.0, panel.h - footer_y), ctx.theme.sidebar_bg(ctx.is_dark));
+        }
         fill_rect(engine, Rect::new(panel.x + 16.0, footer_y, panel.w - 32.0, 1.0), ctx.separator());
-        draw_text(engine, "实底侧栏 · 顶部金字塔模糊", Rect::new(panel.x + 18.0, footer_y + 14.0, panel.w - 36.0, 18.0), 11.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, txt_pri.with_alpha(0.82), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+        draw_text(engine, if transparent_bg { "Smooth-U Liquid · 实时折射" } else { "实底侧栏 · 顶部金字塔模糊" }, Rect::new(panel.x + 18.0, footer_y + 14.0, panel.w - 36.0, 18.0), 11.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, txt_pri.with_alpha(0.82), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
         draw_text(engine, "Ctrl+B 折叠 · 滚轮上下滚动", Rect::new(panel.x + 18.0, footer_y + 34.0, panel.w - 36.0, 18.0), 10.5, DWRITE_FONT_WEIGHT_NORMAL, txt_sec, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
 
         (total_content_h - footer_y).max(0.0)

@@ -4,8 +4,8 @@ use std::ffi::CString;
 use std::path::Path;
 
 use glass_core::{
-    AutoContrastCB, BloomStrokeCB, BlurCB, ColorF, GlassLensCB, GlassUnionCB, LiquidGlass,
-    LiquidGlassTokens, Rect, ShadowCB, TopPyramidCB,
+    AppleGlassEdgeParams, AutoContrastCB, BloomStrokeCB, BlurCB, ColorF, GlassLensCB,
+    GlassUnionCB, LiquidGlass, LiquidGlassTokens, Rect, ShadowCB, TopPyramidCB,
 };
 use windows::core::{Interface, Result, HSTRING};
 use windows::Win32::Foundation::HWND;
@@ -36,19 +36,29 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_TEXTURE2D_DESC, D3D11_TEXTURE_ADDRESS_CLAMP,
     D3D11_USAGE_DYNAMIC, D3D11_USAGE_STAGING, D3D11_VIEWPORT, D3D11_BUFFER_DESC,
 };
-use windows::Win32::Graphics::DirectComposition::{
-    DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget, IDCompositionVisual,
+use windows::Win32::Graphics::Dxgi::{
+    IDXGIDevice, IDXGIFactory2, IDXGISurface, IDXGISwapChain1, DXGI_PRESENT,
+    DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG,
+    DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT,
+};
+use windows::Win32::System::WinRT::Composition::{
+    ICompositorDesktopInterop, ICompositorInterop,
+};
+use windows::UI::Composition::Desktop::DesktopWindowTarget;
+use windows::UI::Composition::{
+    Compositor, CompositionStretch, ContainerVisual, SpriteVisual,
+};
+use windows_numerics::{Vector2, Vector3};
+
+use crate::smooth_liquid::{
+    Bitmap as SmoothBitmap, Liquid as SmoothLiquid, Shape as SmoothShape, SmoothGlass,
+    SmoothPalette,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWriteCreateFactory, IDWriteFactory, DWRITE_FACTORY_TYPE_SHARED,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
-};
-use windows::Win32::Graphics::Dxgi::{
-    IDXGIDevice, IDXGIFactory2, IDXGISurface, IDXGISwapChain1, DXGI_PRESENT,
-    DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG,
-    DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT,
 };
 
 use crate::backdrop::{BackdropPool, GpuTarget};
@@ -130,12 +140,26 @@ pub struct GlassEngine {
     pub d3d_device: ID3D11Device,
     pub d3d_ctx: ID3D11DeviceContext,
     pub swapchain: IDXGISwapChain1,
-    _dcomp_device: IDCompositionDevice,
-    _dcomp_target: IDCompositionTarget,
-    _dcomp_visual: IDCompositionVisual,
+    _compositor: Compositor,
+    _comp_target: DesktopWindowTarget,
+    _comp_root: ContainerVisual,
+    /// Independent `Smooth-U` `Glass::Liquid` (`GpuLens` + own `IDXGISwapChain1`) mounted
+    /// directly behind the sidebar in `comp_root`!
+    sidebar_glass: Option<SmoothGlass>,
+    sidebar_wall: Option<std::rc::Rc<SmoothBitmap>>,
+    sidebar_mon_origin: (i32, i32),
+    sidebar_mon_size: (i32, i32),
+    _swapchain_visual: SpriteVisual,
+    /// `true` when the independent `Smooth-U` `Glass::Liquid` sidebar lens is live.
+    pub sidebar_liquid_ready: bool,
     pub backbuffer_tex: Option<ID3D11Texture2D>,
     pub backbuffer_rtv: Option<ID3D11RenderTargetView>,
     pub backbuffer_d2d: Option<ID2D1Bitmap1>,
+    /// Per-texture view cache for the flip-model swap chain's alternating back buffers
+    /// (keyed by raw texture pointer so each buffer allocates its views only once).
+    backbuffer_cache: Vec<(usize, ID3D11Texture2D, ID3D11RenderTargetView, ID2D1Bitmap1)>,
+    /// The buffer handed to the compositor by the most recent `Present` (source for `capture_png`).
+    last_presented_tex: Option<ID3D11Texture2D>,
 
     pub d2d_factory: ID2D1Factory1,
     pub d2d_device: ID2D1Device,
@@ -176,6 +200,14 @@ pub struct GlassEngine {
     pub height: u32,
     pub dpi: f32,
     pub dpi_scale: f32,
+    /// Verbatim AppleGlass-17 highlight & side-darkening parameters shared across all in-app glass.
+    pub apple_edge: AppleGlassEdgeParams,
+    /// Verbatim Smooth-U Liquid Glass optical parameters shared across all in-app glass & sidebar.
+    pub smooth_liquid: crate::smooth_liquid::Liquid,
+    /// Dedicated frost blur (dp, 0..=24) for the docked sidebar `GpuLens` (default 18.0 dp).
+    pub sidebar_frost_dp: f32,
+    /// When `true` (default), all in-app glass uses Smooth-U's `meniscusDeflect` + `aberrateSample`.
+    pub use_smooth_optics: bool,
 }
 
 impl GlassEngine {
@@ -223,15 +255,38 @@ impl GlassEngine {
         };
         let swapchain = unsafe { factory.CreateSwapChainForComposition(&d3d_device, &sc_desc, None)? };
 
-        // Bind swapchain to DirectComposition visual so per-pixel alpha reveals DWM Acrylic behind the sidebar!
-        let dcomp_device: IDCompositionDevice = unsafe { DCompositionCreateDevice(&dxgi_device)? };
-        let dcomp_target = unsafe { dcomp_device.CreateTargetForHwnd(hwnd, true)? };
-        let dcomp_visual = unsafe { dcomp_device.CreateVisual()? };
-        unsafe {
-            dcomp_visual.SetContent(&swapchain)?;
-            dcomp_target.SetRoot(&dcomp_visual)?;
-            dcomp_device.Commit()?;
+        // Bind swapchain via Windows.UI.Composition verbatim like `Smooth-U`'s `Glass::Liquid`:
+        // - Bottom layer: independent `SmoothGlass` (`GpuLens` + own `IDXGISwapChain1`, `Present(0, 0)`)
+        //   sampling a full-monitor `Bitmap` patched incrementally via `LiquidGpu::patch`!
+        // - Top layer: D3D11 swapchain visual with transparent sidebar & opaque content/inspector.
+        crate::smooth_liquid::ensure_dispatcher_queue()?;
+        let compositor = Compositor::new()?;
+        let desktop_interop: ICompositorDesktopInterop = compositor.cast()?;
+        let comp_target = unsafe { desktop_interop.CreateDesktopWindowTarget(hwnd, true)? };
+        let comp_root = compositor.CreateContainerVisual()?;
+        comp_root.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
+        comp_target.SetRoot(&comp_root)?;
+
+        let sidebar_glass = SmoothGlass::new(&compositor, (width as f32, height as f32))
+            .map_err(|e| {
+                eprintln!("SmoothGlass::new (sidebar) failed: {e:?}");
+                e
+            })
+            .ok();
+
+        let comp_interop: ICompositorInterop = compositor.cast()?;
+        let surface = unsafe { comp_interop.CreateCompositionSurfaceForSwapChain(&swapchain)? };
+        let sc_brush = compositor.CreateSurfaceBrushWithSurface(&surface)?;
+        sc_brush.SetStretch(CompositionStretch::Fill)?;
+        let swapchain_visual = compositor.CreateSpriteVisual()?;
+        swapchain_visual.SetBrush(&sc_brush)?;
+        swapchain_visual.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
+
+        let children = comp_root.Children()?;
+        if let Some(sg) = sidebar_glass.as_ref() {
+            children.InsertAtTop(&sg.root)?;
         }
+        children.InsertAtTop(&swapchain_visual)?;
 
         let d2d_factory: ID2D1Factory1 =
             unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)? };
@@ -243,6 +298,24 @@ impl GlassEngine {
         }
 
         let dwrite: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)? };
+
+        // Use symmetric natural grayscale rendering (zero ClearType fringing, zero grid-fitted
+        // stem jumping during smooth subpixel scrolling) while keeping the display's native gamma.
+        if let Ok(def_params) = unsafe { dwrite.CreateRenderingParams() } {
+            let gamma = unsafe { def_params.GetGamma() };
+            let contrast = unsafe { def_params.GetEnhancedContrast() };
+            if let Ok(smooth_params) = unsafe {
+                dwrite.CreateCustomRenderingParams(
+                    gamma,
+                    contrast,
+                    0.0,
+                    windows::Win32::Graphics::DirectWrite::DWRITE_PIXEL_GEOMETRY_FLAT,
+                    windows::Win32::Graphics::DirectWrite::DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
+                )
+            } {
+                unsafe { d2d_dc.SetTextRenderingParams(Some(&smooth_params)) };
+            }
+        }
 
         // Compile all HLSL shaders
         let vs_blob = compile_shader(shaders::FULLSCREEN_VS, "main", "vs_5_0")?;
@@ -371,12 +444,20 @@ impl GlassEngine {
             d3d_device,
             d3d_ctx,
             swapchain,
-            _dcomp_device: dcomp_device,
-            _dcomp_target: dcomp_target,
-            _dcomp_visual: dcomp_visual,
+            _compositor: compositor,
+            _comp_target: comp_target,
+            _comp_root: comp_root,
+            sidebar_glass,
+            sidebar_wall: None,
+            sidebar_mon_origin: (0, 0),
+            sidebar_mon_size: (0, 0),
+            _swapchain_visual: swapchain_visual,
+            sidebar_liquid_ready: false,
             backbuffer_tex: None,
             backbuffer_rtv: None,
             backbuffer_d2d: None,
+            backbuffer_cache: Vec::new(),
+            last_presented_tex: None,
             d2d_factory,
             d2d_device,
             d2d_dc,
@@ -410,15 +491,18 @@ impl GlassEngine {
             height,
             dpi,
             dpi_scale,
+            apple_edge: AppleGlassEdgeParams::default(),
+            smooth_liquid: crate::smooth_liquid::Liquid::default(),
+            sidebar_frost_dp: LiquidGlassTokens::SIDEBAR_LOCKED_FROST_DP,
+            use_smooth_optics: true,
         };
         engine.create_backbuffer_views()?;
         Ok(engine)
     }
 
-    fn create_backbuffer_views(&mut self) -> Result<()> {
-        let tex: ID3D11Texture2D = unsafe { self.swapchain.GetBuffer(0)? };
+    fn make_backbuffer_views(&self, tex: &ID3D11Texture2D) -> Result<(ID3D11RenderTargetView, ID2D1Bitmap1)> {
         let mut rtv: Option<ID3D11RenderTargetView> = None;
-        unsafe { self.d3d_device.CreateRenderTargetView(&tex, None, Some(&mut rtv))? };
+        unsafe { self.d3d_device.CreateRenderTargetView(tex, None, Some(&mut rtv))? };
         let surface: IDXGISurface = tex.cast()?;
         let props = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
@@ -431,10 +515,40 @@ impl GlassEngine {
             colorContext: std::mem::ManuallyDrop::new(None),
         };
         let d2d_bmp = unsafe { self.d2d_dc.CreateBitmapFromDxgiSurface(&surface, Some(&props))? };
+        Ok((rtv.unwrap(), d2d_bmp))
+    }
+
+    fn create_backbuffer_views(&mut self) -> Result<()> {
+        let tex: ID3D11Texture2D = unsafe { self.swapchain.GetBuffer(0)? };
+        let (rtv, d2d_bmp) = self.make_backbuffer_views(&tex)?;
         self.backbuffer_tex = Some(tex);
-        self.backbuffer_rtv = Some(rtv.unwrap());
+        self.backbuffer_rtv = Some(rtv);
         self.backbuffer_d2d = Some(d2d_bmp);
         Ok(())
+    }
+
+    /// Flip-model swap chains rotate their buffers on every `Present`, so `GetBuffer(0)` must be
+    /// re-acquired afterwards. Without this the cached RTV / D2D bitmap would keep pointing at the
+    /// buffer currently on screen (mid-draw snapshots = tearing/blank content while animating).
+    /// Views are cached per texture, so the two alternating buffers allocate only once.
+    fn rebind_backbuffer(&mut self) {
+        let Ok(tex) = (unsafe { self.swapchain.GetBuffer::<ID3D11Texture2D>(0) }) else {
+            return;
+        };
+        let ptr = tex.as_raw() as usize;
+        if self.backbuffer_tex.as_ref().map(|t| t.as_raw() as usize) == Some(ptr) {
+            return;
+        }
+        if let Some((_, t, rtv, d2d)) = self.backbuffer_cache.iter().find(|(p, ..)| *p == ptr) {
+            self.backbuffer_tex = Some(t.clone());
+            self.backbuffer_rtv = Some(rtv.clone());
+            self.backbuffer_d2d = Some(d2d.clone());
+        } else if let Ok((rtv, d2d)) = self.make_backbuffer_views(&tex) {
+            self.backbuffer_tex = Some(tex.clone());
+            self.backbuffer_rtv = Some(rtv.clone());
+            self.backbuffer_d2d = Some(d2d.clone());
+            self.backbuffer_cache.push((ptr, tex, rtv, d2d));
+        }
     }
 
     pub fn resize(&mut self, width: u32, height: u32, dpi: f32) -> Result<()> {
@@ -452,6 +566,8 @@ impl GlassEngine {
         self.backbuffer_d2d = None;
         self.backbuffer_rtv = None;
         self.backbuffer_tex = None;
+        self.backbuffer_cache.clear();
+        self.last_presented_tex = None;
         unsafe {
             self.swapchain
                 .ResizeBuffers(2, width, height, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SWAP_CHAIN_FLAG(0))?;
@@ -543,6 +659,45 @@ impl GlassEngine {
         }
     }
 
+    /// Pushes a hardware-accelerated Direct2D opacity layer (`0.0..=1.0`) for true
+    /// group fade-in / fade-out without double-blending overlapping elements.
+    /// Returns `true` if a layer was pushed (pair with `pop_opacity_layer`).
+    pub fn push_opacity_layer(&self, opacity: f32) -> bool {
+        let op = opacity.clamp(0.0, 1.0);
+        if op >= 0.999 {
+            return false;
+        }
+        unsafe {
+            let Ok(layer) = self.d2d_dc.CreateLayer(None) else {
+                return false;
+            };
+            let params = windows::Win32::Graphics::Direct2D::D2D1_LAYER_PARAMETERS1 {
+                contentBounds: windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F {
+                    left: f32::NEG_INFINITY,
+                    top: f32::NEG_INFINITY,
+                    right: f32::INFINITY,
+                    bottom: f32::INFINITY,
+                },
+                geometricMask: std::mem::ManuallyDrop::new(None),
+                maskAntialiasMode: windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                maskTransform: windows_numerics::Matrix3x2::identity(),
+                opacity: op,
+                opacityBrush: std::mem::ManuallyDrop::new(None),
+                layerOptions: windows::Win32::Graphics::Direct2D::D2D1_LAYER_OPTIONS1_NONE,
+            };
+            self.d2d_dc.PushLayer(&params, Some(&layer));
+        }
+        true
+    }
+
+    pub fn pop_opacity_layer(&self, pushed: bool) {
+        if pushed {
+            unsafe {
+                self.d2d_dc.PopLayer();
+            }
+        }
+    }
+
     /// Runs separable Gaussian blur + optional vibrancy saturation boost from `src` into `dst`.
     /// Uses `scratch` for the horizontal intermediate pass.
     pub fn blur_pass(
@@ -554,7 +709,11 @@ impl GlassEngine {
         saturation: f32,
     ) {
         let sigma = (radius_px * 0.65).max(0.0);
-        let taps = (sigma * 2.5).ceil().clamp(0.0, 24.0);
+        // Scale tap stride smoothly for wide blurs so ANY radius (0..40+ dp) stays continuous
+        // on full-res targets without tap clamping or discrete half-res switching jumps.
+        let step = (sigma / 9.5).max(1.0);
+        let sigma_eff = sigma / step;
+        let taps = (sigma_eff * 2.5).ceil().clamp(0.0, 24.0);
         let sw = scratch.width as f32;
         let sh = scratch.height as f32;
         let dw = dst.width as f32;
@@ -580,8 +739,8 @@ impl GlassEngine {
 
         // Horizontal pass: src -> scratch (saturation applied on vertical pass only)
         let cb_h = BlurCB {
-            dir_and_tex: [1.0, 0.0, 1.0 / sw, 1.0 / sh],
-            params: [sigma, taps, 1.0, 1.0],
+            dir_and_tex: [step, 0.0, 1.0 / sw, 1.0 / sh],
+            params: [sigma_eff, taps, 1.0, 1.0],
         };
         upload_cb(&self.d3d_ctx, &self.cb_blur, &cb_h);
         self.unbind_srvs();
@@ -595,8 +754,8 @@ impl GlassEngine {
 
         // Vertical pass: scratch -> dst (applies vibrancy saturation boost once)
         let cb_v = BlurCB {
-            dir_and_tex: [0.0, 1.0, 1.0 / dw, 1.0 / dh],
-            params: [sigma, taps, saturation, 1.0],
+            dir_and_tex: [0.0, step, 1.0 / dw, 1.0 / dh],
+            params: [sigma_eff, taps, saturation, 1.0],
         };
         upload_cb(&self.d3d_ctx, &self.cb_blur, &cb_v);
         self.unbind_srvs();
@@ -610,7 +769,116 @@ impl GlassEngine {
         self.unbind_srvs();
     }
 
-    /// Clears the swapchain backbuffer to `[r, g, b, a]` (use alpha=0 for DWM Acrylic reveal regions).
+    /// Initializes / resizes the full-monitor `Smooth-U` `Bitmap` backing the independent
+    /// `sidebar_glass` (`GpuLens`) visual (verbatim `Glass::Liquid` architecture).
+    pub fn ensure_sidebar_liquid_wall(
+        &mut self,
+        mon_origin: (i32, i32),
+        mon_size: (i32, i32),
+        dark: bool,
+    ) {
+        let (mw, mh) = (mon_size.0.max(4), mon_size.1.max(4));
+        let same = self.sidebar_mon_origin == mon_origin
+            && self.sidebar_mon_size == (mw, mh)
+            && self.sidebar_wall.is_some();
+        if same {
+            return;
+        }
+        let fill = if dark { 28u8 } else { 236u8 };
+        let wall = SmoothBitmap::new(mw as u32, mh as u32, vec![fill; mw as usize * mh as usize * 4]);
+        self.sidebar_mon_origin = mon_origin;
+        self.sidebar_mon_size = (mw, mh);
+        self.sidebar_wall = Some(wall.clone());
+        self.sidebar_liquid_ready = false;
+        if let Some(sg) = self.sidebar_glass.as_ref() {
+            let pal = SmoothPalette::liquid(dark, 0.50);
+            if let Err(e) = sg.resize_overlay(mw as f32, mh as f32) {
+                eprintln!("sidebar_glass resize_overlay failed: {e:?}");
+            }
+            if let Err(e) = sg.style(self.smooth_liquid, wall, self.dpi_scale, 0.0, &pal) {
+                eprintln!("sidebar_glass style failed: {e:?}");
+            }
+            sg.set_apple_edge(self.apple_edge);
+        }
+    }
+
+    /// Patches the sidebar's full-monitor GPU texture incrementally verbatim via `LiquidGpu::patch`
+    /// and updates **ONLY** the independent `GpuLens` swapchain (zero main-window redraw!).
+    pub fn patch_sidebar_liquid(
+        &mut self,
+        area: (i32, i32, i32, i32),
+        bgra: &[u8],
+    ) -> bool {
+        let Some(wall) = self.sidebar_wall.as_ref() else {
+            return false;
+        };
+        if !crate::smooth_liquid::LiquidGpu::patch(wall, area, bgra) {
+            return false;
+        }
+        self.sidebar_liquid_ready = true;
+        if let Some(sg) = self.sidebar_glass.as_ref() {
+            sg.update_wall(wall, Some(area));
+            let _ = sg.tick(std::time::Instant::now());
+        }
+        true
+    }
+
+    /// Updates the independent `Smooth-U` `Glass::Liquid` sidebar lens position/shape/params
+    /// directly in the DWM visual tree & `GpuLens` swapchain (**zero main-window redraw** on drag!).
+    pub fn update_sidebar_liquid(
+        &self,
+        win_screen_origin: (i32, i32),
+        rect_dp: Rect,
+        visible: bool,
+        dark: bool,
+    ) {
+        let Some(sg) = self.sidebar_glass.as_ref() else {
+            return;
+        };
+        if !visible || !self.sidebar_liquid_ready || rect_dp.w < 2.0 || rect_dp.h < 2.0 {
+            let _ = sg.hide();
+            return;
+        }
+        let s = self.dpi_scale;
+        let ox = win_screen_origin.0 - self.sidebar_mon_origin.0;
+        let oy = win_screen_origin.1 - self.sidebar_mon_origin.1;
+        let _ = sg.root.SetOffset(Vector3 {
+            X: -(ox as f32),
+            Y: -(oy as f32),
+            Z: 0.0,
+        });
+        let shape = SmoothShape {
+            rect: Rect::new(
+                ox as f32 + rect_dp.x * s,
+                oy as f32 + rect_dp.y * s,
+                rect_dp.w * s,
+                rect_dp.h * s,
+            ),
+            radius: 0.0,
+        };
+        let mut liq: SmoothLiquid = self.smooth_liquid;
+        liq.frost = self.sidebar_frost_dp.clamp(0.0, 24.0);
+        let _ = dark;
+        sg.tune(liq);
+        // Full-height docked sidebar keeps flush edges without floating dark side bars on window border.
+        let mut sb_edge = self.apple_edge;
+        sb_edge.enabled = false;
+        sg.set_apple_edge(sb_edge);
+        let _ = sg.move_to(shape, None);
+        if !sg.visible() {
+            let _ = sg.show();
+        }
+        let _ = sg.tick(std::time::Instant::now());
+    }
+
+    /// Drops the sidebar `SmoothGlass` lens cleanly before `LiquidGpu::close()`.
+    pub fn drop_sidebar_liquid(&mut self) {
+        self.sidebar_glass = None;
+        self.sidebar_wall = None;
+        self.sidebar_liquid_ready = false;
+    }
+
+    /// Clears the swapchain backbuffer to `[r, g, b, a]` (use alpha=0 for Smooth-U `GpuLens` reveal).
     pub fn clear_backbuffer(&self, rgba: [f32; 4]) {
         if let Some(rtv) = &self.backbuffer_rtv {
             unsafe {
@@ -674,15 +942,16 @@ impl GlassEngine {
         self.unbind_srvs();
     }
 
-    /// Builds the 5-level top progressive Gaussian blur pyramid (`[32, 18, 8, 2, 0] dp`).
-    pub fn build_top_blur_pyramid(&self) {
+    /// Builds the 5-level top progressive Gaussian blur pyramid (`[32, 18, 8, 2, 0] dp` x `radius_scale`).
+    pub fn build_top_blur_pyramid(&self, radius_scale: f32) {
+        let k = radius_scale.clamp(0.25, 3.0);
         let s = self.dpi_scale;
         // Downsample page into half-res levels for crisp, fast 18 & 32 dp wide blurs.
-        self.blur_pass(&self.pool.page, &self.pool.pyr_tmp_a, &self.pool.pyr_18, 18.0 * s * 0.5, 1.12);
-        self.blur_pass(&self.pool.pyr_18, &self.pool.pyr_tmp_a, &self.pool.pyr_32, 24.0 * s * 0.5, 1.0);
+        self.blur_pass(&self.pool.page, &self.pool.pyr_tmp_a, &self.pool.pyr_18, 18.0 * s * 0.5 * k, 1.12);
+        self.blur_pass(&self.pool.pyr_18, &self.pool.pyr_tmp_a, &self.pool.pyr_32, 24.0 * s * 0.5 * k, 1.0);
         // Full-res crisp 8 dp & 2 dp levels.
-        self.blur_pass(&self.pool.page, &self.pool.blur_a, &self.pool.pyr_8, 8.0 * s, 1.15);
-        self.blur_pass(&self.pool.page, &self.pool.blur_a, &self.pool.pyr_2, 2.0 * s, 1.1);
+        self.blur_pass(&self.pool.page, &self.pool.blur_a, &self.pool.pyr_8, 8.0 * s * k, 1.15);
+        self.blur_pass(&self.pool.page, &self.pool.blur_a, &self.pool.pyr_2, 2.0 * s * k, 1.1);
     }
 
     /// Composites the top progressive blur pyramid onto the backbuffer clipped strictly to `region_dp`.
@@ -878,8 +1147,37 @@ impl GlassEngine {
         show_shadow: bool,
         tint_override: Option<ColorF>,
     ) {
+        self.draw_glass_union_dp_alpha(
+            backdrop,
+            shapes_dp,
+            smooth_k_dp,
+            glass,
+            is_dark,
+            appears_active,
+            show_shadow,
+            tint_override,
+            1.0,
+        );
+    }
+
+    /// Renders a fused SwiftUI 27 `GlassEffectContainer(spacing:)` liquid glass group
+    /// with true premultiplied overall `opacity` (`0.0..=1.0`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_glass_union_dp_alpha(
+        &self,
+        backdrop: &GpuTarget,
+        shapes_dp: &[(Rect, f32)],
+        smooth_k_dp: f32,
+        glass: &LiquidGlass,
+        is_dark: bool,
+        appears_active: bool,
+        show_shadow: bool,
+        tint_override: Option<ColorF>,
+        opacity: f32,
+    ) {
         let count = shapes_dp.len().min(4);
-        if count == 0 || glass.is_identity {
+        let op = opacity.clamp(0.0, 1.0);
+        if count == 0 || glass.is_identity || op <= 0.002 {
             return;
         }
         let s = self.dpi_scale;
@@ -892,9 +1190,9 @@ impl GlassEngine {
         }
 
         let highlight_alpha = if appears_active {
-            1.0
+            op
         } else {
-            LiquidGlassTokens::INACTIVE_SPECULAR_FACTOR
+            LiquidGlassTokens::INACTIVE_SPECULAR_FACTOR * op
         };
         let eff_stroke_alpha = if is_dark {
             (highlight_alpha * glass.dark_highlight_strength.clamp(0.0, 1.7)).clamp(0.0, 1.0)
@@ -906,22 +1204,37 @@ impl GlassEngine {
         } else {
             0.0
         };
-        let tint = tint_override.unwrap_or_else(|| glass.resolve_tint(is_dark, appears_active));
+        let tint = tint_override.unwrap_or_else(|| glass.resolve_tint(is_dark));
 
+        let ae = self.apple_edge;
+        let liq = self.smooth_liquid;
+        let edge_alpha = if glass.stroke_enabled && ae.enabled {
+            highlight_alpha
+        } else {
+            0.0
+        };
+        let (meta_h, meta_a) = if self.use_smooth_optics {
+            let ref_half = radii[0].max(16.0 * s);
+            let depth_px = (liq.depth * s).clamp(3.0_f32.min(ref_half), ref_half);
+            let refr_amp = (liq.refraction / 100.0) * depth_px * 1.45;
+            (depth_px, -refr_amp)
+        } else {
+            (glass.refraction_height_dp * s, -(glass.refraction_amount_dp * s))
+        };
         let cb = GlassUnionCB {
             rects,
             radii,
             meta: [
                 count as f32,
                 (smooth_k_dp * s).max(0.0),
-                glass.refraction_height_dp * s,
-                -(glass.refraction_amount_dp * s),
+                meta_h,
+                meta_a,
             ],
             tex_info: [
-                backdrop.width as f32,
-                backdrop.height as f32,
-                1.0 / backdrop.width as f32,
-                1.0 / backdrop.height as f32,
+                self.width as f32,
+                self.height as f32,
+                1.0 / self.width as f32,
+                1.0 / self.height as f32,
             ],
             tint: tint.to_array(),
             stroke_params: [
@@ -934,8 +1247,27 @@ impl GlassEngine {
                 LiquidGlassTokens::SHADOW_BLUR_RADIUS_DP * s,
                 1.5 * s,
                 LiquidGlassTokens::CORNER_SMOOTHING,
-                0.0,
+                (liq.dispersion / 100.0) * 0.65,
             ],
+            apple_edge0: [
+                s,
+                edge_alpha,
+                ae.key_threshold(is_dark),
+                if is_dark { 1.0 } else { 0.0 },
+            ],
+            apple_edge1: [
+                ae.highlight_scale,
+                ae.ring_scale,
+                ae.color_bias(),
+                ae.clear_fraction,
+            ],
+            apple_edge2: [
+                ae.rim_scale,
+                liq.light_angle.to_radians(),
+                if ae.enabled { 1.0 } else { 0.0 },
+                if self.use_smooth_optics { 1.0 } else { 0.0 },
+            ],
+            opacity: [op, 0.0, 0.0, 0.0],
         };
         upload_cb(&self.d3d_ctx, &self.cb_union, &cb);
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
@@ -960,7 +1292,7 @@ impl GlassEngine {
         }
         self.unbind_srvs();
 
-        if glass.stroke_enabled {
+        if glass.stroke_enabled && !ae.enabled {
             self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_additive);
             unsafe {
                 self.d3d_ctx.PSSetShader(&self.ps_bloom_union, None);
@@ -986,7 +1318,38 @@ impl GlassEngine {
         gravity: (f32, f32),
         tint_override: Option<ColorF>,
     ) {
-        if glass.is_identity || rect_dp.w <= 0.5 || rect_dp.h <= 0.5 {
+        self.draw_glass_dp_alpha(
+            backdrop,
+            rect_dp,
+            radius_dp,
+            glass,
+            is_dark,
+            appears_active,
+            show_shadow,
+            gravity,
+            tint_override,
+            1.0,
+        );
+    }
+
+    /// Draws a complete Liquid Glass surface with true premultiplied overall `opacity` (`0.0..=1.0`),
+    /// fading shadow, refracted glass, tint, and specular rim smoothly together.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_glass_dp_alpha(
+        &self,
+        backdrop: &GpuTarget,
+        rect_dp: Rect,
+        radius_dp: f32,
+        glass: &LiquidGlass,
+        is_dark: bool,
+        appears_active: bool,
+        show_shadow: bool,
+        gravity: (f32, f32),
+        tint_override: Option<ColorF>,
+        opacity: f32,
+    ) {
+        let op = opacity.clamp(0.0, 1.0);
+        if glass.is_identity || rect_dp.w <= 0.5 || rect_dp.h <= 0.5 || op <= 0.002 {
             return;
         }
         let s = self.dpi_scale;
@@ -995,9 +1358,9 @@ impl GlassEngine {
         let rad = (radius_dp * s).min(max_r);
 
         let highlight_alpha = if appears_active {
-            1.0
+            op
         } else {
-            LiquidGlassTokens::INACTIVE_SPECULAR_FACTOR
+            LiquidGlassTokens::INACTIVE_SPECULAR_FACTOR * op
         };
 
         if show_shadow {
@@ -1010,23 +1373,62 @@ impl GlassEngine {
             );
         }
 
-        let tint = tint_override.unwrap_or_else(|| glass.resolve_tint(is_dark, appears_active));
+        let tint = tint_override.unwrap_or_else(|| glass.resolve_tint(is_dark));
+        let ae = self.apple_edge;
+        let liq = self.smooth_liquid;
+        let edge_alpha = if glass.stroke_enabled && ae.enabled {
+            highlight_alpha
+        } else {
+            0.0
+        };
+        let (p_h, p_a, p_disp) = if self.use_smooth_optics && !glass.own_optics {
+            let min_half = (r_px.w * 0.5).min(r_px.h * 0.5).max(1.0);
+            let depth_px = (liq.depth * s).clamp(3.0_f32.min(min_half), min_half);
+            let refr_amp = (liq.refraction / 100.0) * depth_px * 1.45;
+            let disp_amp = ((liq.dispersion / 100.0) * 0.65).max(glass.chromatic_aberration * 0.65);
+            (depth_px, -refr_amp, disp_amp)
+        } else {
+            (
+                glass.refraction_height_dp * s,
+                -(glass.refraction_amount_dp * s),
+                glass.chromatic_aberration,
+            )
+        };
         let lens_cb = GlassLensCB {
             rect: r_px.to_array(),
             tex_info: [
-                backdrop.width as f32,
-                backdrop.height as f32,
-                1.0 / backdrop.width as f32,
-                1.0 / backdrop.height as f32,
+                self.width as f32,
+                self.height as f32,
+                1.0 / self.width as f32,
+                1.0 / self.height as f32,
             ],
             corner_radii: [rad; 4],
             params: [
-                glass.refraction_height_dp * s,
-                -(glass.refraction_amount_dp * s), // negative = magnifying rim lens
+                p_h,
+                p_a,
                 if glass.depth_effect { 1.0 } else { 0.0 },
-                glass.chromatic_aberration,
+                p_disp,
             ],
             tint: tint.to_array(),
+            apple_edge0: [
+                s,
+                edge_alpha,
+                ae.key_threshold(is_dark),
+                if is_dark { 1.0 } else { 0.0 },
+            ],
+            apple_edge1: [
+                ae.highlight_scale,
+                ae.ring_scale,
+                ae.color_bias(),
+                ae.clear_fraction,
+            ],
+            apple_edge2: [
+                ae.rim_scale,
+                liq.light_angle.to_radians(),
+                if ae.enabled { 1.0 } else { 0.0 },
+                if self.use_smooth_optics { 1.0 } else { 0.0 },
+            ],
+            opacity: [op, 0.0, 0.0, 0.0],
         };
         upload_cb(&self.d3d_ctx, &self.cb_lens, &lens_cb);
 
@@ -1041,7 +1443,7 @@ impl GlassEngine {
         }
         self.unbind_srvs();
 
-        if glass.stroke_enabled {
+        if glass.stroke_enabled && !ae.enabled {
             let stroke_cb = BloomStrokeCB::build(
                 r_px.to_array(),
                 [rad; 4],
@@ -1109,16 +1511,22 @@ impl GlassEngine {
         self.unbind_srvs();
     }
 
-    /// Presents the swapchain frame (VSync enabled).
-    pub fn present(&self, vsync: bool) {
+    /// Presents the swapchain frame (non-VSync flip present) and re-binds the new back buffer.
+    pub fn present(&mut self, vsync: bool) {
         unsafe {
             let _ = self.swapchain.Present(if vsync { 1 } else { 0 }, DXGI_PRESENT(0));
         }
+        self.last_presented_tex = self.backbuffer_tex.clone();
+        self.rebind_backbuffer();
     }
 
     /// Copies the current backbuffer into a staging texture and saves a PNG for art review.
     pub fn capture_png(&self, path: impl AsRef<Path>) -> Result<()> {
-        let src = self.backbuffer_tex.as_ref().unwrap();
+        let src = self
+            .last_presented_tex
+            .as_ref()
+            .or(self.backbuffer_tex.as_ref())
+            .unwrap();
         let desc = D3D11_TEXTURE2D_DESC {
             Width: self.width,
             Height: self.height,

@@ -1,18 +1,20 @@
 // Copyright 2026, compose-miuix-ui contributors
 // SPDX-License-Identifier: Apache-2.0
 
+@file:OptIn(InternalGraphicsResourceApi::class)
+
 package top.yukonga.miuix.kmp.glass.internal
 
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtMost
 import top.yukonga.miuix.kmp.blur.BackdropEffectScope
-import top.yukonga.miuix.kmp.blur.buildRuntimeShaderEffect
+import top.yukonga.miuix.kmp.blur.backdropTextureOrigin
 import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
-import top.yukonga.miuix.kmp.material.GlassColorLayer
-import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.RuntimeShader
+import top.yukonga.miuix.kmp.material.internal.InternalGraphicsResourceApi
 import top.yukonga.miuix.kmp.material.internal.LiquidTabShaders
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 
@@ -42,6 +44,7 @@ internal fun BackdropEffectScope.liquidLensEffect(
         (if (isLtr) cornerShape.bottomStart else cornerShape.bottomEnd).toPx(size, this),
     )
     val sf = downscaleFactor.coerceAtLeast(1f)
+    val origin = backdropTextureOrigin
     val dispersion = chromaticAberration > 0.001f
     runtimeShaderEffect(
         key = if (dispersion) LiquidTabShaders.DISPERSION_SHADER_KEY else LiquidTabShaders.LENS_SHADER_KEY,
@@ -49,7 +52,7 @@ internal fun BackdropEffectScope.liquidLensEffect(
         uniformShaderName = "content",
     ) {
         setFloatUniform("size", size.width / sf, size.height / sf)
-        setFloatUniform("offset", -padding / sf, -padding / sf)
+        setFloatUniform("offset", -origin.x, -origin.y)
         setFloatUniform("cornerRadii", FloatArray(4) { radii[it].fastCoerceAtMost(maxRadius) / sf })
         setFloatUniform("refractionHeight", refractionHeightPx / sf)
         setFloatUniform("refractionAmount", -refractionAmountPx / sf)
@@ -61,42 +64,55 @@ internal fun BackdropEffectScope.liquidLensEffect(
 }
 
 /**
- * Builds a clean single-pass translucent tint [RenderEffect] for a [GlassMaterial].
+ * Applies verbatim `AppleGlass-17` highlight (高光), side-darkening (两侧黑线 / `colorBias = -0.3`),
+ * and ring shadow via `APPLE_GLASS_EDGE_SHADER` to this [BackdropEffectScope].
  */
-internal fun BackdropEffectScope.buildColorBlendEffect(
-    material: GlassMaterial,
-    alpha: Float,
-    key: String = GLASS_COLOR_BLEND_SHADER_KEY,
-): RenderEffect? {
-    val first = material.first
-    val second = material.second
-    val third = material.third
-    val count = 1 + (if (second != null) 1 else 0) + (if (third != null) 1 else 0)
-    val surfaceAlpha = alpha.coerceIn(0f, 1f)
-    return buildRuntimeShaderEffect(key, GLASS_COLOR_BLEND_SHADER, "child") {
-        setFloatUniform(
-            "in_blend0",
-            first.color.red,
-            first.color.green,
-            first.color.blue,
-            first.color.alpha * surfaceAlpha,
+internal fun BackdropEffectScope.appleGlassEdgeEffect(
+    isDark: Boolean,
+    edgeAlpha: Float = 1f,
+) {
+    if (!isRuntimeShaderSupported() || edgeAlpha <= 0.001f) return
+    if (size.width <= 0f || size.height <= 0f) return
+    val cornerShape = shape as? CornerBasedShape
+    val maxRadius = size.minDimension * 0.5f
+    val isLtr = layoutDirection == LayoutDirection.Ltr
+    val radii = if (cornerShape != null) {
+        floatArrayOf(
+            (if (isLtr) cornerShape.topStart else cornerShape.topEnd).toPx(size, this),
+            (if (isLtr) cornerShape.topEnd else cornerShape.topStart).toPx(size, this),
+            (if (isLtr) cornerShape.bottomEnd else cornerShape.bottomStart).toPx(size, this),
+            (if (isLtr) cornerShape.bottomStart else cornerShape.bottomEnd).toPx(size, this),
         )
-        setLayerUniform(1, second, surfaceAlpha)
-        setLayerUniform(2, third, surfaceAlpha)
-        setFloatUniform("in_blendMode", 0f, 0f, 0f, count.toFloat())
+    } else {
+        floatArrayOf(maxRadius, maxRadius, maxRadius, maxRadius)
+    }
+    val sf = downscaleFactor.coerceAtLeast(1f)
+    val origin = backdropTextureOrigin
+    runtimeShaderEffect(
+        key = LiquidTabShaders.APPLE_GLASS_EDGE_SHADER_KEY,
+        shaderString = LiquidTabShaders.APPLE_GLASS_EDGE_SHADER,
+        uniformShaderName = "content",
+    ) {
+        setFloatUniform("size", size.width / sf, size.height / sf)
+        setFloatUniform("offset", -origin.x, -origin.y)
+        setFloatUniform("cornerRadii", FloatArray(4) { radii[it].fastCoerceAtMost(maxRadius) / sf })
+        setFloatUniform("density", (density / sf).coerceAtLeast(1f))
+        setFloatUniform("edgeAlpha", edgeAlpha.coerceIn(0f, 1f))
+        setFloatUniform("isDarkMode", if (isDark) 1f else 0f)
     }
 }
 
-private fun RuntimeShader.setLayerUniform(index: Int, layer: GlassColorLayer?, surfaceAlpha: Float) {
-    if (layer == null) {
-        setFloatUniform("in_blend$index", 0f, 0f, 0f, 0f)
-    } else {
-        setFloatUniform(
-            "in_blend$index",
-            layer.color.red,
-            layer.color.green,
-            layer.color.blue,
-            layer.color.alpha * surfaceAlpha,
-        )
+/**
+ * Sources a translucent tint veil over the processed backdrop inside the effect chain
+ * (premultiplied `SrcOver`), so the veil stays beneath the composable's content.
+ */
+internal fun BackdropEffectScope.liquidTintEffect(color: Color) {
+    if (!isRuntimeShaderSupported() || color.alpha <= 0.001f) return
+    runtimeShaderEffect(
+        key = LiquidTabShaders.TINT_OVERLAY_SHADER_KEY,
+        shaderString = LiquidTabShaders.TINT_OVERLAY_SHADER,
+        uniformShaderName = "content",
+    ) {
+        setFloatUniform("tintColor", color.red, color.green, color.blue, color.alpha.coerceIn(0f, 1f))
     }
 }

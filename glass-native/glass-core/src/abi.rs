@@ -15,8 +15,8 @@ pub struct RectCB {
     pub color: [f32; 4],        // rgba (straight)
 }
 
-/// HLSL `cbuffer GlassLensCB` (80 bytes, 16-byte aligned).
-/// Maps 1:1 to `LENS_SHADER` and `DISPERSION_SHADER` uniforms in `LiquidTabShaders.kt`.
+/// HLSL `cbuffer GlassLensCB` (144 bytes, 16-byte aligned).
+/// Maps 1:1 to `LENS_SHADER` / `DISPERSION_SHADER` + verbatim `AppleGlass-17` edge highlight & side darkening.
 #[repr(C, align(16))]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GlassLensCB {
@@ -25,6 +25,10 @@ pub struct GlassLensCB {
     pub corner_radii: [f32; 4], // tl, tr, br, bl (px)
     pub params: [f32; 4],       // refraction_height, refraction_amount (negative!), depth_effect, chromatic_aberration
     pub tint: [f32; 4],         // rgba (straight), drawn over refracted backdrop
+    pub apple_edge0: [f32; 4],  // density, edge_alpha, key_threshold, is_dark
+    pub apple_edge1: [f32; 4],  // highlight_scale, ring_scale, edge_bias (-0.3 * scale), clear_fraction
+    pub apple_edge2: [f32; 4],  // rim_scale, highlight_angle, enabled, use_smooth_optics
+    pub opacity: [f32; 4],      // overall_opacity (0..1), pad, pad, pad
 }
 
 /// HLSL `cbuffer BloomStrokeCB` (96 bytes, 16-byte aligned).
@@ -108,9 +112,9 @@ pub struct ShadowCB {
     pub viewport: [f32; 4],     // vp_w, vp_h, corner_smoothing, pad
 }
 
-/// HLSL `cbuffer GlassUnionCB` (224 bytes, 16-byte aligned).
+/// HLSL `cbuffer GlassUnionCB` (288 bytes, 16-byte aligned).
 /// Fuses up to 4 rounded-rect / capsule glass surfaces via polynomial smooth-min (`smin`),
-/// powering SwiftUI 27's `GlassEffectContainer(spacing:)`.
+/// powering SwiftUI 27's `GlassEffectContainer(spacing:)` with verbatim `AppleGlass-17` edges.
 #[repr(C, align(16))]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GlassUnionCB {
@@ -121,6 +125,10 @@ pub struct GlassUnionCB {
     pub tint: [f32; 4],           // rgba (straight)
     pub stroke_params: [f32; 4],  // stroke_width_px, highlight_alpha, is_dark, shadow_alpha
     pub shadow_params: [f32; 4],  // shadow_blur_px, shadow_offset_y_px, corner_smoothing, pad
+    pub apple_edge0: [f32; 4],    // density, edge_alpha, key_threshold, is_dark
+    pub apple_edge1: [f32; 4],    // highlight_scale, ring_scale, edge_bias (-0.3 * scale), clear_fraction
+    pub apple_edge2: [f32; 4],    // rim_scale, highlight_angle, enabled, use_smooth_optics
+    pub opacity: [f32; 4],        // overall_opacity (0..1), pad, pad, pad
 }
 
 /// HLSL `cbuffer TopPyramidCB` (32 bytes, 16-byte aligned).
@@ -175,8 +183,11 @@ pub extern "C" fn glass_core_default_theme() -> GlassThemeABI {
 }
 
 /// C ABI: computes screen-plane rotated specular light direction.
+///
+/// # Safety
+/// `out_x` and `out_y` must be either null or valid, properly aligned writable pointers.
 #[no_mangle]
-pub extern "C" fn glass_core_primary_light_dir(
+pub unsafe extern "C" fn glass_core_primary_light_dir(
     gravity_x: f32,
     gravity_y: f32,
     rotation_deg: f32,
@@ -184,13 +195,11 @@ pub extern "C" fn glass_core_primary_light_dir(
     out_y: *mut f32,
 ) {
     let (x, y) = primary_light_direction(gravity_x, gravity_y, rotation_deg);
-    unsafe {
-        if !out_x.is_null() {
-            *out_x = x;
-        }
-        if !out_y.is_null() {
-            *out_y = y;
-        }
+    if !out_x.is_null() {
+        *out_x = x;
+    }
+    if !out_y.is_null() {
+        *out_y = y;
     }
 }
 

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.material.GlassSurfaceRole
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
@@ -92,11 +93,12 @@ fun GlassCommandPalette(
     onDismissRequest: () -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    placeholder: String = "Search commands…",
+    placeholder: String = "Search commands...",
+    emptyText: String = "No matching commands",
     maxWidth: Dp = 560.dp,
     maxHeight: Dp = 380.dp,
     cornerRadius: Dp = 24.dp,
-    glass: LiquidGlass = LiquidGlass.Overlay,
+    glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Popover),
 ) {
     var query by remember { mutableStateOf("") }
     var highlightedIndex by remember { mutableIntStateOf(0) }
@@ -140,8 +142,8 @@ fun GlassCommandPalette(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(spring(stiffness = 550f)),
-        exit = fadeOut(spring(stiffness = 550f)),
+        enter = fadeIn(GlassMotion.contentFadeIn()) + scaleIn(GlassMotion.paletteEnter(), initialScale = 0.96f),
+        exit = fadeOut(GlassMotion.contentFadeOut()) + scaleOut(GlassMotion.paletteExit(), targetScale = 0.97f),
     ) {
         Box(
             modifier = modifier
@@ -247,7 +249,7 @@ fun GlassCommandPalette(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "No matching commands",
+                            text = emptyText,
                             style = MiuixTheme.textStyles.body2,
                             color = textColor.copy(alpha = 0.55f),
                         )

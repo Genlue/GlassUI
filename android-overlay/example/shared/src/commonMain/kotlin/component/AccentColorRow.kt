@@ -52,7 +52,7 @@ fun AccentColorPreferenceRow(
     onSelectedIndexChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val selectedName = if (selectedIndex <= 0) "Default" else KeyColors.getOrNull(selectedIndex - 1)?.first ?: "Default"
+    val selectedName = if (selectedIndex <= 0) "默认" else KeyColors.getOrNull(selectedIndex - 1)?.first ?: "默认"
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -64,7 +64,7 @@ fun AccentColorPreferenceRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Accent Color",
+                text = "强调色",
                 style = MiuixTheme.textStyles.headline1,
                 color = MiuixTheme.colorScheme.onSurface,
             )
@@ -82,7 +82,7 @@ fun AccentColorPreferenceRow(
         ) {
             // Index 0 = Default theme accent
             AccentSwatch(
-                label = "Default",
+                label = "默认",
                 color = Color(0xFF3482FF),
                 isDefault = true,
                 selected = selectedIndex == 0,

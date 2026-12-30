@@ -14,11 +14,9 @@ import androidx.compose.ui.graphics.luminance
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.internal.ScrimBackdrop
 import top.yukonga.miuix.kmp.layout.DialogSurfaceScope
-import top.yukonga.miuix.kmp.material.EdgeStroke
-import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
-import top.yukonga.miuix.kmp.material.GlassMaterial
-import top.yukonga.miuix.kmp.material.GlassMaterials
-import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassSurfaceRole
+import top.yukonga.miuix.kmp.material.LiquidGlass
+import top.yukonga.miuix.kmp.material.LiquidSquircleShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -30,20 +28,9 @@ object GlassDialogDefaults {
 
     /** LiquidTab dialog material for the current theme (4 dp crisp blur). */
     @Composable
-    fun material(): GlassMaterial = dynamicGlassMaterial(
-        GlassMaterials.dialogGlass(
-            isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
-        ),
+    fun material(): LiquidGlass = dynamicGlass(
+        LiquidGlass.Overlay.withRole(GlassSurfaceRole.Modal),
         alpha = 0.38f,
-    )
-
-    /** Dialog bloom stroke for the current theme. */
-    @Composable
-    @ReadOnlyComposable
-    fun stroke(): EdgeStroke = GlassEdgeStrokes.forTheme(
-        isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
-        light = GlassEdgeStrokes.SmallLight,
-        dark = GlassEdgeStrokes.SmallDark,
     )
 
     /** Opaque fill used when there is no backdrop or runtime shader support. */
@@ -61,14 +48,12 @@ object GlassDialogDefaults {
  * @param backdrop Page recording, including bars but excluding the dialog host and its scrim.
  *   Null uses [containerColor]. Unsupported runtime shaders also use this opaque fallback.
  * @param material The dialog's blur input and ordered color layers.
- * @param stroke Optional full-resolution bloom stroke.
  * @param containerColor Opaque fallback fill.
  */
 @Composable
 fun glassDialogSurface(
     backdrop: Backdrop?,
-    material: GlassMaterial = GlassDialogDefaults.material(),
-    stroke: EdgeStroke? = GlassDialogDefaults.stroke(),
+    material: LiquidGlass = GlassDialogDefaults.material(),
     containerColor: Color = GlassDialogDefaults.containerColor(),
 ): @Composable DialogSurfaceScope.() -> Modifier = {
     val effectiveBackdrop = if (backdrop != null && isRuntimeShaderSupported()) {
@@ -76,12 +61,11 @@ fun glassDialogSurface(
     } else {
         null
     }
-    val shape = remember(cornerRadius) { GlassShape(cornerRadius) }
+    val shape = remember(cornerRadius) { LiquidSquircleShape(cornerRadius) }
     Modifier.glassPanel(
         backdrop = effectiveBackdrop,
         shape = shape,
-        material = material,
-        stroke = stroke,
+        glass = material,
         shadow = null,
         shading = false,
         fallback = if (effectiveBackdrop == null) Modifier.clip(shape).background(containerColor) else null,

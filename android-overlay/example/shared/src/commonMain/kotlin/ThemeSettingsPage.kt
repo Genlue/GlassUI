@@ -66,7 +66,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassDropdownField
 import top.yukonga.miuix.kmp.glass.GlassTextField
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -94,15 +94,15 @@ import kotlin.math.roundToInt
 
 private val PaletteStyleOptions = ThemePaletteStyle.entries.map { it.name }
 private val ColorSpecOptions = ThemeColorSpec.entries.map { it.name }
-private val KeyColorOptions = listOf("Default") + ui.KeyColors.map { it.first }
+private val KeyColorOptions = listOf("默认") + ui.KeyColors.map { it.first }
 private val Spec2025SupportedPaletteStyles = setOf(
     ThemePaletteStyle.TonalSpot,
     ThemePaletteStyle.Neutral,
     ThemePaletteStyle.Vibrant,
     ThemePaletteStyle.Expressive,
 )
-private val NavTransitionStyleOptions = listOf("Miuix", "AOSP", "Expansion")
-private val PagerGestureModeOptions = listOf("Default", "Cross-Axis")
+private val NavTransitionStyleOptions = listOf("Miuix", "AOSP", "展开")
+private val PagerGestureModeOptions = listOf("默认", "交叉轴")
 private val DensityScaleKeyPoints = listOf(80f, 90f, 100f, 110f)
 
 @Composable
@@ -132,7 +132,7 @@ fun ThemeSettingsPage(
         topBar = {
             BlurredBar(backdrop, blurActive) {
                 AdaptiveTopAppBar(
-                    title = "Theme Settings",
+                    title = "主题设置",
                     showTopAppBar = appState.showTopAppBar,
                     isWideScreen = isWideScreen,
                     scrollBehavior = topAppBarScrollBehavior,
@@ -174,7 +174,7 @@ fun ThemeSettingsPage(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         ThemeModePreview(
-                            title = "Light Mode",
+                            title = "浅色模式",
                             dark = false,
                             wide = isWideScreen,
                             monetColors = lightPreviewColors,
@@ -187,7 +187,7 @@ fun ThemeSettingsPage(
                             modifier = Modifier.weight(1f),
                         )
                         ThemeModePreview(
-                            title = "Dark Mode",
+                            title = "深色模式",
                             dark = true,
                             wide = isWideScreen,
                             monetColors = darkPreviewColors,
@@ -210,7 +210,7 @@ fun ThemeSettingsPage(
                             .padding(bottom = 12.dp),
                     ) {
                         SwitchPreference(
-                            title = "Follow System",
+                            title = "跟随系统",
                             checked = isSystem,
                             onCheckedChange = { followSystem ->
                                 updateAppState { state ->
@@ -245,7 +245,7 @@ fun ThemeSettingsPage(
                 }
 
                 item(key = "monetTitle") {
-                    SmallTitle(text = "Dynamic Color")
+                    SmallTitle(text = "动态取色")
                 }
 
                 groupedCardItems(
@@ -256,7 +256,7 @@ fun ThemeSettingsPage(
                         add(
                             CardItem("monetSwitch") {
                                 SwitchPreference(
-                                    title = "Monet Dynamic Color",
+                                    title = "莫奈动态取色",
                                     checked = isMonet,
                                     onCheckedChange = { enableMonet ->
                                         updateAppState { state ->
@@ -276,9 +276,9 @@ fun ThemeSettingsPage(
                         )
                         add(
                             CardItem("keyColor", visible = isMonet) {
-                                GlassDropdownPreference(
+                                GlassDropdownField(
                                     backdrop = backdrop,
-                                    title = "Key Color",
+                                    title = "主题强调色",
                                     items = KeyColorOptions,
                                     selectedIndex = appState.seedIndex,
                                     onSelectedIndexChange = { updateAppState { state -> state.copy(seedIndex = it) } },
@@ -287,9 +287,9 @@ fun ThemeSettingsPage(
                         )
                         add(
                             CardItem("paletteStyle", visible = isMonet && appState.seedIndex > 0) {
-                                GlassDropdownPreference(
+                                GlassDropdownField(
                                     backdrop = backdrop,
-                                    title = "Palette Style",
+                                    title = "调色板风格",
                                     items = PaletteStyleOptions,
                                     selectedIndex = appState.paletteStyle,
                                     onSelectedIndexChange = { updateAppState { state -> state.copy(paletteStyle = it) } },
@@ -306,9 +306,9 @@ fun ThemeSettingsPage(
                                     !isSpec2025Supported -> Triple(listOf("Spec2021"), 0, false)
                                     else -> Triple(ColorSpecOptions, appState.colorSpec, true)
                                 }
-                                GlassDropdownPreference(
+                                GlassDropdownField(
                                     backdrop = backdrop,
-                                    title = "Color Spec",
+                                    title = "色彩规范",
                                     enabled = colorSpecEnabled,
                                     items = colorSpecItems,
                                     selectedIndex = colorSpecIndex,
@@ -320,7 +320,7 @@ fun ThemeSettingsPage(
                 )
 
                 item(key = "appearanceTitle") {
-                    SmallTitle(text = "Appearance & Interaction")
+                    SmallTitle(text = "外观与交互")
                 }
 
                 groupedCardItems(
@@ -332,7 +332,7 @@ fun ThemeSettingsPage(
                             add(
                                 CardItem("squircle") {
                                     SwitchPreference(
-                                        title = "Enable Squircle Shapes",
+                                        title = "启用超椭圆圆角",
                                         checked = appState.enableSquircle,
                                         onCheckedChange = { updateAppState { state -> state.copy(enableSquircle = it) } },
                                     )
@@ -341,9 +341,43 @@ fun ThemeSettingsPage(
                             add(
                                 CardItem("blur") {
                                     SwitchPreference(
-                                        title = "Enable Blur Effect",
+                                        title = "启用模糊效果",
                                         checked = appState.enableBlur,
                                         onCheckedChange = { updateAppState { state -> state.copy(enableBlur = it) } },
+                                    )
+                                },
+                            )
+                            add(
+                                CardItem("glassClarity") {
+                                    GlassClarityPreference(
+                                        clarity = appState.glassClarity,
+                                        onClarityChange = { clarity ->
+                                            updateAppState { state -> state.copy(glassClarity = clarity) }
+                                        },
+                                    )
+                                },
+                            )
+                            add(
+                                CardItem("glassReduceTransparency") {
+                                    SwitchPreference(
+                                        title = "降低透明度",
+                                        summary = "将液态玻璃降级为高对比实体表面",
+                                        checked = appState.glassReduceTransparency,
+                                        onCheckedChange = { checked ->
+                                            updateAppState { state -> state.copy(glassReduceTransparency = checked) }
+                                        },
+                                    )
+                                },
+                            )
+                            add(
+                                CardItem("glassSimulateInactive") {
+                                    SwitchPreference(
+                                        title = "失焦柔化预览",
+                                        summary = "模拟窗口未激活，柔化高光与环境阴影",
+                                        checked = appState.glassSimulateInactive,
+                                        onCheckedChange = { checked ->
+                                            updateAppState { state -> state.copy(glassSimulateInactive = checked) }
+                                        },
                                     )
                                 },
                             )
@@ -351,7 +385,7 @@ fun ThemeSettingsPage(
                         add(
                             CardItem("scrollEndHaptic") {
                                 SwitchPreference(
-                                    title = "Enable Scroll End Haptic",
+                                    title = "滚动到尽头震动反馈",
                                     checked = appState.enableScrollEndHaptic,
                                     onCheckedChange = { updateAppState { state -> state.copy(enableScrollEndHaptic = it) } },
                                 )
@@ -360,7 +394,7 @@ fun ThemeSettingsPage(
                         add(
                             CardItem("pageUserScroll") {
                                 SwitchPreference(
-                                    title = "Enable Page User Scroll",
+                                    title = "允许页面滑动切换",
                                     checked = appState.enablePageUserScroll,
                                     onCheckedChange = { updateAppState { state -> state.copy(enablePageUserScroll = it) } },
                                 )
@@ -368,9 +402,9 @@ fun ThemeSettingsPage(
                         )
                         add(
                             CardItem("pagerGestureMode", visible = appState.enablePageUserScroll) {
-                                GlassDropdownPreference(
+                                GlassDropdownField(
                                     backdrop = backdrop,
-                                    title = "Pager Gesture Mode",
+                                    title = "翻页手势模式",
                                     items = PagerGestureModeOptions,
                                     selectedIndex = appState.pagerInterceptionMode,
                                     onSelectedIndexChange = { updateAppState { state -> state.copy(pagerInterceptionMode = it) } },
@@ -392,7 +426,7 @@ fun ThemeSettingsPage(
                 )
 
                 item(key = "themeNavigationTitle") {
-                    SmallTitle(text = "Navigation")
+                    SmallTitle(text = "导航动画")
                 }
 
                 groupedCardItems(
@@ -402,9 +436,9 @@ fun ThemeSettingsPage(
                     items = buildList {
                         add(
                             CardItem("transitionStyle") {
-                                GlassDropdownPreference(
+                                GlassDropdownField(
                                     backdrop = backdrop,
-                                    title = "Transition Style",
+                                    title = "转场样式",
                                     items = NavTransitionStyleOptions,
                                     selectedIndex = appState.navTransitionStyle,
                                     onSelectedIndexChange = { updateAppState { state -> state.copy(navTransitionStyle = it) } },
@@ -414,8 +448,8 @@ fun ThemeSettingsPage(
                         add(
                             CardItem("cornerClip") {
                                 SwitchPreference(
-                                    title = "Enable Corner Clip",
-                                    summary = "Clip the top scene with rounded corners during transitions",
+                                    title = "启用圆角裁剪",
+                                    summary = "转场期间对顶层页面裁剪圆角",
                                     checked = appState.enableCornerClip,
                                     onCheckedChange = { updateAppState { state -> state.copy(enableCornerClip = it) } },
                                 )
@@ -424,8 +458,8 @@ fun ThemeSettingsPage(
                         add(
                             CardItem("dim") {
                                 SwitchPreference(
-                                    title = "Enable Dim",
-                                    summary = "Dim the scene behind during transitions",
+                                    title = "启用背景压暗",
+                                    summary = "转场期间压暗底层页面",
                                     checked = appState.enableDim,
                                     onCheckedChange = { updateAppState { state -> state.copy(enableDim = it) } },
                                 )
@@ -434,8 +468,8 @@ fun ThemeSettingsPage(
                         add(
                             CardItem("blockInput") {
                                 SwitchPreference(
-                                    title = "Block Input During Transition",
-                                    summary = "Block touch input on the non-target scene",
+                                    title = "转场期间拦截点击",
+                                    summary = "防止误触非目标页面",
                                     checked = appState.blockInputDuringTransition,
                                     onCheckedChange = { updateAppState { state -> state.copy(blockInputDuringTransition = it) } },
                                 )
@@ -444,8 +478,8 @@ fun ThemeSettingsPage(
                         add(
                             CardItem("swipeBack") {
                                 SwitchPreference(
-                                    title = "Enable Swipe Back",
-                                    summary = "Swipe a pushed page to pop it; direction follows layout",
+                                    title = "启用侧滑返回",
+                                    summary = "滑动页面返回上一级",
                                     checked = appState.enableSwipeBack,
                                     onCheckedChange = { updateAppState { state -> state.copy(enableSwipeBack = it) } },
                                 )
@@ -454,8 +488,8 @@ fun ThemeSettingsPage(
                         add(
                             CardItem("predictiveBack", visible = onPredictiveBackChange != null) {
                                 SwitchPreference(
-                                    title = "Predictive Back",
-                                    summary = "Enable predictive back gesture animation",
+                                    title = "预测性返回",
+                                    summary = "启用预测性返回手势动画",
                                     checked = appState.enablePredictiveBack,
                                     onCheckedChange = { checked ->
                                         updateAppState { state -> state.copy(enablePredictiveBack = checked) }
@@ -604,6 +638,42 @@ private val ThemeIllustrationRowTops = floatArrayOf(148f, 356f)
 private val ThemeIllustrationLineOffsets = floatArrayOf(52f, 100f)
 private val ThemeIllustrationLineWidths = floatArrayOf(460f, 312f)
 
+private val GlassClarityKeyPoints = listOf(MIN_GLASS_CLARITY, DEFAULT_GLASS_CLARITY, MAX_GLASS_CLARITY)
+
+/**
+ * Global Liquid Glass clarity slider (blur + veil knob) — the KMP counterpart of Windows'
+ * `ThemeConfig.set_glass_clarity` on the 参数调节 page. Follows the single-global-knob contract:
+ * `0%` 最通透 · `50%` Regular · `100%` 最浓色.
+ */
+@Composable
+private fun GlassClarityPreference(
+    clarity: Float,
+    onClarityChange: (Float) -> Unit,
+) {
+    val percent = (clarity.coerceIn(MIN_GLASS_CLARITY, MAX_GLASS_CLARITY) * 100f).roundToInt()
+    ArrowPreference(
+        title = "玻璃通透度",
+        endActions = {
+            Text(
+                text = "$percent%",
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+            )
+        },
+        bottomAction = {
+            Slider(
+                value = clarity.coerceIn(MIN_GLASS_CLARITY, MAX_GLASS_CLARITY),
+                onValueChange = onClarityChange,
+                modifier = Modifier.fillMaxWidth(),
+                valueRange = MIN_GLASS_CLARITY..MAX_GLASS_CLARITY,
+                showKeyPoints = true,
+                keyPoints = GlassClarityKeyPoints,
+                magnetThreshold = 0.02f,
+            )
+        },
+    )
+}
+
 @Composable
 private fun GlobalScalePreference(
     densityScale: Float,
@@ -629,7 +699,7 @@ private fun GlobalScalePreference(
     }
 
     ArrowPreference(
-        title = "Global Scale",
+        title = "全局缩放",
         endActions = {
             Text(
                 text = formatDensityScalePercent(densityScaleDraft),
@@ -688,8 +758,8 @@ private fun DensityScaleDialog(
     GlassDialog(
         show = show,
         backdrop = backdrop,
-        title = "Global Scale",
-        summary = "Adjust overall UI density scale",
+        title = "全局缩放",
+        summary = "调整界面整体密度缩放比例",
         onDismissRequest = onDismiss,
     ) {
         val focusRequester = remember { FocusRequester() }
@@ -724,7 +794,7 @@ private fun DensityScaleDialog(
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
             ) {
-                Text(text = "Cancel", style = MiuixTheme.textStyles.button)
+                Text(text = "取消", style = MiuixTheme.textStyles.button)
             }
             GlassDialogButton(
                 onClick = {
@@ -734,7 +804,7 @@ private fun DensityScaleDialog(
                 modifier = Modifier.weight(1f),
                 role = GlassDialogButtonRole.Primary,
             ) {
-                Text(text = "Confirm", style = MiuixTheme.textStyles.button)
+                Text(text = "确定", style = MiuixTheme.textStyles.button)
             }
         }
     }

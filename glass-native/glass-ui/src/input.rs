@@ -4,7 +4,7 @@
 //! - `GlassSearchField`: capsule search field with leading search icon & clear button
 //! - `GlassSecureField`: masked password field with trailing reveal toggle (`Eye` / `EyeOff`)
 
-use glass_core::{ColorF, Rect};
+use glass_core::{ColorF, GlassSurfaceRole, Rect};
 use glass_win::GlassEngine;
 use windows::Win32::Foundation::{HANDLE, HWND, POINT, RECT};
 use windows::Win32::Graphics::DirectWrite::{
@@ -125,6 +125,15 @@ impl TextInputState {
         }
     }
 
+    /// Inserts a newline safely inside multi-line editors.
+    pub fn insert_newline(&mut self) {
+        self.delete_selection();
+        let bi = self.byte_idx(self.cursor);
+        self.value.insert(bi, '\n');
+        self.cursor += 1;
+        self.blink_time = 0.0;
+    }
+
     pub fn insert_str(&mut self, text: &str) {
         if text.is_empty() {
             return;
@@ -219,6 +228,67 @@ impl TextInputState {
         }
         self.cursor = self.char_len();
         self.blink_time = 0.0;
+    }
+
+    /// Moves cursor up one line in multi-line text while preserving column offset.
+    pub fn move_up(&mut self, extend: bool) {
+        if extend && self.selection_anchor.is_none() {
+            self.selection_anchor = Some(self.cursor);
+        } else if !extend {
+            self.selection_anchor = None;
+        }
+        let chars: Vec<char> = self.value.chars().collect();
+        let cur = self.cursor.min(chars.len());
+        let line_start = chars[..cur].iter().rposition(|&c| c == '\n').map(|i| i + 1).unwrap_or(0);
+        if line_start == 0 {
+            self.cursor = 0;
+        } else {
+            let col = cur - line_start;
+            let prev_end = line_start - 1;
+            let prev_start = chars[..prev_end].iter().rposition(|&c| c == '\n').map(|i| i + 1).unwrap_or(0);
+            self.cursor = (prev_start + col).min(prev_end);
+        }
+        self.blink_time = 0.0;
+    }
+
+    /// Moves cursor down one line in multi-line text while preserving column offset.
+    pub fn move_down(&mut self, extend: bool) {
+        if extend && self.selection_anchor.is_none() {
+            self.selection_anchor = Some(self.cursor);
+        } else if !extend {
+            self.selection_anchor = None;
+        }
+        let chars: Vec<char> = self.value.chars().collect();
+        let cur = self.cursor.min(chars.len());
+        let line_start = chars[..cur].iter().rposition(|&c| c == '\n').map(|i| i + 1).unwrap_or(0);
+        let col = cur - line_start;
+        if let Some(rel_nl) = chars[cur..].iter().position(|&c| c == '\n') {
+            let next_start = cur + rel_nl + 1;
+            let next_end = chars[next_start..]
+                .iter()
+                .position(|&c| c == '\n')
+                .map(|r| next_start + r)
+                .unwrap_or(chars.len());
+            self.cursor = (next_start + col).min(next_end);
+        } else {
+            self.cursor = chars.len();
+        }
+        self.blink_time = 0.0;
+    }
+
+    /// Estimates password strength in `0.0..=1.0` based on length & character variety.
+    pub fn password_strength(&self) -> f32 {
+        let len = self.char_len();
+        if len == 0 {
+            return 0.0;
+        }
+        let has_lower = self.value.chars().any(|c| c.is_ascii_lowercase());
+        let has_upper = self.value.chars().any(|c| c.is_ascii_uppercase());
+        let has_digit = self.value.chars().any(|c| c.is_ascii_digit());
+        let has_sym = self.value.chars().any(|c| !c.is_alphanumeric());
+        let variety = (has_lower as u8 + has_upper as u8 + has_digit as u8 + has_sym as u8) as f32 / 4.0;
+        let len_score = (len as f32 / 12.0).clamp(0.0, 1.0);
+        (0.55 * len_score + 0.45 * variety).clamp(0.0, 1.0)
     }
 
     pub fn select_all(&mut self) {
@@ -593,6 +663,38 @@ impl GlassTextField {
         draw_input_interior(engine, ctx, text_rect, state, placeholder, 12.0, focused);
         engine.end_d2d();
     }
+
+    /// Text field with inline validation error border & helper caption beneath `rect`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_validated(
+        engine: &GlassEngine,
+        ctx: &GlassContext,
+        rect: Rect,
+        state: &mut TextInputState,
+        placeholder: &str,
+        focused: bool,
+        hovered: bool,
+        error: Option<&str>,
+    ) {
+        Self::draw(engine, ctx, rect, state, placeholder, focused, hovered);
+        if let Some(msg) = error {
+            let err_col = ColorF::from_hex(0xEF4444);
+            engine.begin_d2d(None, None);
+            stroke_rrect(engine, rect, 10.0, err_col.with_alpha(0.85), 1.3);
+            draw_text(
+                engine,
+                msg,
+                Rect::new(rect.x + 4.0, rect.bottom() + 2.0, rect.w - 8.0, 14.0),
+                9.5,
+                DWRITE_FONT_WEIGHT_MEDIUM,
+                err_col,
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                false,
+            );
+            engine.end_d2d();
+        }
+    }
 }
 
 pub struct GlassSearchField;
@@ -609,20 +711,22 @@ impl GlassSearchField {
         focused: bool,
     ) -> Rect {
         let r_clear = Rect::new(rect.right() - 28.0, rect.center_y() - 10.0, 20.0, 20.0);
+        let input_glass = ctx.theme.glass_for_role(GlassSurfaceRole::InputGlass, ctx.is_dark);
+        let rad = ctx.corner_radius(GlassSurfaceRole::InputGlass, rect).min(rect.h * 0.5);
         engine.draw_glass_dp(
             ctx.backdrop,
             rect,
-            rect.h * 0.5,
-            &ctx.glass,
+            rad,
+            &input_glass,
             ctx.is_dark,
             ctx.appears_active,
             true,
             (0.0, 0.0),
-            Some(ctx.tint),
+            None,
         );
         engine.begin_d2d(None, None);
         if focused {
-            stroke_rrect(engine, rect, rect.h * 0.5, ctx.accent.with_alpha(0.75), 1.3);
+            stroke_rrect(engine, rect, rad, ctx.accent.with_alpha(0.75), 1.3);
         }
         let icon_col = if focused { ctx.accent } else { ctx.txt_secondary() };
         if let Ok(b) = engine.brush(icon_col) {
@@ -692,6 +796,36 @@ impl GlassSecureField {
         }
         engine.end_d2d();
         eye_rect
+    }
+
+    /// Masked password field accompanied by a semantic strength bar beneath `rect`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_with_strength(
+        engine: &GlassEngine,
+        ctx: &GlassContext,
+        rect: Rect,
+        state: &mut TextInputState,
+        placeholder: &str,
+        focused: bool,
+        hovered: bool,
+    ) -> Rect {
+        let eye = Self::draw(engine, ctx, rect, state, placeholder, focused, hovered);
+        let s = state.password_strength();
+        if s > 0.001 {
+            let col = if s < 0.4 {
+                ColorF::from_hex(0xEF4444)
+            } else if s < 0.72 {
+                ColorF::from_hex(0xF59E0B)
+            } else {
+                ColorF::from_hex(0x22C55E)
+            };
+            let track = Rect::new(rect.x + 2.0, rect.bottom() + 4.0, rect.w - 4.0, 3.0);
+            engine.begin_d2d(None, None);
+            fill_rrect(engine, track, 1.5, ctx.subtle_fill());
+            fill_rrect(engine, Rect::new(track.x, track.y, (track.w * s).max(4.0), track.h), 1.5, col);
+            engine.end_d2d();
+        }
+        eye
     }
 }
 

@@ -3,7 +3,7 @@
 //! - `GlassSlider`: solid crisp white pill thumb at rest -> expands into crystal-clear refracting glass lens with subtle dispersion while pressed/dragged!
 //! - `GlassSegmentedPicker`: gliding clean pill thumb with whisper-light shadow.
 
-use glass_core::{ColorF, LiquidGlass, Rect};
+use glass_core::{ColorF, Rect};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
@@ -36,16 +36,16 @@ impl GlassToggle {
         fill_rrect(engine, Rect::new(x, y, tw, th), 11.0, track_col);
         engine.end_d2d();
 
-        let mid_stretch = (1.0 - (p * 2.0 - 1.0).abs()).max(0.0) * 5.0;
-        let base_w = 16.0 + mid_stretch;
+        // SwiftUI 27 toggle thumb: smooth gentle elongation while actively pressed (no jerky mid-travel triangle jump).
+        let base_w = 16.0 + 4.5 * gt;
         let base_h = 16.0;
         let travel = tw - 6.0 - base_w;
-        let cx = x + 3.0 + travel * progress.clamp(-0.08, 1.08) + base_w * 0.5;
+        let cx = x + 3.0 + travel * progress.clamp(-0.02, 1.02) + base_w * 0.5;
         let cy = y + th * 0.5;
 
         // Expand smoothly on press into a crystal-clear Liquid Glass capsule lens!
-        let kw = base_w + 11.0 * gt;
-        let kh = base_h + 7.0 * gt;
+        let kw = base_w + 8.0 * gt;
+        let kh = base_h + 6.0 * gt;
         let knob = Rect::new(cx - kw * 0.5, cy - kh * 0.5, kw, kh);
 
         if gt < 0.02 {
@@ -55,25 +55,35 @@ impl GlassToggle {
             engine.end_d2d();
         } else {
             // Copy current backbuffer (including the toggle track!) into `pool.combined`
-            // so the expanded glass thumb genuinely refracts & magnifies the track beneath!
+            // so the expanded glass thumb genuinely refracts & magnifies the track beneath,
+            // then blur it with the live `ControlLens` role radius on full-res `role_tmp`.
             if let Some(bb) = engine.backbuffer_tex.as_ref() {
                 unsafe { engine.d3d_ctx.CopyResource(&engine.pool.combined.texture, bb); }
             }
-            let fill_alpha = 0.96 * (1.0 - gt) + 0.14 * gt;
-            let lens_glass = LiquidGlass::clear()
-                .with_blur(0.0)
-                .with_lens(6.0 + 4.0 * gt, 2.0 + 9.0 * gt, true, 0.36 * gt)
-                .with_tint(ColorF::rgba(1.0, 1.0, 1.0, fill_alpha));
-            engine.draw_glass_dp(
+            let lens_res = ctx.theme.resolve_role(glass_core::GlassSurfaceRole::ControlLens, ctx.is_dark);
+            engine.blur_pass(
                 &engine.pool.combined,
+                &engine.pool.blur_a,
+                &engine.pool.role_tmp,
+                lens_res.blur_dp * engine.dpi_scale,
+                lens_res.saturation.min(1.25),
+            );
+            let fill_alpha = 0.96 * (1.0 - gt) + lens_res.tint_alpha * gt;
+            let lens_glass = ctx
+                .theme
+                .glass_for_role(glass_core::GlassSurfaceRole::ControlLens, ctx.is_dark)
+                .with_lens(6.0 + 4.0 * gt, 2.0 + (lens_res.refraction_amount_dp - 2.0).max(0.0) * gt, true, 0.36 * gt)
+                .with_tint(lens_res.tint_color.with_alpha(fill_alpha));
+            engine.draw_glass_dp(
+                &engine.pool.role_tmp,
                 knob,
-                kh * 0.5,
+                (kh * 0.5).min(lens_res.corner_radius_dp.max(2.0)),
                 &lens_glass,
                 ctx.is_dark,
                 ctx.appears_active,
                 false,
                 (0.0, 0.0),
-                Some(ColorF::rgba(1.0, 1.0, 1.0, fill_alpha)),
+                Some(lens_res.tint_color.with_alpha(fill_alpha)),
             );
         }
     }
@@ -94,8 +104,7 @@ impl GlassSlider {
         grab_t: f32, // 0.0 = resting solid white thumb, 1.0 = pressed expanded liquid glass lens!
     ) {
         let t = value_01.clamp(0.0, 1.0);
-        let gt = grab_t.clamp(0.0, 1.15);
-        let gt01 = gt.clamp(0.0, 1.0);
+        let gt01 = grab_t.clamp(0.0, 1.0);
 
         engine.begin_d2d(None, None);
         if let Some((lbl, val)) = label {
@@ -111,10 +120,10 @@ impl GlassSlider {
         engine.end_d2d();
 
         // Resting: compact 22 x 14 dp clean solid white capsule.
-        // Pressed/Dragged: expands dramatically to 34 x 22 dp crystal-clear magnifying Liquid Glass lens!
+        // Pressed/Dragged: expands smoothly to 32 x 20 dp crystal-clear magnifying Liquid Glass lens!
         let kx = track.x + track.w * t;
-        let kw = 22.0 + 13.0 * gt;
-        let kh = 14.0 + 8.5 * gt;
+        let kw = 22.0 + 10.0 * gt01;
+        let kh = 14.0 + 6.0 * gt01;
         let knob = Rect::new(kx - kw * 0.5, rect.center_y() - kh * 0.5, kw, kh);
 
         if gt01 < 0.02 {
@@ -126,25 +135,35 @@ impl GlassSlider {
             engine.end_d2d();
         } else {
             // Copy current backbuffer (including the accent slider track & rail!) into `pool.combined`
-            // so the expanded magnifying glass droplet truly refracts & magnifies the track!
+            // so the expanded magnifying glass droplet truly refracts & magnifies the track,
+            // then blur it with the live `ControlLens` role radius on full-res `role_tmp`.
             if let Some(bb) = engine.backbuffer_tex.as_ref() {
                 unsafe { engine.d3d_ctx.CopyResource(&engine.pool.combined.texture, bb); }
             }
-            let fill_alpha = 0.96 * (1.0 - gt01) + 0.08 * gt01;
-            let lens_glass = LiquidGlass::clear()
-                .with_blur(0.0)
-                .with_lens(7.0 + 5.0 * gt01, 3.0 + 11.0 * gt01, true, 0.48 * gt01)
-                .with_tint(ColorF::rgba(1.0, 1.0, 1.0, fill_alpha));
-            engine.draw_glass_dp(
+            let lens_res = ctx.theme.resolve_role(glass_core::GlassSurfaceRole::ControlLens, ctx.is_dark);
+            engine.blur_pass(
                 &engine.pool.combined,
+                &engine.pool.blur_a,
+                &engine.pool.role_tmp,
+                lens_res.blur_dp * engine.dpi_scale,
+                lens_res.saturation.min(1.25),
+            );
+            let fill_alpha = 0.96 * (1.0 - gt01) + lens_res.tint_alpha * gt01;
+            let lens_glass = ctx
+                .theme
+                .glass_for_role(glass_core::GlassSurfaceRole::ControlLens, ctx.is_dark)
+                .with_lens(7.0 + 5.0 * gt01, 3.0 + (lens_res.refraction_amount_dp - 3.0).max(0.0) * gt01, true, 0.48 * gt01)
+                .with_tint(lens_res.tint_color.with_alpha(fill_alpha));
+            engine.draw_glass_dp(
+                &engine.pool.role_tmp,
                 knob,
-                kh * 0.5,
+                (kh * 0.5).min(lens_res.corner_radius_dp.max(2.0)),
                 &lens_glass,
                 ctx.is_dark,
                 ctx.appears_active,
                 true,
                 (0.0, 0.0),
-                Some(ColorF::rgba(1.0, 1.0, 1.0, fill_alpha)),
+                Some(lens_res.tint_color.with_alpha(fill_alpha)),
             );
         }
     }
@@ -173,7 +192,7 @@ impl GlassSegmentedPicker {
 
         let seg_w = (track.w - 6.0) / labels.len() as f32;
         let max_pos = (labels.len() as f32 - 1.0).max(0.0);
-        let thumb_x = track.x + 3.0 + thumb_pos.clamp(-0.12, max_pos + 0.12) * seg_w;
+        let thumb_x = track.x + 3.0 + thumb_pos.clamp(0.0, max_pos) * seg_w;
         let thumb = Rect::new(thumb_x, track.y + 3.0, seg_w, track.h - 6.0);
 
         let thumb_tint = if ctx.is_dark {

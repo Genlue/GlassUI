@@ -7,3 +7,4 @@ license.workspace = true
 [dependencies]
 glass-core.workspace = true
 windows.workspace = true
+windows-numerics = "0.2"

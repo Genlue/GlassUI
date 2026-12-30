@@ -34,15 +34,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.material.GlassSurfaceRole
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
@@ -85,7 +91,7 @@ fun GlassContextMenu(
     minWidth: Dp = 196.dp,
     maxWidth: Dp = 280.dp,
     cornerRadius: Dp = 18.dp,
-    glass: LiquidGlass = LiquidGlass.Overlay,
+    glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.ContextMenu),
 ) {
     if (!expanded || items.isEmpty()) return
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
@@ -97,17 +103,43 @@ fun GlassContextMenu(
     val hoverBg = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
     val dividerColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f)
 
+    val edgePx = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val positionProvider = remember(edgePx, offset) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val maxX = (windowSize.width - popupContentSize.width - edgePx).coerceAtLeast(edgePx)
+                val preferredX = if (layoutDirection == LayoutDirection.Ltr) {
+                    anchorBounds.right - popupContentSize.width
+                } else {
+                    anchorBounds.left
+                }
+                val x = (preferredX + offset.x).coerceIn(edgePx, maxX)
+                val below = anchorBounds.bottom + edgePx + offset.y
+                val y = if (below + popupContentSize.height <= windowSize.height - edgePx) {
+                    below
+                } else {
+                    (anchorBounds.top - popupContentSize.height - edgePx + offset.y).coerceAtLeast(edgePx)
+                }
+                return IntOffset(x, y)
+            }
+        }
+    }
     Popup(
-        offset = offset,
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true),
     ) {
         AnimatedVisibility(
             visible = true,
-            enter = fadeIn(spring(stiffness = 650f)) +
-                scaleIn(spring(dampingRatio = 0.80f, stiffness = 500f), initialScale = 0.92f),
-            exit = fadeOut(spring(stiffness = 650f)) +
-                scaleOut(spring(stiffness = 500f), targetScale = 0.94f),
+            enter = fadeIn(GlassMotion.contentFadeIn()) +
+                scaleIn(GlassMotion.menuEnter(), initialScale = 0.92f),
+            exit = fadeOut(GlassMotion.contentFadeOut()) +
+                scaleOut(GlassMotion.menuExit(), targetScale = 0.94f),
         ) {
             Column(
                 modifier = modifier

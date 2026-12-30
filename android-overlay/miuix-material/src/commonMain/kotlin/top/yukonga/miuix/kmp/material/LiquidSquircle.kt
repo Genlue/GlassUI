@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.material.internal.LiquidTabShaders
-import top.yukonga.miuix.kmp.material.internal.sharedShaderCache
 import top.yukonga.miuix.kmp.material.sensor.DeviceTilt
 import kotlin.math.PI
 import kotlin.math.cos
@@ -30,6 +29,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 private const val GRAVITY_DIR_THRESHOLD_SQ = 0.01f // |g_xy| > 0.1 ≈ 6° tilt
+private val bloomShaderCache = DefaultRuntimeShaderCache()
 
 /**
  * Pure-KMP continuous squircle path matching LiquidTab's corner curve (`smoothing` in `-1..1`).
@@ -84,14 +84,17 @@ fun Path.addLiquidSquircle(
  */
 @Immutable
 class LiquidSquircleShape(
-    corner: CornerSize,
+    topStart: CornerSize,
+    topEnd: CornerSize,
+    bottomEnd: CornerSize,
+    bottomStart: CornerSize,
     val smoothing: Float = LiquidGlassTokens.CornerSmoothing,
-) : CornerBasedShape(
-    topStart = corner,
-    topEnd = corner,
-    bottomEnd = corner,
-    bottomStart = corner,
-) {
+) : CornerBasedShape(topStart, topEnd, bottomEnd, bottomStart) {
+    constructor(
+        corner: CornerSize,
+        smoothing: Float = LiquidGlassTokens.CornerSmoothing,
+    ) : this(corner, corner, corner, corner, smoothing)
+
     override fun createOutline(
         size: Size,
         topStart: Float,
@@ -99,29 +102,136 @@ class LiquidSquircleShape(
         bottomEnd: Float,
         bottomStart: Float,
         layoutDirection: LayoutDirection,
-    ): Outline = Outline.Generic(
-        Path().apply {
-            addLiquidSquircle(
-                width = size.width,
-                height = size.height,
-                radius = minOf(topStart, topEnd, bottomEnd, bottomStart),
-                smoothing = smoothing,
-            )
-        },
-    )
+    ): Outline {
+        val isLtr = layoutDirection == LayoutDirection.Ltr
+        val topLeft = if (isLtr) topStart else topEnd
+        val topRight = if (isLtr) topEnd else topStart
+        val bottomRight = if (isLtr) bottomEnd else bottomStart
+        val bottomLeft = if (isLtr) bottomStart else bottomEnd
+        return Outline.Generic(
+            Path().apply {
+                addLiquidSquirclePerCorner(
+                    width = size.width,
+                    height = size.height,
+                    topLeft = topLeft,
+                    topRight = topRight,
+                    bottomRight = bottomRight,
+                    bottomLeft = bottomLeft,
+                    smoothing = smoothing,
+                )
+            },
+        )
+    }
 
     override fun copy(
         topStart: CornerSize,
         topEnd: CornerSize,
         bottomEnd: CornerSize,
         bottomStart: CornerSize,
-    ): CornerBasedShape = LiquidSquircleShape(topStart, smoothing)
+    ): CornerBasedShape = LiquidSquircleShape(topStart, topEnd, bottomEnd, bottomStart, smoothing)
 
     override fun equals(other: Any?): Boolean = other is LiquidSquircleShape &&
         topStart == other.topStart &&
+        topEnd == other.topEnd &&
+        bottomEnd == other.bottomEnd &&
+        bottomStart == other.bottomStart &&
         smoothing == other.smoothing
 
-    override fun hashCode(): Int = 31 * topStart.hashCode() + smoothing.hashCode()
+    override fun hashCode(): Int {
+        var result = topStart.hashCode()
+        result = 31 * result + topEnd.hashCode()
+        result = 31 * result + bottomEnd.hashCode()
+        result = 31 * result + bottomStart.hashCode()
+        result = 31 * result + smoothing.hashCode()
+        return result
+    }
+}
+
+/** Creates a uniform-radius [LiquidSquircleShape]. */
+fun LiquidSquircleShape(
+    cornerRadius: Dp,
+    smoothing: Float = LiquidGlassTokens.CornerSmoothing,
+): LiquidSquircleShape = LiquidSquircleShape(CornerSize(cornerRadius), smoothing)
+
+/** Creates a per-corner [LiquidSquircleShape] (SwiftUI `UnevenRoundedRectangle`). */
+fun LiquidSquircleShape(
+    topStart: Dp,
+    topEnd: Dp,
+    bottomEnd: Dp,
+    bottomStart: Dp,
+    smoothing: Float = LiquidGlassTokens.CornerSmoothing,
+): LiquidSquircleShape = LiquidSquircleShape(
+    CornerSize(topStart),
+    CornerSize(topEnd),
+    CornerSize(bottomEnd),
+    CornerSize(bottomStart),
+    smoothing,
+)
+
+private fun Path.addLiquidSquirclePerCorner(
+    width: Float,
+    height: Float,
+    topLeft: Float,
+    topRight: Float,
+    bottomRight: Float,
+    bottomLeft: Float,
+    smoothing: Float,
+) {
+    if (width <= 0f || height <= 0f) return
+    val maxR = min(width, height) * 0.5f
+    val rTL = topLeft.coerceIn(0f, maxR)
+    val rTR = topRight.coerceIn(0f, maxR)
+    val rBR = bottomRight.coerceIn(0f, maxR)
+    val rBL = bottomLeft.coerceIn(0f, maxR)
+    if (rTL <= 0f && rTR <= 0f && rBR <= 0f && rBL <= 0f) {
+        addRect(Rect(0f, 0f, width, height))
+        return
+    }
+    if (rTL == rTR && rTR == rBR && rBR == rBL) {
+        addLiquidSquircle(width, height, rTL, smoothing)
+        return
+    }
+    val strength = smoothing.coerceIn(-1f, 1f)
+    val factor = if (strength < 0f) 1f + 0.18f * -strength else 1f + 0.2f * strength
+    val ratio = if (strength < 0f) 0.448f - 0.10f * -strength else 0.448f - 0.182f * strength
+    var eTL = min(rTL * factor, maxR)
+    var eTR = min(rTR * factor, maxR)
+    var eBR = min(rBR * factor, maxR)
+    var eBL = min(rBL * factor, maxR)
+    fun fitPair(a: Float, b: Float, limit: Float): Pair<Float, Float> {
+        val sum = a + b
+        return if (sum > limit && sum > 0f) a * (limit / sum) to b * (limit / sum) else a to b
+    }
+    fitPair(eTL, eTR, width).let {
+        eTL = it.first
+        eTR = it.second
+    }
+    fitPair(eBL, eBR, width).let {
+        eBL = it.first
+        eBR = it.second
+    }
+    fitPair(eTL, eBL, height).let {
+        eTL = it.first
+        eBL = it.second
+    }
+    fitPair(eTR, eBR, height).let {
+        eTR = it.first
+        eBR = it.second
+    }
+    val cTL = eTL * ratio
+    val cTR = eTR * ratio
+    val cBR = eBR * ratio
+    val cBL = eBL * ratio
+    moveTo(eTL, 0f)
+    lineTo(width - eTR, 0f)
+    cubicTo(width - cTR, 0f, width, cTR, width, eTR)
+    lineTo(width, height - eBR)
+    cubicTo(width, height - cBR, width - cBR, height, width - eBR, height)
+    lineTo(eBL, height)
+    cubicTo(cBL, height, 0f, height - cBL, 0f, height - eBL)
+    lineTo(0f, eTL)
+    cubicTo(0f, cTL, cTL, 0f, eTL, 0f)
+    close()
 }
 
 /**
@@ -129,7 +239,7 @@ class LiquidSquircleShape(
  * `BloomTiltTracker` + `setBloomLight`.
  *
  * When the device is flat or lacks a tilt sensor (e.g. Desktop/Windows), keeps the upright
- * `(0, -1)` reference direction rotated by [rotationDegrees] (`-45°` panel, `+90°` pill).
+ * `(0, -1)` reference direction rotated by [rotationDegrees] (`0°` = pure vertical top/bottom).
  */
 fun liquidPrimaryLightDirection(
     tilt: DeviceTilt,
@@ -164,8 +274,7 @@ fun DrawScope.drawLiquidBloomStroke(
     darkHighlightStrength: Float = LiquidGlassTokens.DarkHighlightStrength,
     tilt: DeviceTilt = DeviceTilt.Zero,
     strokeWidth: Dp = LiquidGlassTokens.StrokeWidth,
-    smoothing: Float = (shape as? GlassShape)?.smoothing
-        ?: (shape as? LiquidSquircleShape)?.smoothing
+    smoothing: Float = (shape as? LiquidSquircleShape)?.smoothing
         ?: LiquidGlassTokens.CornerSmoothing,
 ) {
     if (alpha <= 0.001f || size.width <= 0f || size.height <= 0f) return
@@ -173,54 +282,47 @@ fun DrawScope.drawLiquidBloomStroke(
     val effectiveAlpha = if (isDark) clampedAlpha * darkHighlightStrength.coerceIn(0f, 1.7f) else clampedAlpha
     if (effectiveAlpha <= 0.001f) return
 
-    val path = buildStrokePath(shape, smoothing)
-    val (dx1, dy1) = liquidPrimaryLightDirection(tilt, rotationDegrees)
-    val dz1 = -0.05f
-    val len1 = sqrt(dx1 * dx1 + dy1 * dy1 + dz1 * dz1).coerceAtLeast(1e-5f)
-
-    val dx2 = 0f
-    val dy2 = 0.1f
-    val dz2 = -0.5f
-    val len2 = sqrt(dx2 * dx2 + dy2 * dy2 + dz2 * dz2).coerceAtLeast(1e-5f)
-
-    val strokePx = strokeWidth.toPx().coerceAtLeast(1f)
-    val brush: Brush = if (isRuntimeShaderSupported()) {
-        val shader = sharedShaderCache.obtainRuntimeShader(
-            LiquidTabShaders.BLOOM_STROKE_SHADER_KEY,
-            LiquidTabShaders.BLOOM_STROKE_SHADER,
+    if (isRuntimeShaderSupported()) {
+        val cornerShape = shape as? CornerBasedShape
+        val isLtr = layoutDirection == LayoutDirection.Ltr
+        val maxR = size.minDimension * 0.5f
+        val r0 = if (cornerShape != null) (if (isLtr) cornerShape.topStart else cornerShape.topEnd).toPx(size, this).coerceAtMost(maxR) else maxR
+        val r1 = if (cornerShape != null) (if (isLtr) cornerShape.topEnd else cornerShape.topStart).toPx(size, this).coerceAtMost(maxR) else maxR
+        val r2 = if (cornerShape != null) (if (isLtr) cornerShape.bottomEnd else cornerShape.bottomStart).toPx(size, this).coerceAtMost(maxR) else maxR
+        val r3 = if (cornerShape != null) (if (isLtr) cornerShape.bottomStart else cornerShape.bottomEnd).toPx(size, this).coerceAtMost(maxR) else maxR
+        val shader = bloomShaderCache.obtainRuntimeShader(
+            LiquidTabShaders.APPLE_GLASS_EDGE_OVERLAY_SHADER_KEY,
+            LiquidTabShaders.APPLE_GLASS_EDGE_OVERLAY_SHADER,
         )
-        shader.setFloatUniform("halfView", size.width * 0.5f, size.height * 0.5f)
-        shader.setFloatUniform("highlightAlpha", effectiveAlpha)
-        shader.setFloatUniform("strokeColor", 1f, 1f, 1f, 1f)
-        shader.setFloatUniform("strokeAlphaMul", LiquidGlassTokens.StrokeBaseAlpha)
-        shader.setFloatUniform("lightDir1", dx1 / len1, dy1 / len1, dz1 / len1)
-        shader.setFloatUniform("lightColor1", 1f, 1f, 1f, 1f)
-        shader.setFloatUniform("lightIntensity1", 1f)
-        shader.setFloatUniform("lightDir2", dx2 / len2, dy2 / len2, dz2 / len2)
-        shader.setFloatUniform("lightColor2", 1f, 1f, 1f, 1f)
-        shader.setFloatUniform("lightIntensity2", 0.4f)
-        shader.asBrush()
-    } else {
-        val reach = size.maxDimension * 0.58f
-        val center = Offset(size.width * 0.5f, size.height * 0.5f)
-        val peak = if (isDark) 0.50f * darkHighlightStrength else 0.68f
-        Brush.linearGradient(
-            colors = listOf(
-                Color.Transparent,
-                Color.White.copy(alpha = (peak * 0.14f * clampedAlpha).coerceIn(0f, 1f)),
-                Color.White.copy(alpha = (peak * clampedAlpha).coerceIn(0f, 1f)),
-                Color.White.copy(alpha = (peak * 0.22f * clampedAlpha).coerceIn(0f, 1f)),
-                Color.Transparent,
-            ),
-            start = center - Offset(dx1 * reach, dy1 * reach),
-            end = center + Offset(dx1 * reach, dy1 * reach),
-        )
+        shader.setFloatUniform("size", size.width, size.height)
+        shader.setFloatUniform("cornerRadii", r0, r1, r2, r3)
+        shader.setFloatUniform("density", density.coerceAtLeast(1f))
+        shader.setFloatUniform("edgeAlpha", clampedAlpha)
+        shader.setFloatUniform("isDarkMode", if (isDark) 1f else 0f)
+        drawRect(brush = shader.asBrush(), blendMode = BlendMode.SrcOver)
+        return
     }
 
+    val path = buildStrokePath(shape, smoothing)
+    val (dx1, dy1) = liquidPrimaryLightDirection(tilt, rotationDegrees)
+    val reach = size.maxDimension * 0.58f
+    val center = Offset(size.width * 0.5f, size.height * 0.5f)
+    val peak = if (isDark) 0.50f * darkHighlightStrength else 0.68f
+    val brush = Brush.linearGradient(
+        colors = listOf(
+            Color.Transparent,
+            Color.White.copy(alpha = (peak * 0.14f * clampedAlpha).coerceIn(0f, 1f)),
+            Color.White.copy(alpha = (peak * clampedAlpha).coerceIn(0f, 1f)),
+            Color.White.copy(alpha = (peak * 0.22f * clampedAlpha).coerceIn(0f, 1f)),
+            Color.Transparent,
+        ),
+        start = center - Offset(dx1 * reach, dy1 * reach),
+        end = center + Offset(dx1 * reach, dy1 * reach),
+    )
     drawPath(
         path = path,
         brush = brush,
-        style = Stroke(width = strokePx),
+        style = Stroke(width = strokeWidth.toPx().coerceAtLeast(1f)),
         blendMode = BlendMode.Plus,
     )
 }

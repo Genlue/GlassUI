@@ -3,21 +3,20 @@
 
 package top.yukonga.miuix.kmp.glass
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceIn
@@ -26,277 +25,148 @@ import top.yukonga.miuix.kmp.blur.BackdropEffectScope
 import top.yukonga.miuix.kmp.blur.BackdropPipeline
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.liquidVibrancyBlur
+import top.yukonga.miuix.kmp.glass.internal.appleGlassEdgeEffect
 import top.yukonga.miuix.kmp.glass.internal.liquidLensEffect
-import top.yukonga.miuix.kmp.material.EdgeStroke
-import top.yukonga.miuix.kmp.material.GlassColorBlendMode
-import top.yukonga.miuix.kmp.material.GlassColorLayer
+import top.yukonga.miuix.kmp.glass.internal.liquidTintEffect
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassShadow
 import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassStyle
+import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
-import top.yukonga.miuix.kmp.material.drawLiquidBloomStroke
+import top.yukonga.miuix.kmp.material.LocalAppearsActive
+import top.yukonga.miuix.kmp.material.LocalGlassClarity
+import top.yukonga.miuix.kmp.material.LocalReduceTransparency
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.material.sensor.DeviceTilt
+import top.yukonga.miuix.kmp.material.resolveForEnvironment
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * Applies LiquidTab's clear liquid glass surface over [backdrop].
+ * AppleGlass optical surface over [backdrop] using one [LiquidGlass] descriptor.
  *
- * Pipeline (replacing Miuix's HyperOS frosted shader and 3-layer milky blend stack):
- * 1. Vibrancy boost (`1.5x` saturation via GPU `ColorMatrix` on Android / `colorControls` on Skiko)
- * 2. Crisp low-radius Gaussian blur (`2 dp` default for chrome, `4 dp` for overlays) at `downscaleFactor = 1f`
- * 3. LiquidTab SDF magnifying rim lens (`ROUNDED_RECT_REFRACTION_SHADER`, 24/24 dp)
- * 4. Clean single translucent tint (`0.40f` white light / `0.40f` `#211F26` dark, or explicit `material`/`tint`)
- * 5. Dual-peak gravity-rotated specular bloom stroke (`BLOOM_STROKE_DUAL_SHADER`, `BlendMode.Plus`)
+ * Pipeline: vibrancy blur → SDF lens refraction → tint veil (inside the effect chain, beneath
+ * content) → AppleGlass-17 highlight/side-darkening edge. Reads [LocalGlassClarity],
+ * [LocalReduceTransparency] and [LocalAppearsActive] once via [resolveForEnvironment].
  */
 fun Modifier.glass(
     backdrop: Backdrop,
-    shape: GlassShape,
-    style: GlassStyle = GlassDefaults.Style,
+    shape: Shape,
+    glass: LiquidGlass = LiquidGlass.Regular,
     alpha: Float = 1f,
-    tint: Color = Color.Unspecified,
-    material: GlassMaterial? = null,
-    noiseCoefficient: Float = GlassDefaults.NoiseCoefficient,
-    stroke: EdgeStroke? = null,
     contentBlendMode: BlendMode = BlendMode.SrcOver,
     enabled: Boolean = true,
     shading: Boolean = true,
-): Modifier = glassImpl(
-    backdrop = backdrop,
-    shape = shape,
-    style = style,
-    alpha = alpha,
-    tint = tint,
-    material = material,
-    underlayMaterial = null,
-    noiseCoefficient = noiseCoefficient,
-    stroke = stroke,
-    strokeProvider = null,
-    contentBlendMode = contentBlendMode,
-    enabled = enabled,
-    shading = shading,
-)
+): Modifier = composed {
+    if (!enabled || glass.isIdentity) return@composed this
+    val clarity = LocalGlassClarity.current
+    val reduceTransparency = LocalReduceTransparency.current
+    val appearsActive = LocalAppearsActive.current
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val resolved = remember(glass, clarity, reduceTransparency, appearsActive, isDark) {
+        glass.resolveForEnvironment(isDark, clarity, appearsActive, reduceTransparency)
+    }
+    if (resolved.isSolidFallback || !isRuntimeShaderSupported()) {
+        val fill = if (resolved.tintColor != Color.Unspecified) resolved.tintColor else MiuixTheme.colorScheme.surfaceContainerHigh
+        this
+            .clip(shape)
+            .background(fill.copy(alpha = (fill.alpha * alpha).fastCoerceIn(0f, 1f)))
+            .then(
+                if (resolved.strokeEnabled) {
+                    Modifier.border(
+                        width = 0.75.dp,
+                        color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f),
+                        shape = shape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+    } else {
+        this.drawBackdrop(
+            backdrop = backdrop,
+            pipeline = LiquidGlassPipeline(
+                shape = shape,
+                glass = glass,
+                alpha = alpha,
+                shading = shading,
+                clarity = clarity,
+                reduceTransparency = reduceTransparency,
+                appearsActive = appearsActive,
+                isDark = isDark,
+            ),
+            contentBlendMode = contentBlendMode,
+            enabled = enabled,
+        )
+    }
+}
 
-/**
- * Overload reading [stroke] during the draw phase so sensor/animation updates do not trigger
- * recomposition or rebuild backdrop blur effects.
- */
-fun Modifier.glass(
-    backdrop: Backdrop,
-    shape: GlassShape,
-    style: GlassStyle = GlassDefaults.Style,
-    alpha: Float = 1f,
-    tint: Color = Color.Unspecified,
-    material: GlassMaterial? = null,
-    noiseCoefficient: Float = GlassDefaults.NoiseCoefficient,
-    stroke: () -> EdgeStroke?,
-    contentBlendMode: BlendMode = BlendMode.SrcOver,
-    enabled: Boolean = true,
-    shading: Boolean = true,
-): Modifier = glassImpl(
-    backdrop = backdrop,
-    shape = shape,
-    style = style,
-    alpha = alpha,
-    tint = tint,
-    material = material,
-    underlayMaterial = null,
-    noiseCoefficient = noiseCoefficient,
-    stroke = null,
-    strokeProvider = stroke,
-    contentBlendMode = contentBlendMode,
-    enabled = enabled,
-    shading = shading,
-)
-
-/** Applies a liquid glass surface over an action bar's already-sampled backdrop. */
-internal fun Modifier.glassOnActionBar(
-    backdrop: Backdrop,
-    shape: GlassShape,
-    style: GlassStyle,
-    alpha: Float,
-    material: GlassMaterial?,
-    underlayMaterial: GlassMaterial,
-    stroke: EdgeStroke?,
-    enabled: Boolean = true,
-): Modifier = glassImpl(
-    backdrop = backdrop,
-    shape = shape,
-    style = style,
-    alpha = alpha,
-    tint = Color.Unspecified,
-    material = material,
-    underlayMaterial = underlayMaterial,
-    noiseCoefficient = 0f,
-    stroke = stroke,
-    strokeProvider = null,
-    contentBlendMode = BlendMode.SrcOver,
-    enabled = enabled,
-    shading = false,
-)
-
-private fun Modifier.glassImpl(
-    backdrop: Backdrop,
-    shape: GlassShape,
-    style: GlassStyle,
-    alpha: Float,
-    tint: Color,
-    material: GlassMaterial?,
-    underlayMaterial: GlassMaterial?,
-    noiseCoefficient: Float,
-    stroke: EdgeStroke?,
-    strokeProvider: (() -> EdgeStroke?)? = null,
-    contentBlendMode: BlendMode,
-    enabled: Boolean,
-    shading: Boolean,
-): Modifier = drawBackdrop(
-    backdrop = backdrop,
-    pipeline = LiquidGlassPipeline(
-        glassShape = shape,
-        style = style,
-        alpha = alpha,
-        tint = tint,
-        material = material,
-        underlayMaterial = underlayMaterial,
-        noiseCoefficient = noiseCoefficient,
-        stroke = stroke,
-        strokeProvider = strokeProvider,
-        shading = shading,
-    ),
-    contentBlendMode = contentBlendMode,
-    enabled = enabled,
-)
-
-/**
- * Value-equal backdrop pipeline executing LiquidTab's clear optical stack.
- */
+/** Value-equal AppleGlass backdrop pipeline shared by the panel wrapper. */
 @Immutable
 private class LiquidGlassPipeline(
-    private val glassShape: GlassShape,
-    private val style: GlassStyle,
+    override val shape: Shape,
+    private val glass: LiquidGlass,
     private val alpha: Float,
-    private val tint: Color,
-    private val material: GlassMaterial?,
-    private val underlayMaterial: GlassMaterial?,
-    private val noiseCoefficient: Float,
-    private val stroke: EdgeStroke?,
-    private val strokeProvider: (() -> EdgeStroke?)?,
     private val shading: Boolean,
+    private val clarity: Float,
+    private val reduceTransparency: Boolean,
+    private val appearsActive: Boolean,
+    private val isDark: Boolean,
 ) : BackdropPipeline {
 
-    override val shape: Shape get() = glassShape
-
-    private fun resolveBlurRadiusDp(): Float {
-        val raw = material?.blurRadius?.value ?: LiquidGlassTokens.DefaultBlurRadius.value
-        return raw.fastCoerceIn(0f, 16f)
-    }
-
-    private fun resolveTintColor(): Color {
-        if (tint.isSpecified) return tint
-        val topLayer = material?.third ?: material?.second ?: material?.first
-        return topLayer?.color ?: LiquidGlassTokens.LightTint
-    }
-
-    private fun resolveIsDark(): Boolean = resolveTintColor().luminance() < 0.5f
-
     override fun configureEffects(scope: BackdropEffectScope) {
+        val resolved = glass.resolveForEnvironment(isDark, clarity, appearsActive, reduceTransparency)
         with(scope) {
-            val blurPx = resolveBlurRadiusDp() * density
-            liquidVibrancyBlur(
-                radiusPx = blurPx,
-                saturation = LiquidGlassTokens.DefaultSaturation,
-            )
-            // Always apply LiquidTab's crisp SDF rim refraction lens (unless pure zero-blur flat mask).
-            if (shading || blurPx > 0f) {
+            val blurPx = resolved.blurRadius.value * density
+            if (blurPx > 0f || resolved.saturation != 1f) {
+                liquidVibrancyBlur(radiusPx = blurPx, saturation = resolved.saturation)
+            }
+            if (shading) {
                 liquidLensEffect(
-                    refractionHeightPx = LiquidGlassTokens.OuterRefractionHeight.toPx(),
-                    refractionAmountPx = LiquidGlassTokens.OuterRefractionAmount.toPx(),
-                    depthEffect = false,
-                    chromaticAberration = 0f,
+                    refractionHeightPx = resolved.refractionHeight.toPx(),
+                    refractionAmountPx = resolved.refractionAmount.toPx(),
+                    depthEffect = resolved.depthEffect,
+                    chromaticAberration = resolved.chromaticAberration,
                 )
+            }
+            val veil = resolved.tintColor
+            if (veil != Color.Unspecified && veil.alpha > 0f) {
+                liquidTintEffect(veil.copy(alpha = (veil.alpha * alpha).fastCoerceIn(0f, 1f)))
+            }
+            if (resolved.strokeEnabled) {
+                appleGlassEdgeEffect(isDark = isDark, edgeAlpha = alpha.fastCoerceIn(0f, 1f) * resolved.highlightFactor)
             }
         }
     }
 
-    override fun requiresOffscreenCompositing(size: Size, density: Density): Boolean = false
-
-    override fun drawFront(scope: DrawScope) {
-        with(scope) {
-            val clampedAlpha = alpha.fastCoerceIn(0f, 1f)
-            if (clampedAlpha <= 0.001f) return
-            val fill = resolveTintColor()
-            if (fill.alpha > 0.001f) {
-                drawRect(fill.copy(alpha = (fill.alpha * clampedAlpha).fastCoerceIn(0f, 1f)))
-            }
-            val currentStroke = strokeProvider?.invoke() ?: stroke
-            if (currentStroke != null && currentStroke.width.value > 0f) {
-                val isDark = resolveIsDark()
-                val lightDx = currentStroke.primary.x - 0.5f
-                val lightDy = currentStroke.primary.y - 0.7f
-                val tilt = if (lightDx * lightDx + lightDy * lightDy > 0.001f) {
-                    DeviceTilt(pitch = 0f, roll = 0f, gravityX = lightDx, gravityY = lightDy)
-                } else {
-                    DeviceTilt.Zero
-                }
-                drawLiquidBloomStroke(
-                    shape = glassShape,
-                    alpha = clampedAlpha,
-                    isDark = isDark,
-                    rotationDegrees = LiquidGlassTokens.PanelStrokeRotationDegrees,
-                    darkHighlightStrength = LiquidGlassTokens.DarkHighlightStrength,
-                    tilt = tilt,
-                    strokeWidth = currentStroke.width,
-                    smoothing = LiquidGlassTokens.CornerSmoothing,
-                )
-            }
-        }
-    }
+    override fun requiresOffscreenCompositing(size: androidx.compose.ui.geometry.Size, density: androidx.compose.ui.unit.Density): Boolean = false
 
     override fun hasSameBackdropEffects(other: BackdropPipeline): Boolean = other is LiquidGlassPipeline &&
-        other.glassShape == glassShape &&
-        other.alpha == alpha &&
-        other.material == material &&
-        other.underlayMaterial == underlayMaterial &&
-        other.shading == shading
+        other.shape == shape && other.glass === glass && other.alpha == alpha &&
+        other.shading == shading && other.clarity == clarity && other.reduceTransparency == reduceTransparency &&
+        other.appearsActive == appearsActive && other.isDark == isDark
 
     override fun equals(other: Any?): Boolean = other is LiquidGlassPipeline &&
-        other.glassShape == glassShape &&
-        other.style == style &&
-        other.alpha == alpha &&
-        other.tint == tint &&
-        other.material == material &&
-        other.underlayMaterial == underlayMaterial &&
-        other.noiseCoefficient == noiseCoefficient &&
-        other.stroke == stroke &&
-        other.strokeProvider === strokeProvider &&
-        other.shading == shading
+        other.shape == shape && other.glass == glass && other.alpha == alpha &&
+        other.shading == shading && other.clarity == clarity && other.reduceTransparency == reduceTransparency &&
+        other.appearsActive == appearsActive && other.isDark == isDark
 
     override fun hashCode(): Int {
-        var result = glassShape.hashCode()
-        result = 31 * result + style.hashCode()
+        var result = shape.hashCode()
+        result = 31 * result + glass.hashCode()
         result = 31 * result + alpha.hashCode()
-        result = 31 * result + tint.hashCode()
-        result = 31 * result + (material?.hashCode() ?: 0)
-        result = 31 * result + (underlayMaterial?.hashCode() ?: 0)
-        result = 31 * result + noiseCoefficient.hashCode()
-        result = 31 * result + (stroke?.hashCode() ?: 0)
-        result = 31 * result + (strokeProvider?.hashCode() ?: 0)
         result = 31 * result + shading.hashCode()
+        result = 31 * result + clarity.hashCode()
+        result = 31 * result + reduceTransparency.hashCode()
+        result = 31 * result + appearsActive.hashCode()
+        result = 31 * result + isDark.hashCode()
         return result
     }
 }
 
 /**
- * Draws LiquidTab's soft ambient floating shadow beneath this composable using [shape].
- *
- * Replaces Miuix's custom `GLASS_SHADOW_SHADER` with standard hardware-accelerated `dropShadow`,
- * rendering identically on Android & Desktop/Windows.
+ * Draws the canonical airy ambient floating shadow beneath this composable using [shape].
  */
 fun Modifier.glassShadow(
-    shape: GlassShape,
+    shape: Shape,
     shadow: GlassShadow? = GlassShadows.Regular,
     alpha: Float = 1f,
 ): Modifier = if (shadow == null) {
@@ -306,7 +176,7 @@ fun Modifier.glassShadow(
 }
 
 internal fun Modifier.glassShadow(
-    shape: GlassShape,
+    shape: Shape,
     shadow: GlassShadow?,
     alpha: () -> Float,
 ): Modifier = if (shadow == null) {
@@ -315,9 +185,9 @@ internal fun Modifier.glassShadow(
     fallbackGlassShadow(shape, shadow, alpha)
 }
 
-/** Hardware-accelerated ambient drop shadow matching LiquidTab's 10 dp soft shadow language. */
+/** Hardware-accelerated ambient drop shadow matching AppleGlass' 7.5 dp soft shadow. */
 internal fun Modifier.fallbackGlassShadow(
-    shape: GlassShape,
+    shape: Shape,
     shadow: GlassShadow,
     alpha: () -> Float,
 ): Modifier = dropShadow(shape) {
@@ -328,21 +198,14 @@ internal fun Modifier.fallbackGlassShadow(
     this.alpha = alpha().fastCoerceIn(0f, 1f)
 }
 
-/**
- * Returns a clean single-layer liquid glass tint material adapted to light/dark/dynamic themes.
- */
+/** Applies a dynamic-theme tint to a base glass descriptor without introducing a second material model. */
 @Composable
-internal fun dynamicGlassMaterial(
-    base: GlassMaterial,
+internal fun dynamicGlass(
+    base: LiquidGlass,
     tint: Color = MiuixTheme.colorScheme.surfaceContainerHigh,
     alpha: Float = 0.40f,
-): GlassMaterial = if (MiuixTheme.isDynamicColor) {
-    remember(base, tint, alpha) {
-        GlassMaterial(
-            blurRadius = base.blurRadius,
-            first = GlassColorLayer(tint.copy(alpha = alpha), GlassColorBlendMode.SrcOver),
-        )
-    }
+): LiquidGlass = if (MiuixTheme.isDynamicColor) {
+    remember(base, tint, alpha) { base.copy(tintColor = tint.copy(alpha = alpha)) }
 } else {
     base
 }

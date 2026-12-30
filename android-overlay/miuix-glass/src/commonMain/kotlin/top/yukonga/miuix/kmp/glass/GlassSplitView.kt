@@ -4,7 +4,6 @@
 package top.yukonga.miuix.kmp.glass
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,12 +19,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.material.GlassSurfaceRole
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
@@ -33,30 +38,50 @@ import top.yukonga.miuix.kmp.material.LiquidSquircleShape
 /**
  * Adaptive multi-column layout mirroring SwiftUI 27's `NavigationSplitView` + `.inspector`.
  *
- * Keeps the main content surface solid for legibility while floating the optional [sidebar]
- * (leading) and [inspector] (trailing) panels as detached LiquidTab glass panes.
- *
- * Designed for Windows/Desktop (Skiko) and wide-screen Android tablets; on compact widths
- * callers may pass `sidebarVisible = false` and drive navigation with [GlassNavigationBar].
+ * Main content stays solid; the sidebar and inspector float as AppleGlass panes with live
+ * drag handles (`GlassSplitHandle`) whose widths persist while collapsing via AnimatedVisibility.
  */
 @Composable
 fun GlassSplitView(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     sidebarVisible: Boolean = true,
-    sidebarWidth: Dp = 240.dp,
+    sidebarWidth: Dp = LiquidGlassTokens.SidebarWidth,
     inspectorVisible: Boolean = false,
-    inspectorWidth: Dp = 280.dp,
+    inspectorWidth: Dp = LiquidGlassTokens.InspectorWidth,
     panelSpacing: Dp = 12.dp,
     panelCornerRadius: Dp = 22.dp,
+    minSidebarWidth: Dp = 180.dp,
+    maxSidebarWidth: Dp = 380.dp,
+    minInspectorWidth: Dp = 220.dp,
+    maxInspectorWidth: Dp = 440.dp,
+    resizable: Boolean = true,
+    onSidebarWidthChange: ((Dp) -> Unit)? = null,
+    onInspectorWidthChange: ((Dp) -> Unit)? = null,
     glass: LiquidGlass = LiquidGlass.Regular,
     sidebar: (@Composable ColumnScope.() -> Unit)? = null,
     inspector: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val density = LocalDensity.current
+    var resolvedSidebarWidth by remember { mutableStateOf(sidebarWidth.coerceIn(minSidebarWidth, maxSidebarWidth)) }
+    var resolvedInspectorWidth by remember { mutableStateOf(inspectorWidth.coerceIn(minInspectorWidth, maxInspectorWidth)) }
+    LaunchedEffect(sidebarWidth, minSidebarWidth, maxSidebarWidth) {
+        resolvedSidebarWidth = sidebarWidth.coerceIn(minSidebarWidth, maxSidebarWidth)
+    }
+    LaunchedEffect(inspectorWidth, minInspectorWidth, maxInspectorWidth) {
+        resolvedInspectorWidth = inspectorWidth.coerceIn(minInspectorWidth, maxInspectorWidth)
+    }
     val panelShape = remember(panelCornerRadius) {
         LiquidSquircleShape(CornerSize(panelCornerRadius), LiquidGlassTokens.CornerSmoothing)
     }
+    val sidebarGlass = if (glass.role == null) glass.withRole(GlassSurfaceRole.Sidebar) else glass
+    val inspectorGlass = if (glass.role == null) {
+        LiquidGlass.Overlay.tint(glass.tintColor).withRole(GlassSurfaceRole.Inspector)
+    } else {
+        glass
+    }
+    fun deltaDp(deltaPx: Float): Dp = with(density) { deltaPx.toDp() }
 
     Row(
         modifier = modifier
@@ -66,23 +91,36 @@ fun GlassSplitView(
         if (sidebar != null) {
             AnimatedVisibility(
                 visible = sidebarVisible,
-                enter = fadeIn(spring(stiffness = 420f)) +
-                    expandHorizontally(spring(dampingRatio = 0.85f, stiffness = 420f), expandFrom = Alignment.Start),
-                exit = fadeOut(spring(stiffness = 420f)) +
-                    shrinkHorizontally(spring(stiffness = 420f), shrinkTowards = Alignment.Start),
+                enter = fadeIn(GlassMotion.contentFadeIn()) +
+                    expandHorizontally(GlassMotion.panelToggle(), expandFrom = Alignment.Start),
+                exit = fadeOut(GlassMotion.contentFadeOut()) +
+                    shrinkHorizontally(GlassMotion.panelToggle(), shrinkTowards = Alignment.Start),
             ) {
                 Column(
                     modifier = Modifier
-                        .padding(end = panelSpacing)
-                        .width(sidebarWidth)
+                        .width(resolvedSidebarWidth)
                         .fillMaxHeight()
                         .glassEffect(
-                            glass = glass,
+                            glass = sidebarGlass,
                             shape = panelShape,
                             backdrop = backdrop,
                         )
                         .padding(12.dp),
                     content = sidebar,
+                )
+            }
+            if (sidebarVisible && resizable) {
+                GlassSplitHandle(
+                    onDragDelta = { delta ->
+                        val next = (resolvedSidebarWidth + deltaDp(delta))
+                            .coerceIn(minSidebarWidth, maxSidebarWidth)
+                        if (next != resolvedSidebarWidth) {
+                            resolvedSidebarWidth = next
+                            onSidebarWidthChange?.invoke(next)
+                        }
+                    },
+                    contentDescription = "Resize sidebar",
+                    modifier = Modifier.padding(start = panelSpacing),
                 )
             }
         }
@@ -95,21 +133,34 @@ fun GlassSplitView(
         )
 
         if (inspector != null) {
+            if (inspectorVisible && resizable) {
+                GlassSplitHandle(
+                    onDragDelta = { delta ->
+                        val next = (resolvedInspectorWidth - deltaDp(delta))
+                            .coerceIn(minInspectorWidth, maxInspectorWidth)
+                        if (next != resolvedInspectorWidth) {
+                            resolvedInspectorWidth = next
+                            onInspectorWidthChange?.invoke(next)
+                        }
+                    },
+                    contentDescription = "Resize inspector",
+                    modifier = Modifier.padding(end = panelSpacing),
+                )
+            }
             AnimatedVisibility(
                 visible = inspectorVisible,
-                enter = fadeIn(spring(stiffness = 420f)) +
-                    expandHorizontally(spring(dampingRatio = 0.85f, stiffness = 420f), expandFrom = Alignment.End),
-                exit = fadeOut(spring(stiffness = 420f)) +
-                    shrinkHorizontally(spring(stiffness = 420f), shrinkTowards = Alignment.End),
+                enter = fadeIn(GlassMotion.contentFadeIn()) +
+                    expandHorizontally(GlassMotion.panelToggle(), expandFrom = Alignment.End),
+                exit = fadeOut(GlassMotion.contentFadeOut()) +
+                    shrinkHorizontally(GlassMotion.panelToggle(), shrinkTowards = Alignment.End),
             ) {
                 GlassInspector(
                     backdrop = backdrop,
                     modifier = Modifier
-                        .padding(start = panelSpacing)
-                        .width(inspectorWidth)
+                        .width(resolvedInspectorWidth)
                         .fillMaxHeight(),
                     cornerRadius = panelCornerRadius,
-                    glass = glass,
+                    glass = inspectorGlass,
                     content = inspector,
                 )
             }
@@ -117,15 +168,13 @@ fun GlassSplitView(
     }
 }
 
-/**
- * Standalone floating LiquidTab glass inspector pane (mirrors SwiftUI 27 `.inspector`).
- */
+/** Standalone floating AppleGlass inspector pane (mirrors SwiftUI 27 `.inspector`). */
 @Composable
 fun GlassInspector(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 22.dp,
-    glass: LiquidGlass = LiquidGlass.Overlay,
+    glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Inspector),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = remember(cornerRadius) {

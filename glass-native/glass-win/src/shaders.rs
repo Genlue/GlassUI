@@ -151,8 +151,201 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
 }
 "#;
 
-/// Pass 3: Liquid Glass SDF magnifying rim lens + optional 7-band chromatic dispersion + clean tint.
-/// Direct port of `LENS_SHADER` and `DISPERSION_SHADER` in `LiquidTabShaders.kt`.
+/// Verbatim HLSL port of `AppleGlass-17/webroot/glass-preview.js` highlight (高光)
+/// and side-darkening (两侧压黑) optical functions — exact constants & math.
+const APPLE_GLASS_EDGE_HELPERS: &str = r#"
+float2 nativeGlassSafeNormal(float2 v) {
+    return v / max(length(v), 0.000001);
+}
+
+float3 nativeGlassRoundedField(float2 pt, float2 halfExtent, float2 radii, float normalMix) {
+    if (min(abs(radii.x), abs(radii.y)) <= 0.000001) {
+        float2 edge = abs(pt) - halfExtent;
+        float2 signs = float2(pt.x < 0.0 ? -1.0 : 1.0, pt.y < 0.0 ? -1.0 : 1.0);
+        float2 normal = signs * (edge.x > edge.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
+        float2 oval = nativeGlassSafeNormal(float2(pt.x, pt.y * halfExtent.x / max(halfExtent.y, 0.000001)));
+        return float3(max(edge.x, edge.y), nativeGlassSafeNormal(lerp(normal, oval, normalMix)));
+    }
+    float2 r = max(abs(radii), float2(0.001, 0.001));
+    float radius = min(r.x, r.y);
+    float2 inverseAxis = radius / r;
+    float2 local = pt * inverseAxis;
+    float2 extent = halfExtent * inverseAxis;
+
+    float expandedRadius = radius * 1.5286649465560913;
+    float2 curvature = clamp(2.8915570351735034 -
+        1.4457785175867517 * (extent * 2.0) / expandedRadius, 0.0, 1.0);
+    float baseRadius = lerp(expandedRadius, radius, max(curvature.x, curvature.y));
+    float2 edge = abs(local) - extent;
+    float2 circle = edge + baseRadius;
+    float interior = min(max(circle.x, circle.y), 0.0);
+    float2 z = max((edge + expandedRadius) / expandedRadius, 0.0);
+    float largest = max(z.x, z.y);
+    float t = largest > 0.0 ? clamp(min(z.x, z.y) / largest, 0.0, 1.0) : 0.0;
+    float d = length(z);
+    float polynomial = ((((-0.926054 * t + 3.15601) * t - 3.64122) * t +
+        1.26803) * t + 0.268531) * t * t;
+    float raw = d + 1.0 - 1.0 / (1.0 - polynomial * clamp(d, 0.0, 1.0));
+    float alternate = 0.3458344340324402 +
+        0.6541655659675598 * length(max(1.5286649465560913 * z - 0.528665, 0.0));
+    float weight = clamp((z.y > z.x ? 1.0 : -1.0) * (t - 1.0) + 0.5, 0.0, 1.0);
+    float corrected = lerp(lerp(raw, alternate, curvature.x), lerp(raw, alternate, curvature.y), weight);
+    float dist = interior + expandedRadius * (corrected - 1.0);
+
+    float2 positiveNormal = nativeGlassSafeNormal(max(circle, 0.0));
+    if (positiveNormal.x + positiveNormal.y <= 0.0) {
+        positiveNormal = circle.x > circle.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
+    }
+    float2 normal = positiveNormal * float2(local.x < 0.0 ? -1.0 : 1.0, local.y < 0.0 ? -1.0 : 1.0);
+    float2 oval = nativeGlassSafeNormal(float2(local.x, local.y * extent.x / max(extent.y, 0.000001)));
+    normal = nativeGlassSafeNormal(lerp(normal, oval, normalMix));
+    return float3(dist, normal * inverseAxis);
+}
+
+float nativeGaussianTail(float value) {
+    float x = clamp(value, -2.0, 2.0);
+    float q = x * x;
+    return (((0.00295448 * q - 0.03445430) * q + 0.168213) * q - 0.560546) * x + 0.5;
+}
+
+float nativeHighlightStrip(float depth, float height, float curvature, float aa) {
+    float u = clamp(depth / max(height, 0.000001), 0.0, 1.0);
+    float profile = lerp(u < 1.0 ? 1.0 : 0.0, 1.0 - u, curvature);
+    return profile * clamp(depth / aa + 0.5, 0.0, 1.0)
+        * clamp((height - depth) / aa + 0.5, 0.0, 1.0);
+}
+
+float nativeHighlightAngular(float alignment, float threshold) {
+    return clamp((alignment - threshold) / max(1.0 - threshold, 0.000001), 0.0, 1.0);
+}
+
+float nativeHighlightBias(float coverage, float bias) {
+    return coverage / max(1.0 + bias * (1.0 - coverage), 0.000001);
+}
+
+float nativeGlassShapeCoverage(float3 field, float shapeAlpha) {
+    float aa = max(abs(field.y) + abs(field.z), 0.0001);
+    return clamp(0.5 - field.x / aa, 0.0, 1.0) * shapeAlpha;
+}
+
+float nativeGlassStrokeKeyFill(float3 field, float density, float shapeAlpha, float threshold) {
+    float aa = max(abs(field.y) + abs(field.z), 0.0001);
+    float coverage = nativeGlassShapeCoverage(field, shapeAlpha);
+    float height = 0.5333333333333333 * density;
+    float strip = (1.0 - coverage) * clamp((height - field.x) / aa + 0.5, 0.0, 1.0) * shapeAlpha;
+    float key = strip * nativeHighlightAngular(field.y, threshold);
+    float fill = strip * nativeHighlightAngular(-field.y, threshold);
+    return nativeHighlightBias(key, 0.5) + nativeHighlightBias(fill, 0.5);
+}
+
+float nativeGlassRingCoverage(float shiftedDistance, float coverage, float density, float clearFrac) {
+    float a = shiftedDistance / (5.0 * density) * 0.7071067811865476;
+    float b = (shiftedDistance + 4.0 * density) / (5.0 * density) * 0.7071067811865476;
+    return clamp(nativeGaussianTail(a) - nativeGaussianTail(b), 0.0, 1.0)
+        * 0.06 * (1.0 - clearFrac) * coverage;
+}
+
+float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
+    float height, float angle, float curvature) {
+    float depth = -signedDistance;
+    if (depth < -5.0) return 0.0;
+    float2 normal = normalize(gradient);
+    float aa = max(abs(normal.x) + abs(normal.y), 0.0001);
+    float alignment = dot(normal, float2(sin(angle), -cos(angle)));
+    float direct = nativeHighlightStrip(depth, height, curvature, aa);
+    float diffuse = nativeHighlightStrip(depth, height * 8.0, 1.0, aa);
+    float spread = cos(1.3962634015954636);
+    float diffuseSpread = cos(1.3962634015954636 * 0.65);
+    float key = direct * nativeHighlightAngular(alignment, spread);
+    float fill = direct * nativeHighlightAngular(-alignment, spread);
+    float diffuseKey = diffuse * nativeHighlightAngular(alignment, diffuseSpread);
+    float diffuseFill = diffuse * nativeHighlightAngular(-alignment, diffuseSpread);
+    return key + fill + nativeHighlightBias(diffuseKey, 11.333333333333334)
+        + nativeHighlightBias(diffuseFill, 11.333333333333334);
+}
+
+float4 nativeGlassBackgroundCompletion(float4 coveredFace, float3 original, float3 originalFace,
+    float keyFill, float faceOpacity, float colorBias) {
+    if (keyFill <= 0.000001) return coveredFace;
+    float alpha = coveredFace.a;
+    float3 color = coveredFace.rgb;
+    if (alpha < 1.0) {
+        float3 corrected = colorBias < 0.0 ? min(originalFace, original) : max(originalFace, original);
+        float3 completion = lerp(original, corrected, faceOpacity * keyFill);
+        color += (1.0 - alpha) * completion;
+    }
+    color *= 1.0 + colorBias * keyFill * (3.0 - 2.0 * color);
+    float extendedAlpha = alpha + (1.0 - alpha) * keyFill;
+    if (alpha < 1.0) color -= (1.0 - extendedAlpha) * original;
+    return float4(color, extendedAlpha);
+}
+
+float4 nativeVibrantColorMatrix(float4 mask, float4 sampledBackdrop) {
+    float4 row0 = float4(1.1201999187, -0.1894000024, -0.0189999994, 0.0);
+    float4 row1 = float4(-0.0562999994, 0.9870999455, -0.0190999992, 0.0);
+    float4 row2 = float4(-0.0562999994, -0.1893000007, 1.1574000120, 0.0);
+    float4 row3 = float4(0.0, 0.0, 0.0, 1.0);
+    float4 bias = float4(0.1471000016, 0.1471000016, 0.1471000016, 0.0);
+    float2 vClamp = float2(1.2, 0.0);
+
+    float4 inputColor = float4(sampledBackdrop.rgb / max(sampledBackdrop.a, 0.000001), sampledBackdrop.a);
+    float4 transformed = float4(
+        dot(row0, inputColor),
+        dot(row1, inputColor),
+        dot(row2, inputColor),
+        dot(row3, inputColor)
+    ) + bias;
+    float matrixAlpha = clamp(transformed.a, 0.0, 1.0);
+    float4 result = float4(transformed.rgb * matrixAlpha, matrixAlpha) * mask.a;
+    if (vClamp.x > 0.0) {
+        float3 straight = result.rgb / max(result.a, 0.000001);
+        if (vClamp.y > 0.0) {
+            float maximum = max(max(straight.r, straight.g), straight.b);
+            if (maximum > vClamp.x) straight *= vClamp.x / maximum;
+        } else {
+            straight = clamp(straight, float3(-0.75, -0.75, -0.75), float3(vClamp.x, vClamp.x, vClamp.x));
+        }
+        result.rgb = straight * result.a;
+    }
+    return result;
+}
+
+// Verbatim Smooth-U Snell meniscus refraction & Apple iOS 26 neutral chromatic dispersion.
+float smoothMeniscusDeflect(float u, float ior) {
+    float sinA = clamp((1.0 - u) * 0.78, 0.0, 0.78);
+    float cosA = sqrt(max(1.0 - sinA * sinA, 0.08));
+    float sinB = sinA / ior;
+    float cosB = sqrt(max(1.0 - sinB * sinB, 0.01));
+    float raw = min((sinA / cosA) - (sinB / cosB), 1.5);
+    float sm = pow(max(1.0 - u, 0.0), 1.55);
+    return raw * sm;
+}
+
+float3 smoothAberrateSample(Texture2D tex, SamplerState samp, float2 uv, float2 off) {
+    static const float fwd[3] = { 1.0, 2.0 / 3.0, 1.0 / 3.0 };
+    static const float bwd[4] = { 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0 };
+    float3 s = float3(0.0, 0.0, 0.0);
+    [unroll]
+    for (int i = 0; i < 3; ++i) {
+        float t = fwd[i];
+        float3 c = tex.SampleLevel(samp, clamp(uv + t * off, 0.0005, 0.9995), 0).rgb;
+        s.r += c.r * t;
+        s.g += c.g * (1.0 - t);
+    }
+    [unroll]
+    for (int j = 0; j < 4; ++j) {
+        float t = bwd[j];
+        float3 c = tex.SampleLevel(samp, clamp(uv - t * off, 0.0005, 0.9995), 0).rgb;
+        s.g += c.g * (1.0 - t);
+        s.b += c.b * t;
+    }
+    return float3(s.r * 0.5, s.g * (1.0 / 3.0), s.b * 0.5);
+}
+"#;
+
+/// Pass 3: Liquid Glass SDF magnifying rim lens + optional 7-band chromatic dispersion + clean tint
+/// + verbatim AppleGlass-17 highlight (`nativeCasdfHighlightCoverage` + `nativeVibrantColorMatrix`)
+/// + side darkening (`nativeGlassStrokeKeyFill` + `nativeGlassBackgroundCompletion` + `nativeGlassRingCoverage`).
 pub fn liquid_lens_ps() -> String {
     format!(
         r#"
@@ -165,8 +358,13 @@ cbuffer GlassLensCB : register(b0) {{
     float4 cornerRadii; // tl, tr, br, bl (px)
     float4 params;      // refraction_height, refraction_amount (neg), depth_effect, chromatic_aberration
     float4 tint;        // rgba (straight)
+    float4 appleEdge0;  // density, edge_alpha, key_threshold, is_dark
+    float4 appleEdge1;  // highlight_scale, ring_scale, color_bias (-0.3 * edge_bias_scale), clear_fraction
+    float4 appleEdge2;  // rim_scale, highlight_angle, enabled, use_smooth_optics
+    float4 opacity;     // overall_opacity (0..1), pad, pad, pad
 }};
 {SDF_HELPERS}
+{APPLE_GLASS_EDGE_HELPERS}
 float4 evalTex(float2 px) {{
     float2 uv = clamp(px * texInfo.zw, float2(0.0005, 0.0005), float2(0.9995, 0.9995));
     return backdropTex.SampleLevel(linSamp, uv, 0);
@@ -178,18 +376,59 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
     float2 centeredCoord = (px - rect.xy) - halfSize;
     float radius = min(radiusAt(centeredCoord, cornerRadii), min(halfSize.x, halfSize.y));
 
-    float sd = sdLiquidSquircle(centeredCoord, halfSize, radius, -1.0);
-    // Crisp 1px antialiased silhouette mask.
-    float mask = clamp(0.5 - sd, 0.0, 1.0);
+    bool useApple = appleEdge2.z > 0.5;
+    float3 field = useApple
+        ? nativeGlassRoundedField(centeredCoord, halfSize, float2(radius, radius), 0.0)
+        : float3(sdLiquidSquircle(centeredCoord, halfSize, radius, -1.0), gradSdRoundedRect(centeredCoord, halfSize, radius));
+    float sd = field.x;
+    float mask = useApple
+        ? nativeGlassShapeCoverage(field, 1.0)
+        : clamp(0.5 - sd, 0.0, 1.0);
     if (mask <= 0.001) discard;
 
     float refractionHeight = params.x;
     float refractionAmount = params.y;
     float depthEffect = params.z;
     float chromatic = params.w;
+    bool useSmoothOptics = appleEdge2.w > 0.5;
 
     float4 color;
-    if (refractionHeight <= 0.01 || abs(refractionAmount) <= 0.01 || -sd >= refractionHeight) {{
+    if (useSmoothOptics) {{
+        float depthPx = max(refractionHeight, 1.0);
+        float refrAmp = abs(refractionAmount);
+        float dispAmp = chromatic;
+        float dispBase = (dispAmp > 0.01) ? max(refrAmp, depthPx * 0.16 * dispAmp) : refrAmp;
+        float2 qS = abs(centeredCoord) - halfSize + radius;
+        float2 sp = float2(centeredCoord.x >= 0.0 ? 1.0 : -1.0, centeredCoord.y >= 0.0 ? 1.0 : -1.0);
+        float2 g;
+        if (qS.x > 0.0 || qS.y > 0.0) {{
+            float2 m = max(qS, 0.0);
+            float len = max(length(m), 1e-5);
+            g = (m / len) * sp;
+        }} else {{
+            float blendW = max(depthPx, radius) * 0.70;
+            float t = saturate((qS.x - qS.y) / blendW * 0.5 + 0.5);
+            float sm = t * t * (3.0 - 2.0 * t);
+            float2 n = float2(sm * sp.x, (1.0 - sm) * sp.y);
+            g = n / max(length(n), 1e-5);
+        }}
+        float u = saturate(-sd / depthPx);
+        float bevelMask = pow(max(1.0 - u, 0.0), 1.10);
+        float deflect = smoothMeniscusDeflect(u, 1.52);
+        float shift = deflect * refrAmp;
+        float2 baseUV = clamp((px - g * shift) * texInfo.zw, float2(0.0005, 0.0005), float2(0.9995, 0.9995));
+        float3 srgb;
+        if (dispAmp > 0.01 && dispBase > 0.05) {{
+            float disp = deflect * dispBase * dispAmp;
+            srgb = smoothAberrateSample(backdropTex, linSamp, baseUV, g * disp * texInfo.zw);
+        }} else {{
+            srgb = backdropTex.SampleLevel(linSamp, baseUV, 0).rgb;
+        }}
+        float luma = dot(srgb, float3(0.2126, 0.7152, 0.0722));
+        float sat = 1.0 + (appleEdge0.w > 0.5 ? 0.28 : 0.22) * bevelMask;
+        srgb = saturate(lerp(float3(luma, luma, luma), srgb, sat));
+        color = float4(srgb, 1.0);
+    }} else if (refractionHeight <= 0.01 || abs(refractionAmount) <= 0.01 || -sd >= refractionHeight) {{
         color = evalTex(px);
     }} else {{
         float sdClamped = min(sd, 0.0);
@@ -232,7 +471,6 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
             float4 purple = evalTex(refractedCoord - dispCoord);
             acc.r += purple.r / 7.0; acc.b += purple.b / 3.0; acc.a += purple.a / 7.0;
 
-            // Subtle iridescent Fresnel edge glint when dispersion lens is active.
             float rim = smoothstep(refractionHeight, 0.0, -sdClamped);
             float3 caustic = lerp(float3(0.24, 0.90, 1.0), float3(1.0, 0.36, 0.78),
                 0.5 + 0.5 * clamp(dispIntensity * 2.8, -1.0, 1.0));
@@ -246,7 +484,47 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
     float ta = clamp(tint.a, 0.0, 1.0);
     float3 outRgb = lerp(dstRgb, tint.rgb, ta);
     float outA = max(color.a, ta);
-    return float4(outRgb * outA * mask, outA * mask);
+
+    if (useApple && appleEdge0.y > 0.001) {{
+        float density = max(appleEdge0.x, 0.5);
+        float edgeAlpha = appleEdge0.y;
+        float keyThreshold = appleEdge0.z;
+        float highlightScale = appleEdge1.x;
+        float ringScale = appleEdge1.y;
+        float colorBias = appleEdge1.z;
+        float clearFrac = appleEdge1.w;
+        float rimScale = appleEdge2.x;
+        float highlightAngle = appleEdge2.y;
+
+        float3 original = unpremul(evalTex(px));
+        float ring = 0.0;
+        if (field.x >= -36.0 * density && ringScale > 0.001) {{
+            float3 shifted = nativeGlassRoundedField(centeredCoord - float2(0.0, 8.0 * density), halfSize, float2(radius, radius), 0.0);
+            ring = nativeGlassRingCoverage(shifted.x, 1.0, density, clearFrac) * edgeAlpha * ringScale;
+        }}
+        float key = (field.x >= -0.5333333333333333 * density - 1.0 && rimScale > 0.001)
+            ? nativeGlassStrokeKeyFill(float3(-field.x, field.yz), density, 1.0, keyThreshold) * edgeAlpha * rimScale
+            : 0.0;
+        float highlightMask = (highlightScale > 0.001 && -field.x < 8.0 * density + 1.0)
+            ? nativeCasdfHighlightCoverage(field.x, field.yz, density, highlightAngle, 0.75) * edgeAlpha * highlightScale
+            : 0.0;
+
+        float4 covered = float4(outRgb * outA, outA);
+        covered.rgb *= 1.0 - ring;
+        covered.a = covered.a * (1.0 - ring) + ring;
+        float4 completed = nativeGlassBackgroundCompletion(covered, original, original, key, 1.0, colorBias);
+        if (highlightMask > 0.0) {{
+            float4 actual = float4(completed.rgb + (1.0 - completed.a) * original, 1.0);
+            float4 light = nativeVibrantColorMatrix(float4(0.0, 0.0, 0.0, highlightMask), actual);
+            completed = light + completed * (1.0 - light.a);
+        }}
+        float3 resolved = clamp(completed.rgb + (1.0 - completed.a) * original, 0.0, 1.0);
+        float a = mask * clamp(opacity.x, 0.0, 1.0);
+        return float4(resolved * a, a);
+    }}
+
+    float a = outA * mask * clamp(opacity.x, 0.0, 1.0);
+    return float4(outRgb * a, a);
 }}
 "#
     )
@@ -274,8 +552,8 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
     float sd = sdLiquidSquircle(delta, halfSize, radius, strokeParams.w);
 
     float halfStroke = max(strokeParams.x, 1.0) * 0.5;
-    float dist = abs(sd + halfStroke * 0.55);
-    float strokeMask = clamp(1.0 - max(dist - halfStroke * 0.5, 0.0) / 1.0, 0.0, 1.0);
+    float dist = abs(sd + halfStroke * 0.30);
+    float strokeMask = clamp(1.0 - max(dist - halfStroke * 0.45, 0.0) / 0.85, 0.0, 1.0);
     if (strokeMask <= 0.002) discard;
 
     // True outward SDF normal: strictly (0, -1) on top edge, (0, +1) on bottom edge, (±1, 0) on sides.
@@ -403,8 +681,13 @@ cbuffer GlassUnionCB : register(b0) {{
     float4 tint;         // rgba (straight)
     float4 strokeParams; // stroke_width_px, highlight_alpha, is_dark, shadow_alpha
     float4 shadowParams; // shadow_blur_px, shadow_offset_y_px, corner_smoothing, pad
+    float4 appleEdge0;   // density, edge_alpha, key_threshold, is_dark
+    float4 appleEdge1;   // highlight_scale, ring_scale, color_bias (-0.3 * edge_bias_scale), clear_fraction
+    float4 appleEdge2;   // rim_scale, highlight_angle, enabled, use_smooth_optics
+    float4 opacity;      // overall_opacity (0..1), pad, pad, pad
 }};
 {SDF_HELPERS}
+{APPLE_GLASS_EDGE_HELPERS}
 float smin(float a, float b, float k) {{
     if (k <= 0.01) return min(a, b);
     float h = max(k - abs(a - b), 0.0) / k;
@@ -438,21 +721,48 @@ float4 evalTex(float2 px) {{
 float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
     float2 px = pos.xy;
     float sd = unionSdf(px);
-    float mask = clamp(0.5 - sd, 0.0, 1.0);
+    float e = 1.0;
+    float gx = unionSdf(px + float2(e, 0.0)) - unionSdf(px - float2(e, 0.0));
+    float gy = unionSdf(px + float2(0.0, e)) - unionSdf(px - float2(0.0, e));
+    float2 grad = float2(gx, gy);
+    float gl = length(grad);
+    grad = (gl > 0.0001) ? (grad / gl) : float2(0.0, -1.0);
+
+    bool useApple = appleEdge2.z > 0.5;
+    float3 field = float3(sd, grad);
+    float mask = useApple
+        ? nativeGlassShapeCoverage(field, 1.0)
+        : clamp(0.5 - sd, 0.0, 1.0);
     if (mask <= 0.001) discard;
 
     float refH = meta.z;
     float refA = meta.w;
+    bool useSmoothOptics = appleEdge2.w > 0.5;
     float4 color;
-    if (refH <= 0.01 || abs(refA) <= 0.01 || -sd >= refH) {{
+    if (useSmoothOptics) {{
+        float depthPx = max(refH, 1.0);
+        float refrAmp = abs(refA);
+        float dispAmp = shadowParams.w;
+        float dispBase = (dispAmp > 0.01) ? max(refrAmp, depthPx * 0.16 * dispAmp) : refrAmp;
+        float u = saturate(-sd / depthPx);
+        float bevelMask = pow(max(1.0 - u, 0.0), 1.10);
+        float deflect = smoothMeniscusDeflect(u, 1.52);
+        float shift = deflect * refrAmp;
+        float2 baseUV = clamp((px - grad * shift) * texInfo.zw, float2(0.0005, 0.0005), float2(0.9995, 0.9995));
+        float3 srgb;
+        if (dispAmp > 0.01 && dispBase > 0.05) {{
+            float disp = deflect * dispBase * dispAmp;
+            srgb = smoothAberrateSample(backdropTex, linSamp, baseUV, grad * disp * texInfo.zw);
+        }} else {{
+            srgb = backdropTex.SampleLevel(linSamp, baseUV, 0).rgb;
+        }}
+        float luma = dot(srgb, float3(0.2126, 0.7152, 0.0722));
+        float sat = 1.0 + (appleEdge0.w > 0.5 ? 0.28 : 0.22) * bevelMask;
+        srgb = saturate(lerp(float3(luma, luma, luma), srgb, sat));
+        color = float4(srgb, 1.0);
+    }} else if (refH <= 0.01 || abs(refA) <= 0.01 || -sd >= refH) {{
         color = evalTex(px);
     }} else {{
-        float e = 1.0;
-        float gx = unionSdf(px + float2(e, 0.0)) - unionSdf(px - float2(e, 0.0));
-        float gy = unionSdf(px + float2(0.0, e)) - unionSdf(px - float2(0.0, e));
-        float2 grad = float2(gx, gy);
-        float gl = length(grad);
-        grad = (gl > 0.0001) ? (grad / gl) : float2(0.0, 0.0);
         float sdClamped = min(sd, 0.0);
         float d = circleMap(1.0 - (-sdClamped) / max(refH, 0.001)) * refA;
         color = evalTex(px + d * grad);
@@ -462,7 +772,47 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
     float ta = clamp(tint.a, 0.0, 1.0);
     float3 outRgb = lerp(dstRgb, tint.rgb, ta);
     float outA = max(color.a, ta);
-    return float4(outRgb * outA * mask, outA * mask);
+
+    if (useApple && appleEdge0.y > 0.001) {{
+        float density = max(appleEdge0.x, 0.5);
+        float edgeAlpha = appleEdge0.y;
+        float keyThreshold = appleEdge0.z;
+        float highlightScale = appleEdge1.x;
+        float ringScale = appleEdge1.y;
+        float colorBias = appleEdge1.z;
+        float clearFrac = appleEdge1.w;
+        float rimScale = appleEdge2.x;
+        float highlightAngle = appleEdge2.y;
+
+        float3 original = unpremul(evalTex(px));
+        float ring = 0.0;
+        if (field.x >= -36.0 * density && ringScale > 0.001) {{
+            float shiftedD = unionSdf(px - float2(0.0, 8.0 * density));
+            ring = nativeGlassRingCoverage(shiftedD, 1.0, density, clearFrac) * edgeAlpha * ringScale;
+        }}
+        float key = (field.x >= -0.5333333333333333 * density - 1.0 && rimScale > 0.001)
+            ? nativeGlassStrokeKeyFill(float3(-field.x, field.yz), density, 1.0, keyThreshold) * edgeAlpha * rimScale
+            : 0.0;
+        float highlightMask = (highlightScale > 0.001 && -field.x < 8.0 * density + 1.0)
+            ? nativeCasdfHighlightCoverage(field.x, field.yz, density, highlightAngle, 0.75) * edgeAlpha * highlightScale
+            : 0.0;
+
+        float4 covered = float4(outRgb * outA, outA);
+        covered.rgb *= 1.0 - ring;
+        covered.a = covered.a * (1.0 - ring) + ring;
+        float4 completed = nativeGlassBackgroundCompletion(covered, original, original, key, 1.0, colorBias);
+        if (highlightMask > 0.0) {{
+            float4 actual = float4(completed.rgb + (1.0 - completed.a) * original, 1.0);
+            float4 light = nativeVibrantColorMatrix(float4(0.0, 0.0, 0.0, highlightMask), actual);
+            completed = light + completed * (1.0 - light.a);
+        }}
+        float3 resolved = clamp(completed.rgb + (1.0 - completed.a) * original, 0.0, 1.0);
+        float a = mask * clamp(opacity.x, 0.0, 1.0);
+        return float4(resolved * a, a);
+    }}
+
+    float a = outA * mask * clamp(opacity.x, 0.0, 1.0);
+    return float4(outRgb * a, a);
 }}
 "#
     )
@@ -511,8 +861,8 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
     float2 px = pos.xy;
     float sd = unionSdf(px);
     float halfStroke = max(strokeParams.x, 1.0) * 0.5;
-    float dist = abs(sd + halfStroke * 0.55);
-    float strokeMask = clamp(1.0 - max(dist - halfStroke * 0.5, 0.0) / 1.0, 0.0, 1.0);
+    float dist = abs(sd + halfStroke * 0.30);
+    float strokeMask = clamp(1.0 - max(dist - halfStroke * 0.45, 0.0) / 0.85, 0.0, 1.0);
     if (strokeMask <= 0.002) discard;
 
     float e = 1.2;

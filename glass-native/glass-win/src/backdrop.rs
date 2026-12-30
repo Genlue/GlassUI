@@ -94,6 +94,8 @@ pub struct BackdropPool {
     /// Ping-pong blur targets at full resolution (crisp 2-8 dp glass).
     pub blur_a: GpuTarget,
     pub blur_b: GpuTarget,
+    /// Full-resolution dedicated continuous per-role blur surface (zero bucket-switch jumps).
+    pub role_tmp: GpuTarget,
     /// Half-resolution ping-pong blur targets for wide top pyramid levels (18 / 32 dp).
     pub pyr_tmp_a: GpuTarget,
     pub pyr_tmp_b: GpuTarget,
@@ -125,6 +127,7 @@ impl BackdropPool {
             combined: GpuTarget::create(device, d2d_dc, w, h, dpi)?,
             blur_a: GpuTarget::create(device, d2d_dc, w, h, dpi)?,
             blur_b: GpuTarget::create(device, d2d_dc, w, h, dpi)?,
+            role_tmp: GpuTarget::create(device, d2d_dc, w, h, dpi)?,
             pyr_tmp_a: GpuTarget::create(device, d2d_dc, hw, hh, dpi)?,
             pyr_tmp_b: GpuTarget::create(device, d2d_dc, hw, hh, dpi)?,
             pyr_32: GpuTarget::create(device, d2d_dc, hw, hh, dpi)?,

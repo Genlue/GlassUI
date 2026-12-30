@@ -43,6 +43,7 @@ import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.material.GlassSurfaceRole
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
@@ -106,7 +107,7 @@ fun GlassToastHost(
     state: GlassToastState,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    glass: LiquidGlass = LiquidGlass.Overlay,
+    glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Toast),
     maxWidth: Dp = 420.dp,
 ) {
     val data = state.current
@@ -122,12 +123,12 @@ fun GlassToastHost(
     ) {
         AnimatedVisibility(
             visible = data != null,
-            enter = fadeIn(spring(stiffness = 500f)) +
-                slideInVertically(spring(dampingRatio = 0.78f, stiffness = 420f)) { it / 2 } +
-                scaleIn(spring(dampingRatio = 0.78f, stiffness = 420f), initialScale = 0.90f),
-            exit = fadeOut(spring(stiffness = 500f)) +
-                slideOutVertically(spring(stiffness = 450f)) { it / 2 } +
-                scaleOut(spring(stiffness = 450f), targetScale = 0.92f),
+            enter = fadeIn(GlassMotion.contentFadeIn()) +
+                slideInVertically(GlassMotion.toastEnter()) { it / 2 } +
+                scaleIn(GlassMotion.toastEnter(), initialScale = 0.92f),
+            exit = fadeOut(GlassMotion.contentFadeOut()) +
+                slideOutVertically(GlassMotion.toastExit()) { it / 2 } +
+                scaleOut(GlassMotion.toastExit(), targetScale = 0.94f),
         ) {
             if (data != null) {
                 GlassToast(
@@ -161,7 +162,7 @@ fun GlassToast(
     icon: ImageVector? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
-    glass: LiquidGlass = LiquidGlass.Overlay,
+    glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Toast),
     maxWidth: Dp = 420.dp,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f

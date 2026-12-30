@@ -6,9 +6,9 @@
 package top.yukonga.miuix.kmp.glass
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -100,24 +100,23 @@ import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.liquidVibrancyBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.internal.appleGlassEdgeEffect
 import top.yukonga.miuix.kmp.glass.internal.liquidLensEffect
-import top.yukonga.miuix.kmp.material.EdgeStroke
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
-import top.yukonga.miuix.kmp.material.GlassMaterial
-import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShadow
 import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassStyle
+import top.yukonga.miuix.kmp.material.GlassSurfaceRole
+import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
 import top.yukonga.miuix.kmp.material.LocalAppearsActive
+import top.yukonga.miuix.kmp.material.LocalGlassClarity
+import top.yukonga.miuix.kmp.material.LocalReduceTransparency
 import top.yukonga.miuix.kmp.material.addLiquidSquircle
 import top.yukonga.miuix.kmp.material.drawLiquidBloomStroke
 import top.yukonga.miuix.kmp.material.internal.InternalGraphicsResourceApi
 import top.yukonga.miuix.kmp.material.internal.rememberGraphicsResourceGeneration
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.material.resolveForEnvironment
 import top.yukonga.miuix.kmp.material.sensor.rememberDeviceTilt
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
@@ -178,31 +177,31 @@ object GlassNavigationBarDefaults {
     /** Opacity of the destination under the finger when lens refraction is unavailable. */
     val PressedAlpha: Float = 0.6f
 
-    /** The dual-peak bloom stroke traced around the capsule. */
-    @Composable
-    @ReadOnlyComposable
-    fun stroke(): EdgeStroke = GlassEdgeStrokes.forTheme(
-        isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
-    )
-
     /** The capsule's liquid material (2 dp crisp blur, 40% tint). */
     @Composable
-    fun material(): GlassMaterial = GlassMaterials.puredThinGlass(
-        isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
-    )
+    fun material(): LiquidGlass = LiquidGlass.Regular.withRole(GlassSurfaceRole.TabBar)
 
     /** Resting indicator pill fill (crisp translucent selection capsule). */
     @Composable
     @ReadOnlyComposable
-    fun indicatorColor(): Color {
-        val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-        return if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-    }
+    fun indicatorColor(): Color = indicatorTint().copy(
+        alpha = if (MiuixTheme.colorScheme.background.luminance() < 0.5f) 0.12f else 0.06f,
+    )
 
     /** Subtle pressed tint inside the chromatic dispersion lens. */
     @Composable
     @ReadOnlyComposable
-    fun indicatorPressedColor(): Color = Color.Black.copy(alpha = 0.03f)
+    fun indicatorPressedColor(): Color = indicatorTint().copy(
+        alpha = if (MiuixTheme.colorScheme.background.luminance() < 0.5f) 0.26f else 0.16f,
+    )
+
+    @Composable
+    @ReadOnlyComposable
+    private fun indicatorTint(): Color = when {
+        MiuixTheme.isDynamicColor -> MiuixTheme.colorScheme.primary
+        MiuixTheme.colorScheme.background.luminance() < 0.5f -> Color.White
+        else -> Color.Black
+    }
 }
 
 /**
@@ -226,18 +225,16 @@ fun GlassNavigationBar(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     defaultWindowInsetsPadding: Boolean = true,
-    style: GlassStyle = GlassDefaults.Style,
-    shape: GlassShape = GlassShape(CornerSize(50), CornerSize(50), CornerSize(50), CornerSize(50)),
+    shape: LiquidSquircleShape = LiquidSquircleShape(CornerSize(50), CornerSize(50), CornerSize(50), CornerSize(50)),
     alpha: Float = 1f,
     visible: Boolean = true,
-    stroke: EdgeStroke? = GlassNavigationBarDefaults.stroke(),
     shadow: GlassShadow? = GlassShadows.Float,
     height: Dp = GlassNavigationBarDefaults.Height,
-    material: GlassMaterial? = GlassNavigationBarDefaults.material(),
+    material: LiquidGlass? = GlassNavigationBarDefaults.material(),
     indicatorColor: Color = GlassNavigationBarDefaults.indicatorColor(),
     indicatorPressedColor: Color = GlassNavigationBarDefaults.indicatorPressedColor(),
-    selectedColor: Color = MiuixTheme.colorScheme.primary,
-    unselectedColor: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+    selectedColor: Color = if (MiuixTheme.isDynamicColor) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onBackground,
+    unselectedColor: Color = MiuixTheme.colorScheme.onBackground,
     trailingAction: (@Composable () -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
@@ -247,6 +244,8 @@ fun GlassNavigationBar(
     val layoutDirection = LocalLayoutDirection.current
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val appearsActive = LocalAppearsActive.current
+    val clarity = LocalGlassClarity.current
+    val reduceTransparency = LocalReduceTransparency.current
     val activeFactor = if (appearsActive) 1f else LiquidGlassTokens.InactiveSpecularFactor
     val clampedAlpha = alpha.fastCoerceIn(0f, 1f)
 
@@ -259,10 +258,12 @@ fun GlassNavigationBar(
     val indicatorHeight = (barHeight - GlassNavigationBarDefaults.IndicatorPaddingVertical * 2).coerceAtLeast(36.dp)
     val targetBarWidth = (items.size * GlassNavigationBarDefaults.TabWidth.value).dp
         .coerceAtMost(GlassNavigationBarDefaults.MaxBarWidth)
-    val blurRadiusPx = with(density) { (material?.blurRadius ?: LiquidGlassTokens.DefaultBlurRadius).toPx() }
-    val configuredFill = material?.first?.color?.let {
-        if (appearsActive) it else it.copy(alpha = it.alpha * LiquidGlassTokens.InactiveTintFactor)
-    } ?: LiquidGlassTokens.defaultTint(isDark)
+    val resolvedMaterial = material ?: GlassNavigationBarDefaults.material()
+    val resolved = remember(resolvedMaterial, clarity, appearsActive, reduceTransparency, isDark) {
+        resolvedMaterial.resolveForEnvironment(isDark, clarity, appearsActive, reduceTransparency)
+    }
+    val blurRadiusPx = with(density) { resolved.blurRadius.toPx() }
+    val configuredFill = resolved.tintColor.takeIf { it != Color.Unspecified } ?: Color.Transparent
 
     val barShape = remember(shape) {
         LiquidSquircleShape(
@@ -271,14 +272,14 @@ fun GlassNavigationBar(
         )
     }
 
-    val useLiquidShader = backdrop != null && isRuntimeShaderSupported()
+    val useLiquidShader = backdrop != null && isRuntimeShaderSupported() && !resolved.isSolidFallback
     val tabsBackdrop = rememberLayerBackdrop()
     val combinedBackdrop = remember(backdrop, tabsBackdrop) {
         backdrop?.let { CombinedBackdrop(it, tabsBackdrop) }
     }
 
     // Gravity-rotated dual-peak speculars (LiquidTab: -45° panel, +90° pill).
-    val tilt by if (useLiquidShader && stroke != null) {
+    val tilt by if (useLiquidShader) {
         rememberDeviceTilt()
     } else {
         remember { mutableStateOf(top.yukonga.miuix.kmp.material.sensor.DeviceTilt.Zero) }
@@ -296,12 +297,12 @@ fun GlassNavigationBar(
     val isInteracting = dragging || pressedIndex != null
     val pressProgress by animateFloatAsState(
         targetValue = if (useLiquidShader && isInteracting) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
+        animationSpec = GlassMotion.pillPress(),
         label = "liquidNavPress",
     )
     val settledIndex by animateFloatAsState(
         targetValue = if (dragging) dragIndex else (pressedIndex ?: index).toFloat(),
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+        animationSpec = GlassMotion.navIndicator(),
         label = "liquidNavSelection",
     )
 
@@ -373,6 +374,7 @@ fun GlassNavigationBar(
                 .widthIn(max = GlassNavigationBarDefaults.MaxBarWidth)
                 .heightIn(min = barHeight)
                 .height(barHeight)
+                .selectableGroup()
                 .onSizeChanged { size ->
                     tabWidthPx = ((size.width - innerPadPx * 2f) / items.size.toFloat()).coerceAtLeast(0f)
                 }
@@ -404,42 +406,36 @@ fun GlassNavigationBar(
                                 effects = {
                                     liquidVibrancyBlur(
                                         radiusPx = blurRadiusPx,
-                                        saturation = LiquidGlassTokens.DefaultSaturation,
+                                        saturation = resolved.saturation,
                                     )
                                     liquidLensEffect(
-                                        refractionHeightPx = LiquidGlassTokens.OuterRefractionHeight.toPx(),
-                                        refractionAmountPx = LiquidGlassTokens.OuterRefractionAmount.toPx(),
+                                        refractionHeightPx = resolved.refractionHeight.toPx(),
+                                        refractionAmountPx = resolved.refractionAmount.toPx(),
+                                        depthEffect = resolved.depthEffect,
+                                        chromaticAberration = resolved.chromaticAberration,
+                                    )
+                                    appleGlassEdgeEffect(
+                                        isDark = isDark,
+                                        edgeAlpha = clampedAlpha * activeFactor,
                                     )
                                 },
                                 onDrawSurface = {
                                     drawRect(configuredFill.copy(alpha = configuredFill.alpha * clampedAlpha))
                                 },
-                                onDrawFront = if (stroke != null) {
-                                    {
-                                        drawLiquidBloomStroke(
-                                            shape = barShape,
-                                            alpha = clampedAlpha * activeFactor,
-                                            isDark = isDark,
-                                            rotationDegrees = LiquidGlassTokens.PanelStrokeRotationDegrees,
-                                            darkHighlightStrength = LiquidGlassTokens.DarkHighlightStrength,
-                                            tilt = tilt,
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
+                                onDrawFront = null,
                             )
                         } else {
                             Modifier
                                 .clip(barShape)
-                                .background(MiuixTheme.colorScheme.surfaceContainer)
+                                .background(if (resolved.isSolidFallback) configuredFill else MiuixTheme.colorScheme.surfaceContainer)
                         },
                     ),
             )
 
             // Layer 2: Resting indicator pill sits BEHIND the crisp icons & labels so selected colors
             // never dim at rest, while still gliding smoothly with the spring.
-            if (tabWidthPx > 0f && pressProgress < 0.999f) {
+            val shaderPressPill = useLiquidShader && combinedBackdrop != null
+            if (tabWidthPx > 0f && (if (shaderPressPill) pressProgress < 0.999f else !isInteracting)) {
                 val pillWidthDp = with(density) { tabWidthPx.toDp() }
                 Box(
                     modifier = Modifier
@@ -447,12 +443,29 @@ fun GlassNavigationBar(
                         .graphicsLayer {
                             val dir = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
                             translationX = dir * settledIndex * tabWidthPx
-                            this.alpha = (1f - pressProgress).coerceIn(0f, 1f)
+                            this.alpha = if (shaderPressPill) (1f - pressProgress).coerceIn(0f, 1f) else 1f
                         }
                         .height(indicatorHeight)
                         .width(pillWidthDp)
                         .clip(barShape)
                         .background(indicatorColor),
+                )
+            }
+            // Layer 2b: Without a chromatic-dispersion sheet the pressed fill still needs a pill:
+            // swap the resting indicator for [indicatorPressedColor] behind the tabs while touching.
+            if (tabWidthPx > 0f && !shaderPressPill && isInteracting) {
+                val pillWidthDp = with(density) { tabWidthPx.toDp() }
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = innerPad)
+                        .graphicsLayer {
+                            val dir = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+                            translationX = dir * settledIndex * tabWidthPx
+                        }
+                        .height(indicatorHeight)
+                        .width(pillWidthDp)
+                        .clip(barShape)
+                        .background(indicatorPressedColor),
                 )
             }
 
@@ -604,6 +617,10 @@ fun GlassNavigationBar(
                                     depthEffect = true,
                                     chromaticAberration = LiquidGlassTokens.PillChromaticAberration,
                                 )
+                                appleGlassEdgeEffect(
+                                    isDark = isDark,
+                                    edgeAlpha = pressProgress * activeFactor,
+                                )
                             },
                             layerBlock = {
                                 val scale = 1f + (LiquidGlassTokens.PillPressScale - 1f) * pressProgress
@@ -638,20 +655,7 @@ fun GlassNavigationBar(
                                 )
                                 drawContext.canvas.restore()
                             },
-                            onDrawFront = if (stroke != null) {
-                                {
-                                    drawLiquidBloomStroke(
-                                        shape = barShape,
-                                        alpha = pressProgress * activeFactor,
-                                        isDark = isDark,
-                                        rotationDegrees = LiquidGlassTokens.PillStrokeRotationDegrees,
-                                        darkHighlightStrength = LiquidGlassTokens.DarkPillHighlightStrength,
-                                        tilt = tilt,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
+                            onDrawFront = null,
                         )
                         .height(indicatorHeight)
                         .width(pillWidthDp),

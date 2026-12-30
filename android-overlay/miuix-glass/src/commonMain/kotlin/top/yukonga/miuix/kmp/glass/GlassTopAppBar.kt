@@ -61,23 +61,17 @@ import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.TopAppBarLayout
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.glass.internal.GlassHeaderContext
 import top.yukonga.miuix.kmp.glass.internal.LocalGlassHeaderContext
-import top.yukonga.miuix.kmp.material.EdgeStroke
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
-import top.yukonga.miuix.kmp.material.GlassMaterial
-import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShadow
 import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassStyle
+import top.yukonga.miuix.kmp.material.GlassSurfaceRole
+import top.yukonga.miuix.kmp.material.LiquidGlass
+import top.yukonga.miuix.kmp.material.LiquidSquircleShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.material.withUnderlayBlur
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Default values for [GlassTopAppBar] and [GlassIconButton]. */
@@ -97,12 +91,6 @@ object GlassTopAppBarDefaults {
 
     /** Diameter of the glass pill behind a bar button. */
     val ButtonSize: Dp = 44.dp
-
-    /** Maximum radius of the progressive background band. */
-    val ProgressiveBlurRadius: Dp = 32.dp
-
-    /** Scroll distance over which the progressive band fades in. */
-    val ProgressiveBlurRampDistance: Dp = 48.dp
 
     /** Icon opacity while an action-bar button is held. */
     val PressedContentAlpha: Float = 0.6f
@@ -135,21 +123,7 @@ object GlassTopAppBarDefaults {
 
     /** Default material for action-bar buttons. */
     @Composable
-    fun buttonMaterial(): GlassMaterial = dynamicGlassMaterial(GlassMaterials.puredThinGlass(isDarkTheme()))
-
-    /** Material applied beneath child buttons and tabs. */
-    @Composable
-    @ReadOnlyComposable
-    internal fun actionBarUnderlayMaterial(): GlassMaterial = GlassMaterials.actionBarMask(isDarkTheme())
-
-    /** The small bloom stroke paired with [buttonMaterial]. */
-    @Composable
-    @ReadOnlyComposable
-    fun buttonStroke(): EdgeStroke = GlassEdgeStrokes.forTheme(
-        isDark = isDarkTheme(),
-        light = GlassEdgeStrokes.SmallLight,
-        dark = GlassEdgeStrokes.SmallDark,
-    )
+    fun buttonMaterial(): LiquidGlass = dynamicGlass(LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome))
 
     /** The state overlay painted behind a held action-bar icon. */
     @Composable
@@ -229,7 +203,6 @@ private class TopAppBarFixedFadeBrush(
  * @param buttonSize Button-pill diameter.
  * @param buttonShadow Shadow beneath button pills; `null` disables it.
  * @param fill Fallback button fill when glass rendering support is unavailable.
- * @param stroke Optional bloom stroke on button pills.
  * @param defaultWindowInsetsPadding Whether to apply horizontal cutout and navigation-bar insets and
  *   share the rail’s top safe area and minimum inset. Top system-bar insets always apply.
  * @param contentModifier Modifier for the foreground bar; the background band remains stationary.
@@ -258,13 +231,11 @@ fun GlassTopAppBar(
     },
     bandOverhang: Dp = GlassTopAppBarDefaults.BandOverhang,
     titleBlurRadius: Dp = GlassTopAppBarDefaults.TitleBlurRadius,
-    style: GlassStyle = GlassDefaults.Style,
-    material: GlassMaterial = GlassTopAppBarDefaults.buttonMaterial(),
+    material: LiquidGlass = GlassTopAppBarDefaults.buttonMaterial(),
     alpha: Float = 1f,
     buttonSize: Dp = GlassTopAppBarDefaults.ButtonSize,
-    buttonShape: GlassShape = remember(buttonSize) { GlassShape(buttonSize / 2) },
+    buttonShape: LiquidSquircleShape = remember(buttonSize) { LiquidSquircleShape(buttonSize / 2) },
     fill: Color = GlassTopAppBarDefaults.buttonFill(),
-    stroke: EdgeStroke? = GlassTopAppBarDefaults.buttonStroke(),
     buttonShadow: GlassShadow? = GlassShadows.Regular,
     defaultWindowInsetsPadding: Boolean = true,
     titleAlpha: () -> Float = { 1f },
@@ -292,13 +263,11 @@ fun GlassTopAppBar(
         bandBrush = bandBrush,
         bandOverhang = bandOverhang,
         titleBlurRadius = titleBlurRadius,
-        style = style,
         material = material,
         alpha = alpha,
         buttonSize = buttonSize,
         buttonShape = buttonShape,
         fill = fill,
-        stroke = stroke,
         buttonShadow = buttonShadow,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         contentModifier = contentModifier,
@@ -337,13 +306,11 @@ fun GlassTopAppBar(
     },
     bandOverhang: Dp = GlassTopAppBarDefaults.BandOverhang,
     titleBlurRadius: Dp = GlassTopAppBarDefaults.TitleBlurRadius,
-    style: GlassStyle = GlassDefaults.Style,
-    material: GlassMaterial = GlassTopAppBarDefaults.buttonMaterial(),
+    material: LiquidGlass = GlassTopAppBarDefaults.buttonMaterial(),
     alpha: Float = 1f,
     buttonSize: Dp = GlassTopAppBarDefaults.ButtonSize,
-    buttonShape: GlassShape = remember(buttonSize) { GlassShape(buttonSize / 2) },
+    buttonShape: LiquidSquircleShape = remember(buttonSize) { LiquidSquircleShape(buttonSize / 2) },
     fill: Color = GlassTopAppBarDefaults.buttonFill(),
-    stroke: EdgeStroke? = GlassTopAppBarDefaults.buttonStroke(),
     buttonShadow: GlassShadow? = GlassShadows.Regular,
     defaultWindowInsetsPadding: Boolean = true,
     titleAlpha: () -> Float = { 1f },
@@ -379,7 +346,6 @@ fun GlassTopAppBar(
         computedStateOf { contentScrolled || materialProgress.value > 0f }
     }
     val rawBackdrop = backdrop?.takeIf { isRuntimeShaderSupported() }
-    val underlayMaterial = GlassTopAppBarDefaults.actionBarUnderlayMaterial().takeIf { rawBackdrop != null }
     var backgroundCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var buttonBackdropConsumers by remember { mutableIntStateOf(0) }
     val hasButtonBackdropConsumers = buttonBackdropConsumers > 0
@@ -396,8 +362,6 @@ fun GlassTopAppBar(
     } else {
         null
     }
-    val buttonUnderlay = underlayMaterial.takeIf { progressiveBackdrop == null }
-    val resolvedMaterial = remember(material, buttonUnderlay) { material.withUnderlayBlur(buttonUnderlay) }
     val measurements = remember { GlassTopAppBarMeasurements() }
     GlassTopAppBarLayout(
         modifier = modifier,
@@ -447,36 +411,28 @@ fun GlassTopAppBar(
         val topBarContext = remember(
             rawBackdrop,
             progressiveBackdrop,
-            resolvedMaterial,
-            underlayMaterial,
-            buttonUnderlay,
+            material,
             contentScrolled,
             alpha,
             materialProgress,
             keepMaterial,
-            style,
             buttonSize,
             buttonShape,
             fill,
-            stroke,
             buttonShadow,
             consumerChangeCallback,
         ) {
             GlassHeaderContext(
                 backdrop = rawBackdrop,
                 buttonBackdrop = progressiveBackdrop ?: rawBackdrop,
-                material = resolvedMaterial,
-                underlayMaterial = underlayMaterial,
-                buttonUnderlayMaterial = buttonUnderlay,
+                material = material,
                 floating = contentScrolled,
                 alpha = alpha,
                 materialProgress = materialProgress,
                 keepMaterial = keepMaterial,
-                style = style,
                 size = buttonSize,
                 shape = buttonShape,
                 fill = fill,
-                stroke = stroke,
                 shadow = buttonShadow,
                 onButtonBackdropConsumerChange = consumerChangeCallback,
             )
@@ -550,18 +506,11 @@ private fun ProgressiveTopAppBarBand(
     onBackgroundCoordinates: (LayoutCoordinates) -> Unit,
 ) {
     val surfaceColor = MiuixTheme.colorScheme.surface
-    val startFraction = measurements.progressiveStartFraction
-    val progressiveGradient = remember(startFraction) {
-        ProgressiveBlur.Top.copy(startFraction = startFraction, curve = 0.6f)
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val veilColor = remember(surfaceColor, isDark) {
+        surfaceColor.copy(alpha = if (isDark) 0.58f else 0.72f)
     }
-    val scrimBrush = remember(surfaceColor) {
-        Brush.verticalGradient(
-            0f to surfaceColor.copy(alpha = 0.22f),
-            0.35f to surfaceColor.copy(alpha = 0.14f),
-            0.70f to surfaceColor.copy(alpha = 0.05f),
-            1f to Color.Transparent,
-        )
-    }
+    val hairlineColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
     val currentBgAlpha by rememberUpdatedState(backgroundAlpha)
     val bandActive by remember(bandProgress) {
         computedStateOf {
@@ -575,22 +524,29 @@ private fun ProgressiveTopAppBarBand(
     } else {
         Modifier
     }
+    // Uniform frosted top blur bar placed UNDERNEATH foreground capsules (replaces legacy pyramid blur).
     Box(
         modifier = backdropCaptureModifier
             .graphicsLayer {
                 this.alpha = bandProgress() * backgroundAlpha().fastCoerceIn(0f, 1f)
             }
-            .progressiveTextureBlur(
+            .textureBlur(
                 backdrop = rawBackdrop,
                 shape = RectangleShape,
-                gradient = progressiveGradient,
-                blurRadius = 18f,
+                blurRadius = 20f,
                 enabled = bandActive,
             )
             .drawWithContent {
                 drawContent()
                 if (bandActive) {
-                    drawRect(brush = scrimBrush)
+                    drawRect(color = veilColor)
+                    val s = 0.6.dp.toPx()
+                    drawLine(
+                        color = hairlineColor,
+                        start = Offset(0f, size.height - s * 0.5f),
+                        end = Offset(size.width, size.height - s * 0.5f),
+                        strokeWidth = s,
+                    )
                 }
             },
     )

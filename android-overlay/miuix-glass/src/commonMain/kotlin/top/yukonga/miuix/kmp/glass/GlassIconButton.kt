@@ -11,68 +11,50 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.internal.GlassHeaderContext
 import top.yukonga.miuix.kmp.glass.internal.LocalGlassHeaderContext
-import top.yukonga.miuix.kmp.material.EdgeStroke
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassShadow
 import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassStyle
+import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
-import top.yukonga.miuix.kmp.material.drawLiquidBloomStroke
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.material.withUnderlayBlur
+import top.yukonga.miuix.kmp.material.LiquidSquircleShape
+import top.yukonga.miuix.kmp.theme.LocalContentColor
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixIndication
 
 /**
- * A round glass icon button that inherits material and motion inside [GlassTopAppBar] or
- * [GlassBottomSheet].
- *
- * @param onClick Called when the button is tapped.
- * @param backdrop Optional backdrop. Inside a glass header, the button inherits the header
- *   backdrop; elsewhere `null` uses [fill].
- * @param modifier Modifier applied to the button.
- * @param inheritTopBarMaterial Whether to inherit the header's backdrop and underlay material. When
- *   false, use the button's own material over [backdrop], falling back to the header's backdrop.
- * @param surfaceAlpha Opacity multiplier for the pill colour layers and stroke.
- * @param style Glass style forwarded to the renderer.
- * @param material Explicit button material. `null` inherits the header material when
- *   [inheritTopBarMaterial] is true, otherwise uses [GlassTopAppBarDefaults.buttonMaterial].
- *   An inherited header underlay contributes its blur to an explicit material.
- * @param size Button diameter.
- * @param shape Button silhouette.
- * @param shadow Shadow beneath the button; `null` disables it.
- * @param stroke Optional bloom stroke.
- * @param content Button content.
+ * Round AppleGlass icon button. Inside [GlassTopAppBar] / [GlassBottomSheet] it inherits the
+ * header's backdrop, glass role, shape and material progress; elsewhere it renders standalone.
  */
 @Composable
 fun GlassIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
     inheritTopBarMaterial: Boolean = true,
     backdrop: Backdrop? = null,
     surfaceAlpha: Float = 1f,
-    style: GlassStyle = LocalGlassHeaderContext.current?.style ?: GlassDefaults.Style,
-    material: GlassMaterial? = null,
+    material: LiquidGlass? = null,
     size: Dp = LocalGlassHeaderContext.current?.size ?: GlassTopAppBarDefaults.ButtonSize,
-    shape: GlassShape = LocalGlassHeaderContext.current?.shape ?: remember(size) { GlassShape(size / 2) },
+    shape: LiquidSquircleShape = LocalGlassHeaderContext.current?.shape ?: remember(size) { LiquidSquircleShape(size / 2) },
     fill: Color = LocalGlassHeaderContext.current?.fill ?: GlassTopAppBarDefaults.buttonFill(),
-    stroke: EdgeStroke? = LocalGlassHeaderContext.current.let { if (it != null) it.stroke else GlassTopAppBarDefaults.buttonStroke() },
-    shadow: GlassShadow? = LocalGlassHeaderContext.current.let { if (it != null) it.shadow else GlassShadows.Regular },
+    shadow: GlassShadow? = LocalGlassHeaderContext.current?.shadow ?: GlassShadows.Regular,
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -88,15 +70,10 @@ fun GlassIconButton(
     GlassButtonSurface(
         backdrop = materialContext?.buttonBackdrop ?: backdrop ?: headerContext?.buttonBackdrop,
         surfaceAlpha = surfaceAlpha * (headerContext?.alpha ?: 1f),
-        style = style,
-        material = remember(material, materialContext?.buttonUnderlayMaterial) {
-            material?.withUnderlayBlur(materialContext?.buttonUnderlayMaterial)
-        } ?: materialContext?.material ?: GlassTopAppBarDefaults.buttonMaterial(),
-        underlayMaterial = materialContext?.buttonUnderlayMaterial,
+        material = material ?: materialContext?.material ?: GlassTopAppBarDefaults.buttonMaterial(),
         shape = shape,
         size = size,
         fill = fill,
-        stroke = stroke,
         shadow = shadow,
         headerContext = headerContext,
         interactionSource = interactionSource,
@@ -106,113 +83,79 @@ fun GlassIconButton(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
-            ),
+            )
+            .clearAndSetSemantics {
+                if (!contentDescription.isNullOrBlank()) this.contentDescription = contentDescription
+                role = Role.Button
+                onClick {
+                    onClick()
+                    true
+                }
+            },
         content = content,
     )
 }
 
-// foldIn reads the anchor marker. Only the root Box applies the modifier.
 @Composable
-@Suppress("ktlint:compose:modifier-reused-check")
 internal fun GlassButtonSurface(
     backdrop: Backdrop?,
     surfaceAlpha: Float,
-    style: GlassStyle,
-    material: GlassMaterial,
-    underlayMaterial: GlassMaterial?,
+    material: LiquidGlass,
     fill: Color,
-    shape: GlassShape,
+    shape: LiquidSquircleShape,
     size: Dp,
-    stroke: EdgeStroke?,
     shadow: GlassShadow?,
     modifier: Modifier = Modifier,
     interactionSource: InteractionSource? = null,
-    headerContext: GlassHeaderContext? = null,
+    pressScaleDepth: Float = 0.06f,
+    headerContext: top.yukonga.miuix.kmp.glass.internal.GlassHeaderContext? = null,
     autoContrast: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val popupAnchor = modifier.foldIn<GlassPopupAnchor?>(null) { found, element ->
-        if (element is GlassPopupAnchorElement) element.anchor else found
-    }
-    DisposableEffect(popupAnchor) {
-        onDispose { popupAnchor?.surface = null }
-    }
-    val progress = headerContext?.materialProgress
-    val keepMaterial = headerContext?.keepMaterial ?: true
-    val shadowAlpha = remember(surfaceAlpha, progress) {
-        { surfaceAlpha * (progress?.value ?: 1f) }
-    }
+    // Every glass button is always fully present (AppleGlass edge, tint, refraction and airy shadow);
+    // progressive chrome may dim the surrounding band, never the button material itself.
+    val surfaceFactor = 1f
+    val contrastProgress = headerContext?.materialProgress?.value ?: 1f
     val opacity = surfaceAlpha.coerceIn(0f, 1f)
-    val effectiveBackdrop = backdrop?.takeIf { isRuntimeShaderSupported() }
-    val anchorSurface = if (popupAnchor != null) {
-        remember(effectiveBackdrop, style, material, underlayMaterial, stroke, fill, shadow) {
-            GlassAnchorSurface(effectiveBackdrop, style, material, underlayMaterial, stroke, fill, shadow)
-        }
-    } else {
-        null
-    }
-    SideEffect {
-        val anchor = popupAnchor ?: return@SideEffect
-        anchor.surface = anchorSurface
-        anchor.surfaceProgress = progress
-        anchor.surfaceMaterialAlpha = opacity
-        anchor.surfaceFloating = headerContext?.floating ?: true
-    }
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val pressedOverlay = GlassTopAppBarDefaults.buttonPressedOverlay()
-
+    val pressProgress by rememberGlassPressProgress(
+        interactionSource = interactionSource ?: remember { MutableInteractionSource() },
+        enabled = interactionSource != null && pressScaleDepth > 0f,
+    )
+    val pressScale = 1f - pressScaleDepth * pressProgress
     Box(
         modifier = modifier
             .size(size)
-            .glassShadow(shape, shadow, shadowAlpha),
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .glassShadow(shape, shadow) { opacity },
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer { alpha = progress?.value ?: 1f }
-                .then(
-                    if (effectiveBackdrop != null) {
-                        if (underlayMaterial != null) {
-                            Modifier.glassOnActionBar(
-                                backdrop = effectiveBackdrop,
-                                shape = shape,
-                                style = style,
-                                alpha = opacity,
-                                material = material,
-                                underlayMaterial = underlayMaterial,
-                                stroke = stroke.takeIf { keepMaterial },
-                                enabled = keepMaterial,
-                            )
-                        } else {
-                            Modifier.glass(
-                                backdrop = effectiveBackdrop,
-                                shape = shape,
-                                style = style,
-                                alpha = opacity,
-                                material = material,
-                                stroke = stroke.takeIf { keepMaterial },
-                                enabled = keepMaterial,
-                                shading = false,
-                            )
-                        }
-                    } else {
-                        Modifier
-                            .clip(shape)
-                            .background(fill.copy(alpha = fill.alpha * opacity))
-                            .drawWithContent {
-                                drawContent()
-                                if (stroke != null && keepMaterial) {
-                                    drawLiquidBloomStroke(
-                                        shape = shape,
-                                        alpha = opacity,
-                                        isDark = false,
-                                        rotationDegrees = LiquidGlassTokens.PanelStrokeRotationDegrees,
-                                    )
-                                }
-                            }
-                    },
-                ),
-        )
+        if (backdrop != null) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .glassPanel(
+                        backdrop = backdrop,
+                        shape = shape,
+                        glass = material,
+                        alpha = opacity,
+                        shadow = null,
+                        shading = true,
+                        fallback = Modifier.clip(shape).background(fill.copy(alpha = fill.alpha * opacity)),
+                    ),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(shape)
+                    .background(fill.copy(alpha = fill.alpha * opacity)),
+            )
+        }
         if (interactionSource != null) {
             val indication = remember(pressedOverlay) {
                 MiuixIndication(
@@ -228,24 +171,22 @@ internal fun GlassButtonSurface(
                     .indication(interactionSource, indication),
             )
         }
-        val resolvedTint = (material.third ?: material.second ?: material.first).color
-        val isDarkMode = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.background.let { (0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue) < 0.5f }
-        val useAutoContrast = autoContrast && effectiveBackdrop != null && (progress?.value ?: 1f) > 0.05f
+        val resolvedTint = material.resolveTint(isDark)
+        // Auto-contrast samples the scene behind the bar; at the unscrolled top the backdrop has no
+        // content under the bar yet, so keep the normal localized ink instead of masking icons away.
+        val useAutoContrast = autoContrast && backdrop != null && contrastProgress > 0.05f
         Box(
             modifier = Modifier.liquidAutoContrastContent(
-                backdrop = effectiveBackdrop,
-                glassTint = resolvedTint.copy(alpha = resolvedTint.alpha * (progress?.value ?: 1f)),
+                backdrop = backdrop,
+                glassTint = resolvedTint.copy(alpha = resolvedTint.alpha * contrastProgress.coerceIn(0f, 1f)),
                 enabled = useAutoContrast,
                 alpha = 0.92f,
-                isDarkTheme = isDarkMode,
+                isDarkTheme = isDark,
             ),
             contentAlignment = Alignment.Center,
         ) {
             if (useAutoContrast) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    top.yukonga.miuix.kmp.theme.LocalContentColor provides Color.White,
-                    content = content,
-                )
+                CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
             } else {
                 content()
             }

@@ -1,6 +1,6 @@
 //! Shared drawing primitives, typography helpers, render context, and SF-Symbols-style vector icons.
 
-use glass_core::{ColorF, LiquidGlass, Rect, ThemeConfig};
+use glass_core::{ColorF, GlassSurfaceRole, LiquidGlass, PressFeedback, Rect, ThemeConfig};
 use glass_win::{GlassEngine, GpuTarget};
 use windows::core::{Interface, HSTRING};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -11,7 +11,8 @@ use windows::Win32::Graphics::Direct2D::{
     ID2D1DeviceContext, ID2D1Factory1, ID2D1LinearGradientBrush, ID2D1RadialGradientBrush,
     ID2D1SolidColorBrush, ID2D1StrokeStyle, D2D1_BUFFER_PRECISION_8BPC_UNORM,
     D2D1_CAP_STYLE_ROUND, D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED, D2D1_COLOR_SPACE_SRGB,
-    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_ELLIPSE, D2D1_EXTEND_MODE_CLAMP, D2D1_LINE_JOIN_ROUND,
+    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NO_SNAP, D2D1_ELLIPSE,
+    D2D1_EXTEND_MODE_CLAMP, D2D1_LINE_JOIN_ROUND,
     D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
     D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES1,
 };
@@ -20,6 +21,9 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_TEXT_ALIGNMENT, DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP,
 };
 use windows_numerics::Vector2;
+
+/// Alpha of the global selected-row block ("遮罩浓度 90%").
+pub const SELECTION_BLOCK_ALPHA: f32 = 0.90;
 
 /// Immutable per-frame visual context passed to every `glass-ui` component.
 #[derive(Clone, Copy)]
@@ -60,6 +64,25 @@ impl<'a> GlassContext<'a> {
     #[inline]
     pub fn card_border(&self) -> ColorF {
         self.theme.card_border(self.is_dark)
+    }
+
+    /// Resolved corner radius for `role`, clamped to half the element's smaller side.
+    #[inline]
+    pub fn corner_radius(&self, role: GlassSurfaceRole, rect: Rect) -> f32 {
+        self.theme
+            .corner_radius_for(role)
+            .min(rect.w.min(rect.h) * 0.5)
+            .max(0.0)
+    }
+
+    /// Global selected-row block style shared by menus, pickers and the command palette:
+    /// the accent color at 90% alpha, with a concentric corner radius
+    /// (`container_radius − inset`, clamped to half the row height).
+    #[inline]
+    pub fn selection_block(&self, role: GlassSurfaceRole, row: Rect, inset: f32) -> (ColorF, f32) {
+        let fill = self.accent.with_alpha(SELECTION_BLOCK_ALPHA);
+        let radius = (self.theme.corner_radius_for(role) - inset).clamp(0.0, row.h * 0.5);
+        (fill, radius)
     }
 
     /// Subtle neutral surface fill for non-glass hover / secondary states.
@@ -108,6 +131,31 @@ pub fn scale_about_center(r: Rect, s: f32) -> Rect {
     let nw = r.w * s;
     let nh = r.h * s;
     Rect::new(r.center_x() - nw * 0.5, r.center_y() - nh * 0.5, nw, nh)
+}
+
+/// Exact concentric inner corner radius for a nested pill/row/card inside a rounded container:
+/// `inner_r = (outer_r - inset).clamp(0.0, inner.w.min(inner.h) * 0.5)`.
+#[inline]
+pub fn concentric_radius(outer_r: f32, inset: f32, inner: Rect) -> f32 {
+    (outer_r - inset).clamp(0.0, inner.w.min(inner.h) * 0.5)
+}
+
+/// Converts a `press_scale` (centered at `1.0`) into normalized press intensity `0.0..=1.0`.
+/// Clamped so elastic rebound overshoots (`> 1.0`) animate scale without negative tint math.
+#[inline]
+pub fn press_intensity(press_scale: f32) -> f32 {
+    ((1.0 - press_scale) / PressFeedback::DEFAULT_SCALE_DEPTH).clamp(0.0, 1.0)
+}
+
+/// Subtle monochrome inner veil used when glass/bordered buttons are actively pressed.
+#[inline]
+pub fn press_veil(is_dark: bool, press_t: f32) -> ColorF {
+    let t = press_t.clamp(0.0, 1.0);
+    if is_dark {
+        ColorF::rgba(1.0, 1.0, 1.0, 0.14 * t)
+    } else {
+        ColorF::rgba(0.0, 0.0, 0.0, 0.095 * t)
+    }
 }
 
 pub fn make_linear_gradient(
@@ -218,7 +266,7 @@ pub fn draw_text(
                 &fmt,
                 &d2d_rect(rect),
                 &brush,
-                D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_NO_SNAP,
                 DWRITE_MEASURING_MODE_NATURAL,
             );
         }
@@ -272,12 +320,16 @@ pub enum Icon {
     Refresh,
     Minus,
     ChevronLeft,
+    ChevronUp,
     ChevronDown,
     ChevronRight,
     Eye,
     EyeOff,
     Info,
     Warning,
+    Eyedropper,
+    Sun,
+    Moon,
 }
 
 fn round_stroke(factory: &ID2D1Factory1) -> Option<ID2D1StrokeStyle> {
@@ -573,6 +625,18 @@ pub fn draw_icon(
                     dc.DrawGeometry(&geo, brush, stroke_w, st);
                 }
             }
+            Icon::ChevronUp => {
+                if let Ok(geo) = factory.CreatePathGeometry() {
+                    if let Ok(sink) = geo.Open() {
+                        sink.BeginFigure(pt(cx - s * 0.62, cy + s * 0.24), D2D1_FIGURE_BEGIN_HOLLOW);
+                        sink.AddLine(pt(cx, cy - s * 0.36));
+                        sink.AddLine(pt(cx + s * 0.62, cy + s * 0.24));
+                        sink.EndFigure(D2D1_FIGURE_END_OPEN);
+                        let _ = sink.Close();
+                    }
+                    dc.DrawGeometry(&geo, brush, stroke_w, st);
+                }
+            }
             Icon::ChevronDown => {
                 if let Ok(geo) = factory.CreatePathGeometry() {
                     if let Ok(sink) = geo.Open() {
@@ -648,6 +712,109 @@ pub fn draw_icon(
                 dc.DrawLine(pt(cx, cy - s * 0.22), pt(cx, cy + s * 0.22), brush, stroke_w, st);
                 dc.FillEllipse(&D2D1_ELLIPSE { point: pt(cx, cy + s * 0.44), radiusX: s * 0.09, radiusY: s * 0.09 }, brush);
             }
+            Icon::Eyedropper => {
+                // Pipette: diagonal shaft from bottom-left tip to top-right bulb.
+                dc.DrawLine(pt(cx - s * 0.74, cy + s * 0.74), pt(cx + s * 0.34, cy - s * 0.34), brush, stroke_w, st);
+                dc.DrawLine(pt(cx - s * 0.74, cy + s * 0.74), pt(cx - s * 0.44, cy + s * 0.44), brush, stroke_w * 1.6, st);
+                dc.DrawLine(pt(cx - s * 0.16, cy + s * 0.16), pt(cx + s * 0.16, cy - s * 0.16), brush, stroke_w, st);
+                dc.FillEllipse(&D2D1_ELLIPSE { point: pt(cx + s * 0.46, cy - s * 0.46), radiusX: s * 0.26, radiusY: s * 0.26 }, brush);
+            }
+            Icon::Sun => {
+                let r = s * 0.38;
+                dc.DrawEllipse(&D2D1_ELLIPSE { point: pt(cx, cy), radiusX: r, radiusY: r }, brush, stroke_w, st);
+                for k in 0..8 {
+                    let ang = (k as f32) * std::f32::consts::FRAC_PI_4;
+                    let (sin_a, cos_a) = ang.sin_cos();
+                    let r0 = s * 0.62;
+                    let r1 = s * 0.86;
+                    dc.DrawLine(pt(cx + r0 * cos_a, cy + r0 * sin_a), pt(cx + r1 * cos_a, cy + r1 * sin_a), brush, stroke_w, st);
+                }
+            }
+            Icon::Moon => {
+                if let Ok(geo) = factory.CreatePathGeometry() {
+                    if let Ok(sink) = geo.Open() {
+                        sink.BeginFigure(pt(cx + s * 0.12, cy - s * 0.78), D2D1_FIGURE_BEGIN_HOLLOW);
+                        sink.AddArc(&windows::Win32::Graphics::Direct2D::D2D1_ARC_SEGMENT {
+                            point: pt(cx + s * 0.72, cy + s * 0.26),
+                            size: windows::Win32::Graphics::Direct2D::Common::D2D_SIZE_F { width: s * 0.78, height: s * 0.78 },
+                            rotationAngle: 0.0,
+                            sweepDirection: windows::Win32::Graphics::Direct2D::D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+                            arcSize: windows::Win32::Graphics::Direct2D::D2D1_ARC_SIZE_LARGE,
+                        });
+                        sink.AddArc(&windows::Win32::Graphics::Direct2D::D2D1_ARC_SEGMENT {
+                            point: pt(cx + s * 0.12, cy - s * 0.78),
+                            size: windows::Win32::Graphics::Direct2D::Common::D2D_SIZE_F { width: s * 0.66, height: s * 0.66 },
+                            rotationAngle: 0.0,
+                            sweepDirection: windows::Win32::Graphics::Direct2D::D2D1_SWEEP_DIRECTION_CLOCKWISE,
+                            arcSize: windows::Win32::Graphics::Direct2D::D2D1_ARC_SIZE_SMALL,
+                        });
+                        sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+                        let _ = sink.Close();
+                    }
+                    dc.DrawGeometry(&geo, brush, stroke_w, st);
+                }
+            }
+        }
+    }
+}
+
+/// Shared Direct2D helpers for rendering `SmoothGlassPopup` overlays onto an arbitrary
+/// `ID2D1DeviceContext` so out-of-window popups share 100% identical visuals with in-window ones.
+pub fn raw_brush(dc: &ID2D1DeviceContext, c: ColorF) -> Option<ID2D1SolidColorBrush> {
+    unsafe { dc.CreateSolidColorBrush(&color_f(c), None).ok() }
+}
+
+pub fn raw_fill_rrect(dc: &ID2D1DeviceContext, r: Rect, radius: f32, c: ColorF) {
+    if let Some(b) = raw_brush(dc, c) {
+        unsafe { dc.FillRoundedRectangle(&d2d_rrect(r, radius), &b) };
+    }
+}
+
+pub fn raw_fill_rect(dc: &ID2D1DeviceContext, r: Rect, c: ColorF) {
+    if let Some(b) = raw_brush(dc, c) {
+        unsafe { dc.FillRectangle(&d2d_rect(r), &b) };
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn raw_draw_text(
+    dc: &ID2D1DeviceContext,
+    dwrite: &windows::Win32::Graphics::DirectWrite::IDWriteFactory,
+    text: &str,
+    rect: Rect,
+    size_dp: f32,
+    weight: DWRITE_FONT_WEIGHT,
+    color: ColorF,
+    h_align: DWRITE_TEXT_ALIGNMENT,
+    v_align: DWRITE_PARAGRAPH_ALIGNMENT,
+) {
+    let family = HSTRING::from("Microsoft YaHei UI");
+    let locale = HSTRING::from("zh-CN");
+    let fmt = unsafe {
+        dwrite.CreateTextFormat(
+            &family,
+            None,
+            weight,
+            windows::Win32::Graphics::DirectWrite::DWRITE_FONT_STYLE_NORMAL,
+            windows::Win32::Graphics::DirectWrite::DWRITE_FONT_STRETCH_NORMAL,
+            size_dp,
+            &locale,
+        )
+    };
+    if let (Ok(fmt), Some(b)) = (fmt, raw_brush(dc, color)) {
+        let ws = HSTRING::from(text);
+        unsafe {
+            let _ = fmt.SetTextAlignment(h_align);
+            let _ = fmt.SetParagraphAlignment(v_align);
+            let _ = fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            dc.DrawText(
+                &ws,
+                &fmt,
+                &d2d_rect(rect),
+                &b,
+                D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_NO_SNAP,
+                DWRITE_MEASURING_MODE_NATURAL,
+            );
         }
     }
 }

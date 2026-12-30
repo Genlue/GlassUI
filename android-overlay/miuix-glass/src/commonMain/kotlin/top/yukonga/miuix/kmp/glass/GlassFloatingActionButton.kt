@@ -21,15 +21,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.material.EdgeStroke
-import top.yukonga.miuix.kmp.material.GlassColorBlendMode
-import top.yukonga.miuix.kmp.material.GlassColorLayer
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassShadow
 import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassStyle
+import top.yukonga.miuix.kmp.material.LiquidGlass
+import top.yukonga.miuix.kmp.material.LiquidSquircleShape
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -41,14 +36,11 @@ object GlassFloatingActionButtonDefaults {
 
     /** LiquidTab prominent tinted glass material for primary floating actions. */
     @Composable
-    fun material(): GlassMaterial {
+    fun material(): LiquidGlass {
         val base = GlassTopAppBarDefaults.buttonMaterial()
         val primary = MiuixTheme.colorScheme.primary
         return remember(base, primary) {
-            GlassMaterial(
-                blurRadius = base.blurRadius,
-                first = GlassColorLayer(primary.copy(alpha = 0.86f), GlassColorBlendMode.SrcOver),
-            )
+            base.tint(primary.copy(alpha = 0.86f))
         }
     }
 
@@ -56,10 +48,6 @@ object GlassFloatingActionButtonDefaults {
     @Composable
     @ReadOnlyComposable
     fun fill(): Color = MiuixTheme.colorScheme.primary
-
-    @Composable
-    @ReadOnlyComposable
-    fun stroke(): EdgeStroke = GlassTopAppBarDefaults.buttonStroke()
 }
 
 /**
@@ -74,7 +62,6 @@ object GlassFloatingActionButtonDefaults {
  * @param size Button diameter.
  * @param shape Button silhouette.
  * @param fill Fallback fill colour when backdrop rendering is unavailable.
- * @param stroke Optional bloom stroke.
  * @param shadow Shadow beneath the button; `null` disables it.
  * @param content Button content.
  */
@@ -84,34 +71,25 @@ fun GlassFloatingActionButton(
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = null,
     surfaceAlpha: Float = 1f,
-    style: GlassStyle = GlassDefaults.Style,
-    material: GlassMaterial = GlassFloatingActionButtonDefaults.material(),
+    material: LiquidGlass = GlassFloatingActionButtonDefaults.material(),
     size: Dp = GlassFloatingActionButtonDefaults.Size,
-    shape: GlassShape = remember(size) { GlassShape(size / 2) },
+    shape: LiquidSquircleShape = remember(size) { LiquidSquircleShape(size / 2) },
     fill: Color = GlassFloatingActionButtonDefaults.fill(),
-    stroke: EdgeStroke? = GlassFloatingActionButtonDefaults.stroke(),
     shadow: GlassShadow? = GlassShadows.Regular,
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressScale = animateFloatAsState(
-        targetValue = if (pressed) 0.9f else 1f,
-        animationSpec = GlassMotion.springOf(damping = 1f, response = if (pressed) 0.15f else 0.3f),
-        label = "glassFabPressScale",
-    )
+    val pressProgress by rememberGlassPressProgress(interactionSource = interactionSource)
     GlassButtonSurface(
         backdrop = backdrop,
         surfaceAlpha = surfaceAlpha,
-        style = style,
         material = material,
-        underlayMaterial = null,
         shape = shape,
         size = size,
         fill = fill,
-        stroke = stroke,
         shadow = shadow,
         interactionSource = interactionSource,
+        pressScaleDepth = 0f,
         modifier = modifier
             .semantics { role = Role.Button }
             .clickable(
@@ -120,7 +98,7 @@ fun GlassFloatingActionButton(
                 onClick = onClick,
             )
             .graphicsLayer {
-                val scale = pressScale.value
+                val scale = 1f - 0.10f * pressProgress
                 scaleX = scale
                 scaleY = scale
             },

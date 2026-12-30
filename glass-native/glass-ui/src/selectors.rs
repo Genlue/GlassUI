@@ -5,17 +5,17 @@
 //! - `GlassProgressView`: linear bar & spinning indeterminate ring
 //! - `GlassGauge`: crisp semicircular/arc meter in monochrome + accent fill
 
-use glass_core::{ColorF, Rect, ACCENT_PRESETS};
+use glass_core::{ColorF, GlassSurfaceRole, Rect, ThemeConfig, ACCENT_PRESETS};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_OPEN, D2D_SIZE_F,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_CAP_STYLE_ROUND,
-    D2D1_STROKE_STYLE_PROPERTIES1, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+    ID2D1DeviceContext, ID2D1Factory1, D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL,
+    D2D1_CAP_STYLE_ROUND, D2D1_STROKE_STYLE_PROPERTIES1, D2D1_SWEEP_DIRECTION_CLOCKWISE,
 };
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+    IDWriteFactory, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_SEMI_BOLD,
     DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING,
     DWRITE_TEXT_ALIGNMENT_TRAILING,
 };
@@ -23,7 +23,9 @@ use windows::core::Interface;
 use windows_numerics::Vector2;
 
 use crate::primitives::{
-    draw_icon, draw_text, fill_rect, fill_rrect, scale_about_center, stroke_rrect, GlassContext, Icon,
+    concentric_radius, draw_icon, draw_text, fill_rect, fill_rrect, press_intensity, press_veil,
+    raw_brush, raw_draw_text, raw_fill_rrect, scale_about_center, stroke_rrect, GlassContext, Icon,
+    SELECTION_BLOCK_ALPHA,
 };
 
 pub struct GlassStepper;
@@ -46,22 +48,30 @@ impl GlassStepper {
         let minus_r = Rect::new(cap.x, cap.y, cap.w * 0.5, cap.h);
         let plus_r = Rect::new(cap.x + cap.w * 0.5, cap.y, cap.w * 0.5, cap.h);
 
+        let press_t = match pressed_side {
+            Some(_) => press_intensity(press_scale),
+            None => 0.0,
+        };
         let scale = match pressed_side {
-            Some(_) => 0.96 + 0.04 * press_scale,
+            Some(_) => 1.0 + (press_scale - 1.0) * 0.65,
             None => 1.0,
         };
         let draw_cap = scale_about_center(cap, scale);
+        let draw_minus = Rect::new(draw_cap.x, draw_cap.y, draw_cap.w * 0.5, draw_cap.h);
+        let draw_plus = Rect::new(draw_cap.x + draw_cap.w * 0.5, draw_cap.y, draw_cap.w * 0.5, draw_cap.h);
+        let tint = ctx.tint.with_alpha((ctx.tint.a + 0.10 * press_t).min(1.0));
 
+        let cap_rad = ctx.corner_radius(GlassSurfaceRole::Chrome, draw_cap);
         engine.draw_glass_dp(
             ctx.backdrop,
             draw_cap,
-            draw_cap.h * 0.5,
+            cap_rad,
             &ctx.glass,
             ctx.is_dark,
             ctx.appears_active,
             true,
             (0.0, 0.0),
-            Some(ctx.tint),
+            Some(tint),
         );
         engine.begin_d2d(None, None);
         if rect.w > cap_w + 16.0 {
@@ -81,17 +91,22 @@ impl GlassStepper {
 
         let m_col = if minus_enabled { ctx.txt_primary() } else { ctx.txt_secondary().with_alpha(0.35) };
         let p_col = if plus_enabled { ctx.txt_primary() } else { ctx.txt_secondary().with_alpha(0.35) };
-        if pressed_side == Some(0) {
-            fill_rrect(engine, Rect::new(minus_r.x + 2.0, minus_r.y + 2.0, minus_r.w - 3.0, minus_r.h - 4.0), 12.0, ctx.subtle_fill());
+        let mv = Rect::new(draw_minus.x + 2.0, draw_minus.y + 2.0, draw_minus.w - 3.0, draw_minus.h - 4.0);
+        let pv = Rect::new(draw_plus.x + 1.0, draw_plus.y + 2.0, draw_plus.w - 3.0, draw_plus.h - 4.0);
+        let veil_rad = concentric_radius(cap_rad, 2.0, mv);
+        if pressed_side == Some(0) && press_t > 0.01 {
+            fill_rrect(engine, mv, veil_rad, press_veil(ctx.is_dark, press_t));
         }
-        if pressed_side == Some(1) {
-            fill_rrect(engine, Rect::new(plus_r.x + 1.0, plus_r.y + 2.0, plus_r.w - 3.0, plus_r.h - 4.0), 12.0, ctx.subtle_fill());
+        if pressed_side == Some(1) && press_t > 0.01 {
+            fill_rrect(engine, pv, veil_rad, press_veil(ctx.is_dark, press_t));
         }
+        let m_sz = if pressed_side == Some(0) { 12.0 * (1.0 - 0.14 * press_t) } else { 12.0 };
+        let p_sz = if pressed_side == Some(1) { 12.0 * (1.0 - 0.14 * press_t) } else { 12.0 };
         if let Ok(mb) = engine.brush(m_col) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Minus, minus_r.center_x(), minus_r.center_y(), 12.0, 1.85, &mb);
+            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Minus, draw_minus.center_x(), draw_minus.center_y(), m_sz, 1.85, &mb);
         }
         if let Ok(pb) = engine.brush(p_col) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Plus, plus_r.center_x(), plus_r.center_y(), 12.0, 1.85, &pb);
+            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Plus, draw_plus.center_x(), draw_plus.center_y(), p_sz, 1.85, &pb);
         }
         engine.end_d2d();
         (minus_r, plus_r)
@@ -111,14 +126,15 @@ impl GlassPicker {
         hovered: bool,
     ) {
         let glass = if open {
-            ctx.glass.with_tint(ctx.tint.with_alpha((ctx.tint.a + 0.12).min(0.85)))
+            ctx.glass.with_tint(ctx.tint.with_alpha((ctx.tint.a + 0.12).min(1.0)))
         } else {
             ctx.glass
         };
+        let trigger_rad = ctx.corner_radius(GlassSurfaceRole::Chrome, rect);
         engine.draw_glass_dp(
             ctx.backdrop,
             rect,
-            10.0,
+            trigger_rad,
             &glass,
             ctx.is_dark,
             ctx.appears_active,
@@ -128,7 +144,7 @@ impl GlassPicker {
         );
         engine.begin_d2d(None, None);
         if open || hovered {
-            stroke_rrect(engine, rect, 10.0, if open { ctx.accent.with_alpha(0.75) } else { ctx.card_border() }, 1.0);
+            stroke_rrect(engine, rect, trigger_rad, if open { ctx.accent.with_alpha(0.75) } else { ctx.card_border() }, 1.0);
         }
         draw_text(
             engine,
@@ -148,7 +164,77 @@ impl GlassPicker {
         engine.end_d2d();
     }
 
-    /// Draws the open floating glass dropdown menu anchored beneath `anchor`.
+    /// Computes `(menu_w_dp, menu_h_dp, sel_center_offset_dp, local_item_rects_dp)`.
+    pub fn measure(anchor_w: f32, options: &[&str], selected_idx: usize) -> (f32, f32, f32, Vec<Rect>) {
+        let row_h = 32.0;
+        let pad = 6.0;
+        let w = anchor_w.max(164.0);
+        let h = options.len() as f32 * row_h + pad * 2.0;
+        let sel = selected_idx.min(options.len().saturating_sub(1));
+        let sel_center_offset = pad + sel as f32 * row_h + row_h * 0.5;
+        let rects = (0..options.len())
+            .map(|i| Rect::new(pad, pad + i as f32 * row_h, (w - pad * 2.0).max(20.0), row_h))
+            .collect();
+        (w, h, sel_center_offset, rects)
+    }
+
+    /// Shared Direct2D renderer used by both in-window `GlassPicker::draw_menu_aligned`
+    /// and OS-level out-of-window `SmoothGlassPopup`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_items_raw(
+        dc: &ID2D1DeviceContext,
+        factory: &ID2D1Factory1,
+        dwrite: &IDWriteFactory,
+        m: Rect,
+        options: &[&str],
+        selected_idx: usize,
+        hovered_idx: Option<usize>,
+        theme: &ThemeConfig,
+        is_dark: bool,
+    ) {
+        let pad = 6.0;
+        let row_h = if options.is_empty() { 32.0 } else { (m.h - pad * 2.0) / options.len() as f32 };
+        let sel = selected_idx.min(options.len().saturating_sub(1));
+        let menu_rad = theme.corner_radius_for(GlassSurfaceRole::ContextMenu).min(m.w.min(m.h) * 0.5).max(0.0);
+        let accent = theme.accent_color();
+        let txt_primary = theme.text_primary(is_dark);
+        for (i, label) in options.iter().enumerate() {
+            let row = Rect::new(m.x + pad, m.y + pad + i as f32 * row_h, (m.w - pad * 2.0).max(20.0), row_h);
+            let sel_item = sel == i;
+            let hovered = hovered_idx == Some(i);
+            if hovered {
+                let rad = concentric_radius(menu_rad, pad, row);
+                raw_fill_rrect(dc, row, rad, accent.with_alpha(SELECTION_BLOCK_ALPHA));
+            }
+            if sel_item {
+                let check_col = if hovered { ColorF::WHITE } else { accent };
+                if let Some(ab) = raw_brush(dc, check_col) {
+                    draw_icon(dc, factory, Icon::Check, row.x + 12.0, row.center_y(), 11.0, 2.0, &ab);
+                }
+            }
+            raw_draw_text(
+                dc,
+                dwrite,
+                label,
+                Rect::new(row.x + 26.0, row.y, row.w - 32.0, row.h),
+                12.0,
+                if sel_item { DWRITE_FONT_WEIGHT_SEMI_BOLD } else { DWRITE_FONT_WEIGHT_MEDIUM },
+                if hovered {
+                    ColorF::WHITE
+                } else if sel_item {
+                    accent
+                } else {
+                    txt_primary
+                },
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+            );
+        }
+    }
+
+    /// Draws the open floating glass dropdown menu using native macOS / SwiftUI 27 `.menu`
+    /// selected-row anchoring: the currently selected item aligns directly over `anchor`,
+    /// expanding remaining options upward and downward around it with NO window-edge clamping.
     pub fn draw_menu(
         engine: &GlassEngine,
         ctx: &GlassContext,
@@ -158,50 +244,61 @@ impl GlassPicker {
         hovered_idx: Option<usize>,
         anim_progress: f32,
     ) -> Rect {
-        if anim_progress <= 0.01 || options.is_empty() {
+        Self::draw_menu_aligned(engine, ctx, anchor, options, selected_idx, hovered_idx, 960.0, anim_progress)
+    }
+
+    /// Native macOS Picker popup positioning aligned strictly to `anchor.center_y()` (does NOT
+    /// avoid or flip against parent window boundaries; use `SmoothGlassPopup` with
+    /// `PopupPlacement::DesktopClamp` in live mode for true monitor-`rcWork`-only bounds).
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_menu_aligned(
+        engine: &GlassEngine,
+        ctx: &GlassContext,
+        anchor: Rect,
+        options: &[&str],
+        selected_idx: usize,
+        hovered_idx: Option<usize>,
+        _win_h: f32,
+        anim_progress: f32,
+    ) -> Rect {
+        let p = anim_progress.clamp(0.0, 1.0);
+        if p <= 0.004 || options.is_empty() {
             return Rect::default();
         }
-        let p = anim_progress.clamp(0.0, 1.08);
-        let row_h = 32.0;
-        let menu_h = options.len() as f32 * row_h + 12.0;
-        let base = Rect::new(anchor.x, anchor.bottom() + 6.0, anchor.w.max(152.0), menu_h);
-        let m = scale_about_center(base, 0.92 + 0.08 * p);
+        let (menu_w, menu_h, sel_center_offset, _) = Self::measure(anchor.w, options, selected_idx);
+        let target_y = anchor.center_y() - sel_center_offset;
+        let base = Rect::new(anchor.x, target_y, menu_w, menu_h);
 
-        engine.draw_glass_dp(
+        // Scale around the anchor row's vertical center so the selected option stays glued to the button!
+        let s = 0.96 + 0.04 * p;
+        let pivot_y = anchor.center_y().clamp(base.y, base.bottom());
+        let mh = base.h * s;
+        let mw = base.w * s;
+        let m = Rect::new(
+            base.center_x() - mw * 0.5,
+            pivot_y - (pivot_y - base.y) * s,
+            mw,
+            mh,
+        );
+
+        let menu_glass = ctx.theme.glass_for_role(glass_core::GlassSurfaceRole::ContextMenu, ctx.is_dark);
+        let menu_rad = ctx.theme.corner_radius_for(glass_core::GlassSurfaceRole::ContextMenu).max(0.0);
+        engine.draw_glass_dp_alpha(
             ctx.overlay_backdrop,
             m,
-            12.0,
-            &ctx.overlay_glass,
+            menu_rad,
+            &menu_glass,
             ctx.is_dark,
             ctx.appears_active,
             true,
             (0.0, 0.0),
             None,
+            p,
         );
         engine.begin_d2d(None, None);
-        for (i, label) in options.iter().enumerate() {
-            let row = Rect::new(m.x + 6.0, m.y + 6.0 + i as f32 * row_h, m.w - 12.0, row_h);
-            let sel = selected_idx == i;
-            if hovered_idx == Some(i) {
-                fill_rrect(engine, row, 7.0, ctx.accent.with_alpha(0.14));
-            }
-            if sel {
-                if let Ok(ab) = engine.brush(ctx.accent) {
-                    draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Check, row.x + 12.0, row.center_y(), 11.0, 2.0, &ab);
-                }
-            }
-            draw_text(
-                engine,
-                label,
-                Rect::new(row.x + 26.0, row.y, row.w - 32.0, row.h),
-                12.0,
-                if sel { DWRITE_FONT_WEIGHT_SEMI_BOLD } else { DWRITE_FONT_WEIGHT_MEDIUM },
-                if sel { ctx.accent } else { ctx.txt_primary() },
-                DWRITE_TEXT_ALIGNMENT_LEADING,
-                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
-                false,
-            );
-        }
+        let layer = engine.push_opacity_layer(p);
+        Self::draw_items_raw(&engine.d2d_dc, &engine.d2d_factory, &engine.dwrite, m, options, selected_idx, hovered_idx, ctx.theme, ctx.is_dark);
+        engine.pop_opacity_layer(layer);
         engine.end_d2d();
         base
     }

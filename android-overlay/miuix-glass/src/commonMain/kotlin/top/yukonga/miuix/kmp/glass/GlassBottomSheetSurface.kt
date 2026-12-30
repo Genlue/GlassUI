@@ -9,12 +9,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -23,13 +18,10 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.internal.ScrimBackdrop
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import top.yukonga.miuix.kmp.layout.BottomSheetSurfaceScope
-import top.yukonga.miuix.kmp.material.EdgeStroke
-import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
-import top.yukonga.miuix.kmp.material.GlassMaterial
-import top.yukonga.miuix.kmp.material.GlassMaterials
-import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassSurfaceRole
+import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
-import top.yukonga.miuix.kmp.material.drawLiquidBloomStroke
+import top.yukonga.miuix.kmp.material.LiquidSquircleShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -41,7 +33,6 @@ object GlassBottomSheetDefaults {
     val InsideMargin: DpSize = DpSize(12.dp, 0.dp)
 
     /** Maximum blur radius of the progressive header band. */
-    val ProgressiveBlurRadius: Dp = 32.dp
 
     /** Extension of the progressive header band below the title row. */
     val ProgressiveBlurOverhang: Dp = 24.dp
@@ -51,21 +42,10 @@ object GlassBottomSheetDefaults {
 
     /** LiquidTab bottom-sheet material for the current theme (4 dp crisp blur). */
     @Composable
-    fun material(): GlassMaterial = dynamicGlassMaterial(
-        GlassMaterials.dialogGlass(
-            isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
-        ),
+    fun material(): LiquidGlass = dynamicGlass(
+        LiquidGlass.Overlay.withRole(GlassSurfaceRole.Modal),
         tint = MiuixTheme.colorScheme.surfaceContainer,
         alpha = 0.40f,
-    )
-
-    /** Bottom-sheet bloom stroke for the current theme. */
-    @Composable
-    @ReadOnlyComposable
-    fun stroke(): EdgeStroke = GlassEdgeStrokes.forTheme(
-        isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
-        light = GlassEdgeStrokes.MiddleLight,
-        dark = GlassEdgeStrokes.MiddleDark,
     )
 
     /** Opaque fallback when no scene or runtime shader support is available. */
@@ -80,17 +60,8 @@ object GlassBottomSheetDefaults {
 
     /** Default material for bottom-sheet header buttons. */
     @Composable
-    fun buttonMaterial(): GlassMaterial = dynamicGlassMaterial(
-        GlassMaterials.puredThinGlass(MiuixTheme.colorScheme.background.luminance() < 0.5f),
-    )
-
-    /** The small bloom stroke paired with [buttonMaterial]. */
-    @Composable
-    @ReadOnlyComposable
-    fun buttonStroke(): EdgeStroke = GlassEdgeStrokes.forTheme(
-        isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
-        light = GlassEdgeStrokes.SmallLight,
-        dark = GlassEdgeStrokes.SmallDark,
+    fun buttonMaterial(): LiquidGlass = dynamicGlass(
+        LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome),
     )
 }
 
@@ -98,33 +69,27 @@ object GlassBottomSheetDefaults {
  * A glass surface for OverlayBottomSheet's `surface` slot, with rounded top corners.
  *
  * The backdrop is dimmed before blur and sampled in the sheet's translated screen coordinates.
- * Upward overscroll extends the material without a stroke. Content is not refracted, and no
+ * Upward overscroll extends the same AppleGlass material (including its mandatory edge). Content is not refracted, and no
  * additional drop shadow is drawn.
  *
  * @param backdrop Page recording including bars, excluding the sheet host and its scrim.
  *   Null or unavailable runtime shaders use the opaque [containerColor] fallback.
  * @param material Shared dialog/sheet blur and ordered blend layers.
- * @param stroke Optional bloom stroke, omitted on the overscroll extension.
  * @param containerColor Opaque fallback fill.
  */
 @Composable
 fun glassBottomSheetSurface(
     backdrop: Backdrop?,
-    material: GlassMaterial = GlassBottomSheetDefaults.material(),
-    stroke: EdgeStroke? = GlassBottomSheetDefaults.stroke(),
+    material: LiquidGlass = GlassBottomSheetDefaults.material(),
     containerColor: Color = GlassBottomSheetDefaults.containerColor(),
 ): @Composable BottomSheetSurfaceScope.() -> Modifier = {
-    val panel = glassBottomSheetPanelSurface(backdrop, material, containerColor).invoke(this)
-    val shape = remember(cornerRadius) {
-        GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
-    }
-    panel.glassBottomSheetEdgeStroke(shape = shape, stroke = stroke, isOverscroll = isOverscroll)
+    glassBottomSheetPanelSurface(backdrop, material, containerColor).invoke(this)
 }
 
 @Composable
 internal fun glassBottomSheetPanelSurface(
     backdrop: Backdrop?,
-    material: GlassMaterial = GlassBottomSheetDefaults.material(),
+    material: LiquidGlass = GlassBottomSheetDefaults.material(),
     containerColor: Color = GlassBottomSheetDefaults.containerColor(),
 ): @Composable BottomSheetSurfaceScope.() -> Modifier = {
     val effectiveBackdrop = if (backdrop != null && isRuntimeShaderSupported()) {
@@ -133,13 +98,12 @@ internal fun glassBottomSheetPanelSurface(
         null
     }
     val shape = remember(cornerRadius) {
-        GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
+        LiquidSquircleShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
     }
     Modifier.glassPanel(
         backdrop = effectiveBackdrop,
         shape = shape,
-        material = material,
-        stroke = null,
+        glass = material,
         shadow = null,
         shading = false,
         fallback = if (effectiveBackdrop == null) Modifier.clip(shape).background(containerColor) else null,
@@ -147,47 +111,9 @@ internal fun glassBottomSheetPanelSurface(
 }
 
 @Composable
-internal fun glassBottomSheetForegroundSurface(
-    stroke: EdgeStroke? = GlassBottomSheetDefaults.stroke(),
-): @Composable BottomSheetSurfaceScope.() -> Modifier = {
+internal fun glassBottomSheetForegroundSurface(): @Composable BottomSheetSurfaceScope.() -> Modifier = {
     val shape = remember(cornerRadius) {
-        GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
+        LiquidSquircleShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
     }
-    Modifier
-        .clip(shape)
-        .glassBottomSheetEdgeStroke(shape = shape, stroke = stroke, isOverscroll = isOverscroll)
-}
-
-private fun Modifier.glassBottomSheetEdgeStroke(
-    shape: GlassShape,
-    stroke: EdgeStroke?,
-    isOverscroll: Boolean,
-): Modifier = if (isOverscroll || stroke == null) {
-    this
-} else {
-    drawWithCache {
-        val extraBottomPx = (stroke.width + stroke.bevel).toPx() + 1f
-        val strokeSize = Size(size.width, size.height + extraBottomPx)
-        val strokeDrawScope = CanvasDrawScope()
-        onDrawWithContent {
-            drawContent()
-            clipRect {
-                drawIntoCanvas { canvas ->
-                    strokeDrawScope.draw(
-                        density = this,
-                        layoutDirection = layoutDirection,
-                        canvas = canvas,
-                        size = strokeSize,
-                    ) {
-                        drawLiquidBloomStroke(
-                            shape = shape,
-                            alpha = 1f,
-                            isDark = false,
-                            rotationDegrees = LiquidGlassTokens.PanelStrokeRotationDegrees,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    Modifier.clip(shape)
 }

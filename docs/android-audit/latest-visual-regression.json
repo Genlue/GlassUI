@@ -1,0 +1,80 @@
+{
+  "serial": "emulator-5556",
+  "package": "com.glassui.gallery.debug",
+  "baseline_dir": "docs\\android-baselines\\mumu-5556",
+  "results": [
+    {
+      "name": "01-home-light",
+      "passed": true,
+      "mismatch_ratio": 0.0,
+      "mean_abs_diff": 0.0,
+      "size": "1080x1920",
+      "threshold": 0.06,
+      "max_ratio": 0.015
+    },
+    {
+      "name": "02-home-dark",
+      "passed": true,
+      "mismatch_ratio": 0.0,
+      "mean_abs_diff": 0.0,
+      "size": "1080x1920",
+      "threshold": 0.06,
+      "max_ratio": 0.015
+    },
+    {
+      "name": "03-catalog-light",
+      "passed": true,
+      "mismatch_ratio": 0.0,
+      "mean_abs_diff": 0.0,
+      "size": "1080x1920",
+      "threshold": 0.06,
+      "max_ratio": 0.015
+    },
+    {
+      "name": "04-catalog-dark",
+      "passed": true,
+      "mismatch_ratio": 0.0,
+      "mean_abs_diff": 0.0,
+      "size": "1080x1920",
+      "threshold": 0.06,
+      "max_ratio": 0.015
+    },
+    {
+      "name": "05-settings-light",
+      "passed": true,
+      "mismatch_ratio": 0.0,
+      "mean_abs_diff": 0.0,
+      "size": "1080x1920",
+      "threshold": 0.06,
+      "max_ratio": 0.015
+    },
+    {
+      "name": "06-settings-dark",
+      "passed": true,
+      "mismatch_ratio": 0.0,
+      "mean_abs_diff": 0.0,
+      "size": "1080x1920",
+      "threshold": 0.06,
+      "max_ratio": 0.015
+    },
+    {
+      "name": "07-catalog-reduce-transparency",
+      "passed": true,
+      "mismatch_ratio": 0.0,
+      "mean_abs_diff": 0.0,
+      "size": "1080x1920",
+      "threshold": 0.06,
+      "max_ratio": 0.015
+    },
+    {
+      "name": "08-catalog-inactive-window",
+      "passed": true,
+      "mismatch_ratio": 0.0,
+      "mean_abs_diff": 0.0,
+      "size": "1080x1920",
+      "threshold": 0.06,
+      "max_ratio": 0.015
+    }
+  ],
+  "passed": true
+}
