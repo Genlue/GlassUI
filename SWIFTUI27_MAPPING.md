@@ -34,7 +34,7 @@
 | 强调染色 | `.tint(color)` | `LiquidGlass.tint(color)` | 覆盖主操作/FAB/选中态色相 |
 | 交互反馈 | `.interactive(_:)` | `LiquidGlass.interactive(enabled)` | 开启按压缩放与镜面高光响应 |
 | 窗口失焦态 | `@Environment(\.appearsActive)` | `LocalAppearsActive`（Android 真实 `onWindowFocusChanged` 接线） | 失焦时柔和镜面高光（`×0.45`）与底色（`×0.85`），**不改变强调色色相** |
-| 连续圆角 | `RoundedRectangle(cornerRadius:style:.continuous)` / `Capsule` | `LiquidSquircleShape`（支持四角独立半径与平滑参数） | 内凹超椭圆连续曲线（`smoothing = -1f`），无第二套 `GlassShape` |
+| 连续圆角 | `RoundedRectangle(cornerRadius:style:.continuous)` / `Capsule` | `LiquidSquircleShape`（四角独立半径；`smoothing = -1` 使用 AppleGlass-17 圆角场） | 与 Windows `nativeGlassRoundedField` / AGSL `agRoundedField` 同一场；满半径方形/胶囊退化为真圆，面板保留连续圆角。容器内选中/按压态用 `LiquidGlassTokens.concentricRadius(outer, inset)`（内半径 = 外半径 − inset，并夹到内层短边一半），不再写死内层圆角 |
 | 悬浮阴影 | 系统液态环境阴影 | `GlassShadows.Float` | `radius = 7.5 dp`, 浅色 `0.055f` / 深色 `0.065f` |
 | 全局通透度 | SwiftUI 27 液态外观通透度（Windows `glass_clarity` / `reduce_transparency` / `appears_active`） | `GlassUITheme(clarity, reduceTransparency, appearsActive)` → 三个 CompositionLocal + `LiquidGlass.resolveForEnvironment` | 全应用**唯一**外观入口：`clarity` `0f..1f` 控制玻璃浓淡；角色玻璃按 `GlassSurfaceRole.resolve` 的端点曲线解析（与 Windows 12 角色表逐项一致），通用玻璃按 `resolveClarityBlur/Tint` 缩放；`reduceTransparency` 折叠为实体哑光并关闭模糊/折射/描边（强制边缘的唯一例外）；`appearsActive=false` 柔化高光/遮罩。表由 `glass-core/src/tokens.rs` 生成，不重复叠加。 |
 

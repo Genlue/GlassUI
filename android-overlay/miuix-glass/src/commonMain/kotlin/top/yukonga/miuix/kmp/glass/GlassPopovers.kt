@@ -68,6 +68,7 @@ import top.yukonga.miuix.kmp.material.GlassSurfaceRole
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
+import top.yukonga.miuix.kmp.material.glassConcentricShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
@@ -80,7 +81,7 @@ fun GlassPopover(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = GlassSurfaceRole.Popover.cornerRadiusDp.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     AnimatedVisibility(
@@ -122,7 +123,7 @@ fun GlassSheet(
     detent: GlassSheetDetent = GlassSheetDetent.Auto,
     showDetentToggle: Boolean = true,
     backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop,
-    cornerRadius: Dp = 30.dp,
+    cornerRadius: Dp = GlassSurfaceRole.Modal.cornerRadiusDp.dp,
     doneLabel: String = "Done",
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -247,7 +248,7 @@ fun GlassAlert(
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val ink = if (isDark) Color(0xFFF5F5F7) else Color(0xFF141414)
-    val shape = LiquidSquircleShape(CornerSize(28.dp), LiquidGlassTokens.CornerSmoothing)
+    val shape = LiquidSquircleShape(CornerSize(GlassSurfaceRole.Modal.cornerRadiusDp.dp), LiquidGlassTokens.CornerSmoothing)
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         AnimatedVisibility(visible = visible, enter = fadeIn(GlassMotion.contentFadeIn()), exit = fadeOut(GlassMotion.contentFadeOut())) {
@@ -341,7 +342,7 @@ fun GlassConfirmationDialog(
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val ink = if (isDark) Color(0xFFF5F5F7) else Color(0xFF141414)
-    val shape = LiquidSquircleShape(CornerSize(24.dp), LiquidGlassTokens.CornerSmoothing)
+    val shape = LiquidSquircleShape(CornerSize(GlassSurfaceRole.Modal.cornerRadiusDp.dp), LiquidGlassTokens.CornerSmoothing)
 
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(visible = visible, enter = fadeIn(GlassMotion.smooth(0.18f)), exit = fadeOut(GlassMotion.smooth(0.14f))) {
@@ -486,9 +487,12 @@ fun GlassMenuBar(
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val ink = if (isDark) Color(0xFFF5F5F7) else Color(0xFF141414)
 
+    val barRadius = GlassSurfaceRole.Toolbar.cornerRadiusDp.dp
+    val barShape = remember(barRadius) { LiquidSquircleShape(barRadius) }
+    val itemShape = remember(barRadius) { glassConcentricShape(barRadius, 3.dp) }
     Row(
         modifier = modifier
-            .glassEffect(LiquidGlass.Regular.withRole(GlassSurfaceRole.Toolbar), CircleShape, backdrop)
+            .glassEffect(LiquidGlass.Regular.withRole(GlassSurfaceRole.Toolbar), barShape, backdrop)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -498,7 +502,7 @@ fun GlassMenuBar(
                 val active = openIndex == idx
                 Box(
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(itemShape)
                         .background(if (active) Color.White.copy(alpha = if (isDark) 0.22f else 0.72f) else Color.Transparent)
                         .semantics {
                             contentDescription = label

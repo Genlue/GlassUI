@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
@@ -48,6 +49,7 @@ import top.yukonga.miuix.kmp.layout.BottomSheetSurfaceScope
 import top.yukonga.miuix.kmp.layout.SheetMotion
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.GlassSurfaceRole
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -110,7 +112,7 @@ fun GlassBottomSheet(
     startAction: @Composable (() -> Unit)? = null,
     endAction: @Composable (() -> Unit)? = null,
     headerBottomContent: @Composable () -> Unit = {},
-    cornerRadius: Dp = BottomSheetDefaults.cornerRadius,
+    cornerRadius: Dp = GlassSurfaceRole.Modal.cornerRadiusDp.dp,
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
     outsideMargin: DpSize = BottomSheetDefaults.outsideMargin,
     insideMargin: DpSize = GlassBottomSheetDefaults.InsideMargin,

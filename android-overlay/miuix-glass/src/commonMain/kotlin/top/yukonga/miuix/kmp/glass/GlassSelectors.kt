@@ -91,6 +91,7 @@ import top.yukonga.miuix.kmp.material.GlassSurfaceRole
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
+import top.yukonga.miuix.kmp.material.glassConcentricShape
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.PI
@@ -245,12 +246,14 @@ fun GlassPicker(
             enter = fadeIn(GlassMotion.smooth(0.16f)) + scaleIn(GlassMotion.snappy(0.22f), initialScale = 0.92f),
             exit = fadeOut(GlassMotion.smooth(0.12f)) + scaleOut(GlassMotion.smooth(0.14f), targetScale = 0.94f),
         ) {
-            val shape = LiquidSquircleShape(CornerSize(18.dp), LiquidGlassTokens.CornerSmoothing)
+            val menuRadius = GlassSurfaceRole.ContextMenu.cornerRadiusDp.dp
+            val shape = remember(menuRadius) { LiquidSquircleShape(menuRadius) }
+            val rowShape = remember(menuRadius) { glassConcentricShape(menuRadius, 6.dp) }
             Column(
                 modifier = Modifier
                     .padding(top = 6.dp)
                     .width(184.dp)
-                    .glassEffect(LiquidGlass.Overlay.withRole(GlassSurfaceRole.Popover), shape, backdrop)
+                    .glassEffect(LiquidGlass.Overlay.withRole(GlassSurfaceRole.ContextMenu), shape, backdrop)
                     .padding(6.dp),
             ) {
                 options.forEachIndexed { idx, opt ->
@@ -258,7 +261,7 @@ fun GlassPicker(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(LiquidSquircleShape(CornerSize(12.dp), LiquidGlassTokens.CornerSmoothing))
+                            .clip(rowShape)
                             .background(if (selected) accentColor.copy(alpha = if (isDark) 0.26f else 0.14f) else Color.Transparent)
                             .clickable {
                                 onSelect(idx)
@@ -329,7 +332,7 @@ fun GlassNumberPicker(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(LiquidSquircleShape(CornerSize(11.dp), LiquidGlassTokens.CornerSmoothing))
+                .clip(glassConcentricShape(18.dp, 5.dp))
                 .background(if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.72f))
                 .padding(vertical = 4.dp),
             contentAlignment = Alignment.Center,
@@ -715,6 +718,7 @@ fun GlassDatePicker(
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val ink = if (isDark) Color(0xFFF5F5F7) else Color(0xFF141414)
     val shape = LiquidSquircleShape(CornerSize(22.dp), LiquidGlassTokens.CornerSmoothing)
+    val controlShape = remember { glassConcentricShape(22.dp, 10.dp) }
     val weekdays = if (weekdayLabels.size == 7) weekdayLabels else defaultWeekdayLabels
     var curYear by remember(year) { mutableIntStateOf(year) }
     var curMonth by remember(month) { mutableIntStateOf(month) }
@@ -753,7 +757,7 @@ fun GlassDatePicker(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(CircleShape)
+                        .clip(controlShape)
                         .background(LiquidGlassTokens.inputFill(isDark))
                         .clickable {
                             if (curMonth == 1) {
@@ -769,7 +773,7 @@ fun GlassDatePicker(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(CircleShape)
+                        .clip(controlShape)
                         .background(LiquidGlassTokens.inputFill(isDark))
                         .clickable {
                             if (curMonth == 12) {
@@ -1221,7 +1225,7 @@ fun GlassWheelPicker(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(34.dp)
-                .clip(LiquidSquircleShape(CornerSize(12.dp), LiquidGlassTokens.CornerSmoothing))
+                .clip(glassConcentricShape(18.dp, 8.dp))
                 .background(if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f)),
             contentAlignment = Alignment.Center,
         ) {

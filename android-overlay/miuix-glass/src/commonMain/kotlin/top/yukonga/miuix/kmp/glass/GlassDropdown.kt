@@ -248,7 +248,7 @@ private fun GlassMenuPopup(
     ) {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
         val appearProgress by animateFloatAsState(if (expanded) 1f else 0f, label = "glassMenuAppear")
-        val shape = remember { LiquidSquircleShape(22.dp) }
+        val shape = remember { LiquidSquircleShape(GlassSurfaceRole.ContextMenu.cornerRadiusDp.dp) }
         val reduced = LocalReduceTransparency.current
         val active = LocalAppearsActive.current
         val menuGlass = remember(reduced, active, isDark) {

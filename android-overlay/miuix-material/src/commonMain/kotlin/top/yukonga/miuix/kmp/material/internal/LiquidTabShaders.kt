@@ -224,17 +224,19 @@ uniform float4 cornerRadii;
 uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
+$APPLE_GLASS_EDGE_HELPERS
 $SDF
 half4 main(float2 coord) {
     float2 halfSize = max(size * 0.5, float2(0.5));
     float2 centeredCoord = (coord + offset) - halfSize;
     float radius = min(radiusAt(centeredCoord, cornerRadii), min(halfSize.x, halfSize.y));
-    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    // AppleGlass-17 corner field (same field as the edge pass): full-radius capsules collapse to true circles.
+    float3 cornerField = agRoundedField(centeredCoord, halfSize, float2(radius), 0.0);
+    float sd = cornerField.x;
     if (-sd >= refractionHeight) return content.eval(coord);
     sd = min(sd, 0.0);
     float d = circleMap(1.0 - -sd / max(refractionHeight, 0.001)) * refractionAmount;
-    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
-    float2 baseGrad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
+    float2 baseGrad = cornerField.yz;
     float cLen = length(centeredCoord);
     float2 centerDir = (cLen > 0.001) ? (centeredCoord / cLen) : float2(0.0);
     float2 combinedGrad = baseGrad + depthEffect * centerDir;
@@ -256,17 +258,19 @@ uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
 uniform float chromaticAberration;
+$APPLE_GLASS_EDGE_HELPERS
 $SDF
 half4 main(float2 coord) {
     float2 halfSize = max(size * 0.5, float2(0.5));
     float2 centeredCoord = (coord + offset) - halfSize;
     float radius = min(radiusAt(centeredCoord, cornerRadii), min(halfSize.x, halfSize.y));
-    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    // AppleGlass-17 corner field (same field as the edge pass): full-radius capsules collapse to true circles.
+    float3 cornerField = agRoundedField(centeredCoord, halfSize, float2(radius), 0.0);
+    float sd = cornerField.x;
     if (-sd >= refractionHeight) return content.eval(coord);
     sd = min(sd, 0.0);
     float d = circleMap(1.0 - -sd / max(refractionHeight, 0.001)) * refractionAmount;
-    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
-    float2 baseGrad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
+    float2 baseGrad = cornerField.yz;
     float cLen = length(centeredCoord);
     float2 centerDir = (cLen > 0.001) ? (centeredCoord / cLen) : float2(0.0);
     float2 combinedGrad = baseGrad + depthEffect * centerDir;

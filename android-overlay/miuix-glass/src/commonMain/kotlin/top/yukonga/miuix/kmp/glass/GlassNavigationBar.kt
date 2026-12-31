@@ -108,6 +108,7 @@ import top.yukonga.miuix.kmp.material.GlassSurfaceRole
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
+import top.yukonga.miuix.kmp.material.glassConcentricShape
 import top.yukonga.miuix.kmp.material.LocalAppearsActive
 import top.yukonga.miuix.kmp.material.LocalGlassClarity
 import top.yukonga.miuix.kmp.material.LocalReduceTransparency
@@ -225,7 +226,7 @@ fun GlassNavigationBar(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     defaultWindowInsetsPadding: Boolean = true,
-    shape: LiquidSquircleShape = LiquidSquircleShape(CornerSize(50), CornerSize(50), CornerSize(50), CornerSize(50)),
+    shape: LiquidSquircleShape = LiquidSquircleShape(GlassSurfaceRole.TabBar.cornerRadiusDp.dp),
     alpha: Float = 1f,
     visible: Boolean = true,
     shadow: GlassShadow? = GlassShadows.Float,
@@ -265,12 +266,16 @@ fun GlassNavigationBar(
     val blurRadiusPx = with(density) { resolved.blurRadius.toPx() }
     val configuredFill = resolved.tintColor.takeIf { it != Color.Unspecified } ?: Color.Transparent
 
-    val barShape = remember(shape) {
-        LiquidSquircleShape(
-            corner = CornerSize(50),
-            smoothing = LiquidGlassTokens.CornerSmoothing,
-        )
+    val barShape = shape
+    // Windows TabBar: outer radius is the TabBar role radius; the resting lens uses the exact
+    // concentric radius (outer - inset), and the pressed lens expands toward the ControlLens radius.
+    val outerBarRadius = GlassSurfaceRole.TabBar.cornerRadiusDp.dp
+    val pillShape = remember(outerBarRadius, innerPad) { glassConcentricShape(outerBarRadius, innerPad) }
+    val pressShape = remember(indicatorHeight, outerBarRadius) {
+        val pressRadius = minOf(indicatorHeight / 2, GlassSurfaceRole.ControlLens.cornerRadiusDp.dp)
+        LiquidSquircleShape(pressRadius)
     }
+    val pressRadiusPx = with(density) { minOf(indicatorHeight / 2, GlassSurfaceRole.ControlLens.cornerRadiusDp.dp).toPx() }
 
     val useLiquidShader = backdrop != null && isRuntimeShaderSupported() && !resolved.isSolidFallback
     val tabsBackdrop = rememberLayerBackdrop()
@@ -447,7 +452,7 @@ fun GlassNavigationBar(
                         }
                         .height(indicatorHeight)
                         .width(pillWidthDp)
-                        .clip(barShape)
+                        .clip(pillShape)
                         .background(indicatorColor),
                 )
             }
@@ -464,7 +469,7 @@ fun GlassNavigationBar(
                         }
                         .height(indicatorHeight)
                         .width(pillWidthDp)
-                        .clip(barShape)
+                        .clip(pressShape)
                         .background(indicatorPressedColor),
                 )
             }
@@ -609,7 +614,7 @@ fun GlassNavigationBar(
                         }
                         .drawBackdrop(
                             backdrop = combinedBackdrop,
-                            shape = { barShape },
+                            shape = { pressShape },
                             effects = {
                                 liquidLensEffect(
                                     refractionHeightPx = LiquidGlassTokens.PillRefractionHeight.toPx() * pressProgress,
@@ -635,7 +640,7 @@ fun GlassNavigationBar(
                                     addLiquidSquircle(
                                         width = size.width,
                                         height = size.height,
-                                        radius = min(size.width, size.height) * 0.5f,
+                                        radius = pressRadiusPx,
                                         smoothing = LiquidGlassTokens.CornerSmoothing,
                                     )
                                 }

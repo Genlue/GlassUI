@@ -56,6 +56,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.material.GlassSurfaceRole
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
+import top.yukonga.miuix.kmp.material.LiquidSquircleShape
 import top.yukonga.miuix.kmp.material.LocalAppearsActive
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -114,6 +115,8 @@ fun GlassButton(
         enabled = enabled && !loading,
     )
     val pressScale = 1f - 0.06f * pressProgress
+    // Windows GlassButton uses the Chrome role radius (clamped to half the height) on every style.
+    val surfaceShape = remember { LiquidSquircleShape(GlassSurfaceRole.Chrome.cornerRadiusDp.dp) }
 
     val activeAlpha = if (appearsActive) 1f else 0.72f
     val contentColor = when (style) {
@@ -137,32 +140,32 @@ fun GlassButton(
 
         GlassButtonStyle.Bordered ->
             Modifier
-                .clip(CircleShape)
+                .clip(surfaceShape)
                 .background(
                     (if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFFE9E9EE)).copy(alpha = if (appearsActive) 1f else 0.82f),
                 )
                 .border(
                     width = 0.75.dp,
                     color = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f),
-                    shape = CircleShape,
+                    shape = surfaceShape,
                 )
                 .then(if (pressed) Modifier.background(Color.Black.copy(alpha = if (isDark) 0.14f else 0.06f)) else Modifier)
 
         GlassButtonStyle.GlassProminent ->
             Modifier
-                .clip(CircleShape)
+                .clip(surfaceShape)
                 .background(primary.copy(alpha = activeAlpha))
                 .then(if (pressed) Modifier.background(Color.Black.copy(alpha = 0.08f)) else Modifier)
 
         GlassButtonStyle.Destructive ->
             Modifier
-                .clip(CircleShape)
+                .clip(surfaceShape)
                 .background(destructiveRed.copy(alpha = activeAlpha))
                 .then(if (pressed) Modifier.background(Color.Black.copy(alpha = 0.08f)) else Modifier)
 
         GlassButtonStyle.Tinted ->
             Modifier
-                .clip(CircleShape)
+                .clip(surfaceShape)
                 .background(primary.copy(alpha = (if (isDark) 0.22f else 0.12f) * activeAlpha))
                 .then(if (pressed) Modifier.background(primary.copy(alpha = 0.10f)) else Modifier)
 
@@ -176,9 +179,9 @@ fun GlassButton(
             )
         } else {
             Modifier
-                .clip(CircleShape)
+                .clip(surfaceShape)
                 .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4))
-                .border(0.6.dp, LiquidGlassTokens.hairline(isDark), CircleShape)
+                .border(0.6.dp, LiquidGlassTokens.hairline(isDark), surfaceShape)
                 .then(if (pressed) Modifier.background(Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f)) else Modifier)
         }
     }
@@ -653,13 +656,14 @@ fun GlassControlGroup(
     if (actions.isEmpty()) return
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val ink = LiquidGlassTokens.primaryInk(isDark)
+    val groupShape = remember { LiquidSquircleShape(GlassSurfaceRole.Chrome.cornerRadiusDp.dp) }
     val surfaceMod = if (backdrop != null) {
-        Modifier.glassEffect(LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome), CircleShape, backdrop, showShadow = true)
+        Modifier.glassEffect(LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome), groupShape, backdrop, showShadow = true)
     } else {
         Modifier
-            .clip(CircleShape)
+            .clip(groupShape)
             .background(LiquidGlassTokens.inputFill(isDark))
-            .border(0.6.dp, LiquidGlassTokens.hairline(isDark), CircleShape)
+            .border(0.6.dp, LiquidGlassTokens.hairline(isDark), groupShape)
     }
     Row(
         modifier = modifier
@@ -672,7 +676,7 @@ fun GlassControlGroup(
             val pressed by interactionSource.collectIsPressedAsState()
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(groupShape)
                     .background(if (pressed) (if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)) else Color.Transparent)
                     .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
                     .padding(horizontal = 14.dp, vertical = 9.dp),

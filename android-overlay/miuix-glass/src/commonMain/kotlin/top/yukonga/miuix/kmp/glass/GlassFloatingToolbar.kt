@@ -31,7 +31,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 object GlassFloatingToolbarDefaults {
 
     /** Default corner radius of the [GlassFloatingToolbar]. */
-    val CornerRadius: Dp = 50.dp
+    val CornerRadius: Dp = GlassSurfaceRole.Toolbar.cornerRadiusDp.dp
 
     /** Default padding outside the [GlassFloatingToolbar]. */
     val OutSidePadding: PaddingValues = PaddingValues(12.dp, 8.dp)

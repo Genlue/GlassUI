@@ -667,13 +667,14 @@ fun GlassTabBarAccessory(
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val ink = LiquidGlassTokens.primaryInk(isDark)
     val muted = LiquidGlassTokens.secondaryInk(isDark)
+    val accessoryShape = remember { LiquidSquircleShape(GlassSurfaceRole.TabBar.cornerRadiusDp.dp) }
     val surfaceMod = if (backdrop != null) {
-        Modifier.glassEffect(LiquidGlass.Regular.withRole(GlassSurfaceRole.TabBar), CircleShape, backdrop)
+        Modifier.glassEffect(LiquidGlass.Regular.withRole(GlassSurfaceRole.TabBar), accessoryShape, backdrop)
     } else {
         Modifier
-            .clip(CircleShape)
+            .clip(accessoryShape)
             .background(LiquidGlassTokens.cardBackground(isDark))
-            .border(0.6.dp, LiquidGlassTokens.hairline(isDark), CircleShape)
+            .border(0.6.dp, LiquidGlassTokens.hairline(isDark), accessoryShape)
     }
     Row(
         modifier = modifier

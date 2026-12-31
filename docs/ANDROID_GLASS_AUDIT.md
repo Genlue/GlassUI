@@ -18,9 +18,9 @@
 | 通透度 | `resolveClarityTint` 低端不再强制 0.18 下限；`Color.Transparent` 在任意 clarity 下保持透明；0–1 区间连续且单调，Fusion 不再重复解析 clarity/tint |
 | 角色 | 12 个 `GlassSurfaceRole` 从 Rust 真源生成；组件按 Windows 角色表映射；库内移除中文 label，由 Catalog 本地化显示实时矩阵 |
 | 场景采样 | `GlassScene(pageContent, overlayContent)` 两槽 API：overlay（模糊栏/弹层）不进入 backdrop，杜绝顶栏按钮采样到自身 |
-| 测试 / 构建 | `:miuix-glass:desktopTest` **159 项全绿**；`:example:android:assembleDebug` 成功，APK 16,288,305 bytes；`:docs:demo:compileKotlinWasmJs` 通过 |
+| 测试 / 构建 | `:miuix-glass:desktopTest` **161 项全绿**、`:miuix-material:desktopTest` **5 项全绿**；`:example:android:assembleDebug` 成功，APK 17,308,025 bytes（`GlassUI-v1.1.0(2)-debug.apk`）；`:docs:demo:compileKotlinWasmJs` 通过 |
 | MuMu 验收 | `emulator-5556`（Android 15，1080×1920 @480dpi，包 `com.glassui.gallery.debug`）安装/启动成功；8 状态基线 **8/8 PASS，`mismatch_ratio = 0.0`** |
-| 导出同步 | `sync_glass_tokens.py --check` → `Token parity OK`；`sync_android_overlay.py --check` → `Overlay parity OK: 107 files`；补丁 1,523,832 bytes |
+| 导出同步 | `sync_glass_tokens.py --check` → `Token parity OK`；`sync_android_overlay.py --check` → `Overlay parity OK: 109 files`；补丁 1,537,840 bytes |
 
 ---
 
@@ -44,7 +44,7 @@
 
 ### 1.3 残留 `miuix` 命名
 
-- 应用身份：`BuildConfig.APPLICATION_ID = com.glassui.gallery`，应用标签 `GlassUI`，`rootProject.name = GlassUI`，`MainActivity` 位于 `com.glassui.gallery` 包，APK 名 `GlassUI-v1.1.0(1)-debug.apk`。
+- 应用身份：`BuildConfig.APPLICATION_ID = com.glassui.gallery`，应用标签 `GlassUI`，`rootProject.name = GlassUI`，`MainActivity` 位于 `com.glassui.gallery` 包，APK 名 `GlassUI-v1.1.0(2)-debug.apk`。
 - 自有 API：`MiuixGlassTheme` → `GlassUITheme`；`ColorPickerSection` 的 `miuixColor` → `glassAccentColor`；`GlassTheme.kt` 旧文件已移除。
 - 工具链：补丁文件名 `glassui-modifications.patch`；`tools/sync_android_overlay.py` 的 `MIUIX` → `ANDROID_SOURCE`，改为相对固定上游 base commit 做 diff；文档/README 同步改名。
 - **保留的 vendored 上游标识**（有意保留并在 README/UPSTREAM 说明）：上游模块目录 `miuix-*`、包名 `top.yukonga.miuix.*`、`MiuixTheme` / `MiuixIcons.Symbol`、嵌套仓库目录 `miuix/`。这是为了保持与 `compose-miuix-ui/miuix` 的可 patch 兼容，不代表 GlassUI 自有命名残留；GlassUI 自有应用、入口、主题、文件与变量已全部泛化。
@@ -113,9 +113,9 @@
 | 验证 | 命令 / 结果 |
 | --- | --- |
 | Token 漂移 | `python tools/sync_glass_tokens.py --check` → `Token parity OK` |
-| Overlay 漂移 | `python tools/sync_android_overlay.py --check` → `Overlay parity OK: 107 files` |
-| 桌面测试 | `cd miuix; .\gradlew.bat :miuix-glass:desktopTest --console=plain` → **159 tests completed, 0 failed** |
-| Android 构建 | `.\gradlew.bat :example:android:assembleDebug --console=plain` → **BUILD SUCCESSFUL**；产物 `GlassUI-v1.1.0(1)-debug.apk`，16,288,305 bytes |
+| Overlay 漂移 | `python tools/sync_android_overlay.py --check` → `Overlay parity OK: 109 files` |
+| 桌面测试 | `cd miuix; .\gradlew.bat :miuix-glass:desktopTest --console=plain` → **161 tests completed, 0 failed**；`:miuix-material:desktopTest` → **5 tests completed, 0 failed** |
+| Android 构建 | `.\gradlew.bat :example:android:assembleDebug --console=plain` → **BUILD SUCCESSFUL**；产物 `GlassUI-v1.1.0(2)-debug.apk`，17,308,025 bytes |
 | 文档示例 | `.\gradlew.bat :docs:demo:compileKotlinWasmJs --console=plain` → 成功 |
 | 安装 / 启动 | `adb -s emulator-5556 install -r ...` 成功；`com.glassui.gallery.debug/.MainActivity` 冷启动正常 |
 | 顶栏无障碍 | UI dump：`返回`、`更多操作`、`打开命令面板` 三个节点 `clickable=true`、各唯一 `content-desc`、语义 132×132 px；溢出菜单三项可见且带边距 |
@@ -126,7 +126,7 @@
 
 产物：
 
-- APK：`miuix/example/android/build/outputs/apk/debug/GlassUI-v1.1.0(1)-debug.apk`
+- APK：`miuix/example/android/build/outputs/apk/debug/GlassUI-v1.1.0(2)-debug.apk`
 - 补丁：`android-overlay/glassui-modifications.patch`（107 个源文件）
 - 证据截图：`docs/android-audit/mumu-home-dark.png`、`mumu-overflow-menu-open.png`、`mumu-role-matrix.png`、`mumu-date-picker-zh.png`、`mumu-color-picker-open.png`
 - 视觉基线：`docs/android-baselines/mumu-5556/`
@@ -141,3 +141,34 @@
 4. **macOS 原生**：SwiftUI 27 仅有规范与映射文档，没有独立可运行的 macOS 工程；本次未新增。
 5. **上游 vendored 命名**：`miuix-*` 模块、`top.yukonga.miuix.*` 包、`MiuixTheme`、`MiuixIcons.Symbol` 与嵌套仓库目录 `miuix/` 保留，以维持对上游的可 patch 性；GlassUI 自有的应用/入口/主题/文件/变量已泛化。
 6. **无障碍边缘例外**：`reduceTransparency` 会按平台无障碍规范移除边缘/模糊/折射，这是唯一允许的例外；其余所有非 identity 玻璃表面边缘强制存在。
+
+---
+
+## 7. 2026-12-31 追加：Windows 圆角算法与同心圆角逻辑移植
+
+### 7.1 单一圆角场（AppleGlass-17）
+
+- Android 的 `LiquidSquircleShape`（默认 `smoothing = -1f`）不再使用 LiquidTab 的三次贝塞尔近似，改为直接采样 Windows `nativeGlassRoundedField` / AGSL `agRoundedField` 的同一个 AppleGlass-17 圆角场。KMP 用自适应弦长（初始 16 条外角射线、最多 8 次加密、每轮以 2px 弦长为限、20 次二分求根）生成轮廓；`smoothing == 0f` 仍保留精确圆形圆角，正值保留旧的向外三次曲线。
+- **满半径即真圆**：对 44dp 方形按钮（R=22dp）该场在 `R=minHalf` 时 curvature=1，边界化简为 `|pt|=R` 的真圆，不再产生 1.053R 的超椭圆「方圆」。`GlassCornerGeometryTest.fullRadiusLiquidSquircleOutlineIsACircle` 以 720 个采样点断言 132px 轮廓的半径落在 66±0.5px；`LiquidSquircleCornerTest` 在 0–90° 的 15° 步进上断言场边界为圆。
+- **轮廓与光学同源**：AGSL `LENS_SHADER` / `DISPERSION_SHADER` 现在注入 `APPLE_GLASS_EDGE_HELPERS`，用 `agRoundedField` 同时取 SDF 与法线（替换原先单独的 `sdRoundedRect` / `gradSdRoundedRect` + 1.5× 半径近似）；AppleGlass-17 边线 shader 原本已使用该场。Android 端至此与 Windows 主路径一致，轮廓、折射、高光、阴影使用同一个圆角场。
+- 轮廓不再依赖 `LiquidGlassTokens.CornerSmoothing` 的 1.18R 外扩；这正是满半径方形按钮此前成为 1.053R 超椭圆的根因。`GlassTabRowDefaults.shape()` 等显式 `smoothing=0f` 的胶囊仍保持圆弧，符合 Windows 的 D2D 胶囊 / segmented track。
+
+### 7.2 容器内同心圆角（选中/按压态跟随容器）
+
+- 复用并强化 `LiquidGlassTokens.concentricRadius(outerRadius, inset, innerMinDimension)`（与 Windows `concentric_radius = (outer - inset).clamp(0, min(w,h)/2)` 同式），新增 `glassConcentricShape(outerRadius, inset)` 供 Compose 形状使用。
+- 已接入：`GlassContextMenu` 选中/悬停行 = `cornerRadius − 6dp`；`GlassCommandPalette` 选中行 = `cornerRadius − 10dp`；`GlassPicker` 菜单（ContextMenu 角色半径 21.8dp）+ 选中行 = 半径 − 6dp；`GlassNumberPicker` 当前值高亮 = 18−5dp；`GlassWheelPicker` 中心高亮 = 18−8dp；`GlassDatePicker` 月份导航按钮 = 22−10dp；`GlassMenuBar` 展开项 = Toolbar 17dp − 3dp；`GlassNavigationBar` resting lens = TabBar 26dp − `innerPad`，按压 lens 展开到 `min(h/2, ControlLens 32dp)`。
+- **外层角色半径**：ContextMenu 菜单 21.8dp、menu popup 21.8dp、CommandPalette 25dp、Popover 25dp、Sheet/Alert/Confirmation/BottomSheet 20dp、FloatingToolbar 默认 17dp、TabBarAccessory 26dp；`GlassButton` 与 `GlassControlGroup` 全样式改用 Chrome 角色形状（满半径仍按 AppleGlass 场退化为圆/胶囊）。
+- 选中态/按压态不再使用写死的 12/14dp 或 CircleShape，而是随外层 `cornerRadius` 或角色半径变化；修改外层半径时内层自动重算，形状本身继续把半径夹到内层短边一半（与 Windows 的 `.clamp(0, row.h*0.5)` 一致）。
+
+### 7.3 追加验证
+
+| 验证 | 结果 |
+| --- | --- |
+| `:miuix-material:desktopTest` | **5 tests completed, 0 failed**（新增 3 项圆角场/同心半径测试） |
+| `:miuix-glass:desktopTest` | **161 tests completed, 0 failed**（新增 `GlassCornerGeometryTest` 2 项） |
+| `:example:android:assembleDebug` | **BUILD SUCCESSFUL**；`GlassUI-v1.1.0(2)-debug.apk`，17,308,025 bytes |
+| `:docs:demo:compileKotlinWasmJs` | 成功 |
+| Token / Overlay | `Token parity OK`；`Overlay parity OK: 109 files`；补丁 1,537,840 bytes |
+| MuMu 视觉回归 | 新 APK 安装后 `--update` 刷新 8 张基线，再独立复跑 → **8/8 PASS，全部 `mismatch_ratio = 0.0`**；顶部三颗按钮在 [03-catalog-light.png](android-baselines/mumu-5556/03-catalog-light.png) 与 [04-catalog-dark.png](android-baselines/mumu-5556/04-catalog-dark.png) 中均为真圆 |
+
+说明：圆的轮廓采用自适应折线逼近 AppleGlass 场（非解析贝塞尔闭式），新增测试约束 66px 轮廓误差 <0.5px；共享最小圆角半径以下的直角矩形仍由同一场退化为直角。

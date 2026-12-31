@@ -60,6 +60,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.material.GlassSurfaceRole
+import top.yukonga.miuix.kmp.material.glassConcentricShape
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
@@ -97,7 +98,7 @@ fun GlassCommandPalette(
     emptyText: String = "No matching commands",
     maxWidth: Dp = 560.dp,
     maxHeight: Dp = 380.dp,
-    cornerRadius: Dp = 24.dp,
+    cornerRadius: Dp = GlassSurfaceRole.Popover.cornerRadiusDp.dp,
     glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Popover),
 ) {
     var query by remember { mutableStateOf("") }
@@ -134,7 +135,7 @@ fun GlassCommandPalette(
     val shape = remember(cornerRadius) {
         LiquidSquircleShape(CornerSize(cornerRadius), LiquidGlassTokens.CornerSmoothing)
     }
-    val rowShape = remember { LiquidSquircleShape(CornerSize(14.dp), LiquidGlassTokens.CornerSmoothing) }
+    val rowShape = remember(cornerRadius) { glassConcentricShape(cornerRadius, 10.dp) }
     val accent = MiuixTheme.colorScheme.primary
     val onAccent = MiuixTheme.colorScheme.onPrimary
     val dividerColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f)

@@ -189,7 +189,10 @@ object LiquidGlassTokens {
         return (baseBlur.value * mult).dp
     }
 
-    /** SwiftUI 27 `ConcentricRectangle` helper. */
+    /**
+     * SwiftUI 27 `ConcentricRectangle` / Windows `concentric_radius` helper:
+     * `(outerRadius - inset).clamp(0, innerMinDimension / 2)`.
+     */
     @Stable
     fun concentricRadius(outerRadius: Dp, inset: Dp, innerMinDimension: Dp = Dp.Unspecified): Dp {
         val raw = (outerRadius - inset).coerceAtLeast(0.dp)

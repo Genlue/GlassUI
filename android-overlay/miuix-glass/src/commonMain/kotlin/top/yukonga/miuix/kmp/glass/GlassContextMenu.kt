@@ -49,6 +49,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.material.GlassSurfaceRole
+import top.yukonga.miuix.kmp.material.glassConcentricShape
 import top.yukonga.miuix.kmp.material.LiquidGlass
 import top.yukonga.miuix.kmp.material.LiquidGlassTokens
 import top.yukonga.miuix.kmp.material.LiquidSquircleShape
@@ -90,7 +91,7 @@ fun GlassContextMenu(
     offset: IntOffset = IntOffset.Zero,
     minWidth: Dp = 196.dp,
     maxWidth: Dp = 280.dp,
-    cornerRadius: Dp = 18.dp,
+    cornerRadius: Dp = GlassSurfaceRole.ContextMenu.cornerRadiusDp.dp,
     glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.ContextMenu),
 ) {
     if (!expanded || items.isEmpty()) return
@@ -164,7 +165,7 @@ fun GlassContextMenu(
                     }
                     val interactionSource = remember { MutableInteractionSource() }
                     val hovered by interactionSource.collectIsHoveredAsState()
-                    val rowShape = remember { LiquidSquircleShape(CornerSize(12.dp), LiquidGlassTokens.CornerSmoothing) }
+                    val rowShape = remember(cornerRadius) { glassConcentricShape(cornerRadius, 6.dp) }
                     val contentAlpha = if (item.enabled) 1f else 0.38f
 
                     Row(
