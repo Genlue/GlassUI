@@ -21,10 +21,7 @@ dependencies = [
 name = "glass-starter"
 version = "0.1.0"
 dependencies = [
- "glass-core",
- "glass-ui",
- "glass-win",
- "windows",
+ "glass-view",
 ]
 
 [[package]]

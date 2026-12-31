@@ -10,6 +10,7 @@
 
 - 设计、API、SwiftUI 27 对照、修饰符与限制：本文档
 - 底层组件阶段规则 / 固有尺寸：`docs/GLASSUI_WINDOWS_API.md` §2 / §2.1 / §15
+- 官方模板：**`windows/glass-starter`**（官方 `glass-view` 声明式应用模板，只依赖 `glass-view`，`cargo run -p glass-starter`，见 §11）
 - 示例：`windows/glass-view-demo/src/main.rs`（427 行，含 1 个完整 App）；附加示例见 §10
 - 截图：**仓库不再存放截图**（仓库根 `glass-view-*.png` 已由 `.gitignore` 的 `/*.png` 忽略）。下文提到的 `glass-view-default.png`、`glass-view-active-dark.png`（`--preset active --dark --click 715,225`，悬停弹簧卡片 + 过滤后列表 + 草稿联动）、`glass-view-toast-kinds.png`（Success/Warning/Info + action）、`glass-view-menu-rich.png`（图标 + 快捷键 + 分隔线 + 选中 + 禁用）、`glass-view-editor-selection.png`（`text_editor` 跨行选区高亮）以及 **§7 限制清单批次截图**（`glass-view-limits` 示例）：`glass-view-limits-caret.png`（单行框点击「上海|周末」后输入 X → `上海X周末`）、`glass-view-limits-drag.png`（`text_editor` 真实 DirectWrite 跨行拖选高亮）、`glass-view-limits-selection.png`（失焦后选区仍以较淡 accent 绘制）、`glass-view-limits-alert.png`（`.alert` 模态对话框）、`glass-view-limits-scroll.png`（横向滚动条 + 拖动 thumb 后的纵向滚动）、`glass-view-limits-dark.png`（浅色窗口内 `.dark(true)` 卡片：深色玻璃按钮 / 输入框 / 嵌套 `.dark(false)`）、`glass-view-limits-toast.png`（一次触发 5 条只显示 3 条，其余排队），均由 `glass-view-demo/src/bin/glass-view-*.rs` 等示例 bin 用 `--shot <png>` 重新生成到仓库根（命令见 §10 末尾）
 
@@ -72,6 +73,8 @@ cargo run -p glass-view-demo -- --preset active --dark --click 715,225 --shot ..
 `settle_animations()` 保证确定性）、`--dark`、`--size WxH`（dp）、`--click x,y`（dp，可重复，
 经真实 `hit_test → pointer_down/up → State` 管线合成点击）。应用自定义参数可继续用
 `--preset active` 这类 flag，在 `App::new(cx)` 里通过 `cx.arg_value("--preset")` / `cx.has_flag("--dark")` 读取。
+
+**官方模板（从这里开始写新应用）**：`windows/glass-starter` —— 官方 `glass-view` 声明式 starter，`Cargo.toml` 只依赖 `glass-view`，`main.rs` 一行 `host::launch::<StarterApp>(AppOptions { .. })`，`src` 只有 `app.rs`（State + `App::body` + `on_key`）/ `pages.rs`（任务清单 / 偏好 / 空白模板三页 + `.sheet` + `.alert`）/ `model.rs`（纯逻辑 + 5 个单元测试）。运行 `cargo run -p glass-starter`，`--page 0|1|blank` / `--blank` / `--sheet` / `--details` / `--confirm` 切状态，细节见 §11 与 `windows/glass-starter/README.md`；`glass-view-demo` 是更完整的示例集（§10）。
 
 ---
 
@@ -858,6 +861,9 @@ Slider / Segmented，或 `.focusable(true)`）之间循环；`Space` / `Enter` �
 保持原「末尾继续输入」意图）；双击 CJK 改为单字成词（`polish.rs`：`结` → `(19,20)`、`abc` → `(15,18)`）。
 既有 208 项全部保持通过（`--click` 连点引入的连击计数未改变既有测试预期）。
 
+> 2026-12-31 晚更新：`glass-starter` 改写为 `glass-view` 声明式模板并新增 5 个纯逻辑单元测试（`model::tests::*`）→
+> `cargo test --workspace --no-fail-fast` = **226 passed / 7 ignored / 0 failed**（基线 221 + 5）；starter 的页面与 CLI 见 §11。
+
 ---
 
 ## 10. Demo 说明（`windows/glass-view-demo`）
@@ -935,3 +941,45 @@ cargo run -p glass-view-demo --bin glass-view-polish -- --preset toast --click 9
 cargo run -p glass-view-demo --bin glass-view-polish -- --preset menu --shot ..\glass-view-menu-rich.png
 cargo run -p glass-view-demo --bin glass-view-polish -- --preset editor --click 300,220 --key Ctrl+A --shot ..\glass-view-editor-selection.png
 ```
+
+---
+
+## 11. 官方 Starter（`windows/glass-starter`）
+
+`windows/glass-starter` 是官方 `glass-view` 声明式应用模板（**新应用从这里开始**；不再是立即模式宿主模板）：`Cargo.toml` 只有 `glass-view = { path = "../glass-view" }`，`src` 里没有 `glass_ui` / `glass_win` / `windows::` 引用，`main.rs` 一行式启动 + `glass_view::host` 提供完整宿主（无边框 DComp 窗口、DWM 圆角、拖拽 / 缩放、DPI、消息循环、IME、UIA、`--shot` 脚本回放）。
+
+| 文件 | 行数 | 职责 |
+| --- | ---: | --- |
+| `src/main.rs` | 24 | 一行 `glass_view::host::launch::<app::StarterApp>(AppOptions { title: "GlassUI Starter", 1080×720 dp, min 900×600, .. })` |
+| `src/app.rs` | 110 | `StarterApp` 的 `State` 字段（`cx.use_state` + `model::parse_startup(cx.args())`）、`App::body`（`flash → cx.toast`、`theme → cx.set_dark`、页面分发 + `with_dialogs`）、`App::on_key`（`Ctrl+N` 打开新建任务 Sheet） |
+| `src/pages.rs` | 452 | `tasks_page` / `prefs_page` / `blank_page` / `sidebar` / `nav_item` / `with_dialogs`（`.sheet` + `.alert`） |
+| `src/model.rs` | 227 | 纯逻辑 `Task` / `seed_tasks` / `add_task` / `set_done` / `remove_task` / `clear_done` / `stats` / `visible` / `priority_of` / `parse_page` / `parse_startup` + 5 个 `#[cfg(test)]` 单元测试 |
+
+合计 `src` 813 行（含约 90 行测试）。
+
+**三个页面**
+
+- **任务清单页**（`--page 0`，默认）：`panel(role: Sidebar)` 侧栏（应用标题 + 任务清单〔未完成数 `badge`〕/ 偏好 / 空白模板 + 底部小字）；计数 + 「新建任务」（`.sheet`）+「清除已完成」（`.alert`，无已完成项时 `.enabled(false)`）；`segmented` 过滤；快速添加 `text_field` + `+` `icon_button`（`.on_submit_cx` / `.on_click_cx` → `cx.request_focus("quick-add")` + `cx.toast`，空标题 toast 提示）；「高级选项」折叠行（`optional(details_open.then(..))`：每周目标 `slider_range` + 达成率 + `重置示例数据` `.on_click_cx`）；`for_each` 带 key 的任务行（`toggle(Binding::new(..))` 完成态 + 标题〔完成项变灰〕+ 优先级 `badge` + 删除 `icon_button(Close)`）放进 `scroll_view(...).flex(1.0)`（默认高度约 9 条起出现 overlay thumb，可滚轮 / 拖 thumb），空状态用 `if_else`。
+- **偏好页**（`--page 1`）：`text_field` 改应用标题（侧栏标题即时生效）；`segmented` 主题 浅色 / 深色 / 跟随系统（`body` 里读 `theme` → `cx.set_dark`，跟随系统 = 启动时的 `cx.dark()`）；`slider_range` 圆角 0–20 dp（卡片 `.radius` 与任务行 `.background(surface, radius)` 实时变化）；`toggle` 显示已完成（隐藏已完成项，统计仍计入）；`toggle` 紧凑模式（行高 46→36、内边距 11→6、行距 8→4）。
+- **空白模板页**（`--blank` / `--page blank`）：`zstack([rectangle().fill() 画布, 两个 .frame().radius(h/2) 圆形装饰, 居中 panel(...)])` + `button` / `icon_button` 的 `.on_click_cx(|cx| cx.toast(..))`；约 45 行，「画布 + 浮层」类应用（地图 / 看板 / 画板）的起点。
+
+**浮层**：`.sheet` 新建任务（标题 `text_field.focused(true)` + 优先级 `slider_range` + 取消 / 添加；**空标题禁用「添加」**）；`.alert` 清除已完成（`AlertButton::destructive("清除")` + `AlertButton::cancel("取消")`，清完 `toast`）。两个浮层都挂在根节点（`with_dialogs`）——Esc 关闭、Tab 限定在浮层内、关闭后焦点还原到打开前节点。
+
+**CLI**
+
+- 应用级（`cx.args()`）：`--page 0|1|blank`、`--blank`（等价 `--page blank`，优先）、`--sheet`、`--details`、`--confirm`。
+- 宿主级（`glass_view::host`，见 §1 / §3.7）：`--shot <png>`、`--dark`、`--size WxH`、`--click`、`--dblclick`、`--drag`、`--type`、`--key`、`--wheel`。
+
+```powershell
+cd windows
+cargo run -p glass-starter                                   # 交互运行
+cargo run -p glass-starter -- --page 0 --shot ..\starter.png
+cargo run -p glass-starter -- --page 1 --shot ..\starter-prefs.png
+cargo run -p glass-starter -- --blank --shot ..\starter-blank.png
+cargo run -p glass-starter -- --page 0 --sheet --shot ..\starter-sheet.png
+cargo run -p glass-starter -- --page 0 --confirm --shot ..\starter-confirm.png
+cargo run -p glass-starter -- --page 0 --details --shot ..\starter-details.png
+cargo run -p glass-starter -- --page 0 --dark --shot ..\starter-dark.png
+```
+
+`preview.png` = `--page 0` 截图（1350×900 RGB / 107 KB，1080×720 dp @125%）；`--page 0 --details` 展开高级选项、`--page 0 --dark` 深色。`cargo test -p glass-starter` = 5 passed；`cargo test --workspace --no-fail-fast` = **226 passed / 7 ignored / 0 failed**。更多写法说明见 `windows/glass-starter/README.md`。

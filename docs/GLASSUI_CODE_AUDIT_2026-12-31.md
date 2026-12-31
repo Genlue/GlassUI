@@ -3,7 +3,8 @@
 > 审计对象：`windows/` 全部 7 个 crate + `docs/*.md` / 根文档 + 工作树残留  
 > 基线：`b2454cc`（HEAD，79 文件 +44197 / -2018），工作树 37 个未跟踪文件  
 > 方式：只读；脚本统计（去注释/空白归一化，difflib 重复块，8 行滑窗哈希）、`cargo test --workspace`、`cargo clippy --workspace --all-targets`、文档与实现交叉核对。**未修改任何被审对象**。  
-> 口径：LOC 按物理行；"src" 不含 `tests/` 与文件尾部 `#[cfg(test)]` 模块；"味道"默认只统计 src（测试里的 unwrap/assert 不计入）。
+> 口径：LOC 按物理行；"src" 不含 `tests/` 与文件尾部 `#[cfg(test)]` 模块；"味道"默认只统计 src（测试里的 unwrap/assert 不计入）。  
+> **后续（2026-12-31 晚）**：`glass-starter` 已改写为 `glass-view` 声明式模板（`main.rs` 24 / `app.rs` 110 / `pages.rs` 452 / `model.rs` 227，只依赖 `glass-view`，+5 单元测试），旧立即模式宿主（`src/host.rs`、`src/blank.rs`、旧 `src/app.rs`）已删除，`preview.png` 重压为 1350×900 / 107 KB；本文审计正文保留为历史记录，其中涉及 `glass-starter` 立即模式实现的行数 / 结论 / 建议不再代表当前工作树。
 
 ---
 

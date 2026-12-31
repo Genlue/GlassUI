@@ -14,7 +14,7 @@ Native **Windows D3D11/HLSL (`windows/`) × Android/KMP AGSL (`android/`) × mac
 ```text
 GlassUI/
 ├── windows/               # Windows 端（纯 Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL）
-│   ├── glass-starter/     # 立即模式宿主模板 / 学习参考（新应用首选 glass-view）
+│   ├── glass-starter/     # 官方声明式 starter 模板（glass-view；新应用从这里开始，只依赖 glass-view）
 │   ├── glass-core/        # 共享 Token、主题契约、弹簧物理与布局数学
 │   ├── glass-win/         # 渲染引擎、HLSL 着色器与 SmoothGlassPopup
 │   ├── glass-ui/          # Windows SwiftUI 27 立即模式组件库
@@ -54,6 +54,8 @@ python tools/android_visual_regression.py --serial 127.0.0.1:16416
 
 ```powershell
 cd windows
+cargo run -p glass-starter                  # 官方声明式 starter（glass-view 模板：任务清单 / 偏好 / 空白模板三页）
+cargo run -p glass-view-demo                # 更完整的声明式示例集
 cargo build --release
 .\target\release\glass-demo.exe
 ```

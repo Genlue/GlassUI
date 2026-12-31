@@ -5,7 +5,4 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-glass-core.workspace = true
-glass-win.workspace = true
-glass-ui.workspace = true
-windows.workspace = true
+glass-view = { path = "../glass-view" }

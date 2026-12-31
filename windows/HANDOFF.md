@@ -4,10 +4,10 @@
 > 架构：**纯 Rust + C ABI + D3D11 / Direct2D / DirectWrite / DirectComposition / HLSL**（零 JVM、零 Skia、零 WebView2）  
 > **双端使用文档与 SwiftUI 27 完整映射**：[GLASSUI_SWIFTUI27.md](../docs/GLASSUI_SWIFTUI27.md)  
 > **立即模式层 API 契约（`glass-core` / `glass-win` / `glass-ui`）**：[GLASSUI_WINDOWS_API.md](../docs/GLASSUI_WINDOWS_API.md)  
-> **声明式视图层指南（`glass-view` / `glass-view-demo`）**：[GLASSUI_DECLARATIVE.md](../docs/GLASSUI_DECLARATIVE.md)  
+> **声明式视图层指南（`glass-view` / 官方 starter `glass-starter` / 示例 `glass-view-demo`）**：[GLASSUI_DECLARATIVE.md](../docs/GLASSUI_DECLARATIVE.md)  
 > 跨端总契约：[SWIFTUI27_MAPPING.md](../SWIFTUI27_MAPPING.md)
 
-**新应用推荐入口**：用声明式 `glass-view`（retained `Element` 树 / 状态绑定 / 自动布局 / 命中 / 动画 / 宿主，见 [docs/GLASSUI_DECLARATIVE.md](../docs/GLASSUI_DECLARATIVE.md)，示例 `cargo run -p glass-view-demo`）；`glass-ui` 是立即模式底层组件库（`glass-core` + `glass-win` + `glass-ui`，见 [docs/GLASSUI_WINDOWS_API.md](../docs/GLASSUI_WINDOWS_API.md)）。`windows/glass-starter` 是立即模式宿主模板 / 学习参考（`cargo run -p glass-starter`），不再作为新应用的默认起点。
+**新应用推荐入口**：用声明式 `glass-view`（retained `Element` 树 / 状态绑定 / 自动布局 / 命中 / 动画 / 宿主，见 [docs/GLASSUI_DECLARATIVE.md](../docs/GLASSUI_DECLARATIVE.md)）——**从 `windows/glass-starter` 开始写**（官方 `glass-view` 声明式 starter 模板，`cargo run -p glass-starter`，只依赖 `glass-view`，`main.rs` 一行启动）；更完整的示例集见 `glass-view-demo`。`glass-ui` 是立即模式底层组件库（`glass-core` + `glass-win` + `glass-ui`，见 [docs/GLASSUI_WINDOWS_API.md](../docs/GLASSUI_WINDOWS_API.md)），只在需要手写 D2D 阶段 / 自定义绘制时直接使用。
 
 ## 当前 Crate 结构（7 个）
 
@@ -19,9 +19,9 @@
 | `glass-view` | **声明式视图层**（retained `Element` 树、`App::body`、`State/Binding` + keyed diff、纯 Rust 布局、命中/焦点/IME、弹簧动画、`.alert` / `.action_sheet` / `.sheet` / `.popover` / `.menu` / `.toast` / `.tooltip`、UIA provider、`host` 完整 Win32 宿主） | 75（8 单元 + 22 declarative + 5 finalizer + 17 interaction + 14 limits + 8 polish + 1 uia）+ 2 doctest ignored |
 | `glass-view-demo` | 声明式示例：`glass-view-demo` 主示例 + 4 个附加 bin（`glass-view-shapes` / `glass-view-overlays` / `glass-view-polish` / `glass-view-limits`），支持 `--shot` 无头截图 | 0（纯示例） |
 | `glass-demo` | 5 页陈列馆与研发调试台（概览 / 组件库 / 光学材质 / 三端映射 / 参数调节）；**业务软件仅开放全局通透度 `glass_clarity`**；旧层展示/调试用 | 0 |
-| `glass-starter` | 立即模式最小宿主模板 / 学习参考（任务清单 + 偏好两页、`--blank` 空白模板页）；新应用首选 `glass-view` | 0 |
+| `glass-starter` | **声明式 starter（`glass-view`）**：官方应用模板，只依赖 `glass-view`；`main.rs` 一行 `host::launch`，`app.rs`（State + `App::body` + `on_key`）、`pages.rs`（任务清单 / 偏好 / 空白模板三页 + `.sheet` / `.alert`）、`model.rs`（纯逻辑）；旧立即模式 `host.rs` / `blank.rs` 已删除 | 5 单元（`model::tests::*`） |
 
-合计（2026-12-31 瘦身阶段实测）：`cargo test --workspace --no-fail-fast` → **220 passed / 7 ignored / 0 failed**（7 ignored = 6 个 `ignore` 文档示例 + 1 个 GPU 探针）。
+合计（2026-12-31，`glass-starter` 改写为声明式模板后实测）：`cargo test --workspace --no-fail-fast` → **226 passed / 7 ignored / 0 failed**（= 基线 221 + starter 新增 5 单元；7 ignored = 6 个 `ignore` 文档示例 + 1 个 GPU 探针）。
 
 ## 已完成里程碑
 
@@ -33,15 +33,15 @@
 - ✅ 清理历史无用产物（`target-v6/`、`shots/` 临时截图，释放 ~695 MB）。
 - ✅ 声明式视图层 `glass-view` 上线（retained `Element` 树、keyed diff、自动布局/命中、`.alert`/`.action_sheet`/`.sheet`/`.popover`/`.menu`/`.toast`/`.tooltip`、`.dark(bool)`、双/三击、UIA provider、`host` 宿主）+ `glass-view-demo` 与 `docs/GLASSUI_DECLARATIVE.md`。
 - ✅ 2026-12-31 瘦身阶段（P0/P1 快赢）：删除未跟踪截图产物并 `.gitignore` `/*.png`、`windows/*.png`、`windows/.*.png`；`glass-starter/preview.png` 无损压缩 5.6 MB → 85 KB（RGB 像素逐一相同）；引擎模糊金字塔两处消除每次调用 `CreateRasterizerState`，改用常驻 `rasterizer_scissor` 并遵守 clip 栈（`engine.rs` `clip_tests`）；`shaders.rs` 与 `smooth_liquid/gpu.rs` 的 156 行 HLSL 去重为 `NATIVE_GLASS_FIELD_HLSL`（字节级等价测试）。
+- ✅ 2026-12-31 晚：**`glass-starter` 改写为 `glass-view` 声明式模板**（官方 starter 就是声明式应用）：删除旧立即模式 `src/host.rs`（529 行）/ `src/blank.rs`（267 行）/ 旧 `src/app.rs`（1291 行），`Cargo.toml` 只留 `glass-view`，`src` 合计 813 行（main 24 / app 110 / pages 452 / model 227）；任务清单 / 偏好 / 空白模板三页 + `.sheet` / `.alert` / `scroll_view` / `ActionCx` / `cx.set_dark`；新增 5 个纯逻辑单元测试；`preview.png` 重新生成为 1350×900 RGB / 107 KB。
 
 ## 构建与运行
 
 ```powershell
 cd c:\Users\25659\Desktop\Project\GlassUI\windows
-cargo test --workspace --no-fail-fast        # 220 passed / 7 ignored / 0 failed
-cargo run -p glass-view-demo                 # 声明式示例（推荐）
-cargo run -p glass-view-demo -- --shot ..\glass-view-default.png
-cargo run -p glass-starter                   # 立即模式宿主模板（学习参考）
+cargo test --workspace --no-fail-fast        # 226 passed / 7 ignored / 0 failed
+cargo run -p glass-starter                   # 官方声明式 starter（新应用从这里开始）
+cargo run -p glass-view-demo                 # 更完整的声明式示例集
 cargo build --release
 .\target\release\glass-demo.exe
 ```
