@@ -200,11 +200,11 @@ fun MainPage(
                         }
                     }
                     item(key = "miuix-glass", contentType = "glass_section") {
-                        SmallTitle(text = "液态玻璃组件库")
+                        SmallTitle(text = "组件目录")
                         Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
                             ArrowPreference(
-                                title = "SwiftUI 27 · 液态玻璃目录",
-                                summary = "全部组件 · AppleGlass-17 边缘 · GPU smin 融球 · 连续通透度",
+                                title = "组件目录",
+                                summary = "按钮、输入、选择、弹层与导航",
                                 modifier = Modifier.navTransitionSource(Route.LiquidCatalog, containerColor = MiuixTheme.colorScheme.surfaceContainer, sourceKey = "liquid_catalog"),
                                 onClick = { navigator.push(Route.LiquidCatalog) },
                             )

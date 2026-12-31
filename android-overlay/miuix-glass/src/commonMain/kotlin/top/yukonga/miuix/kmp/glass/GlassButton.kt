@@ -606,41 +606,6 @@ object GlassActionButtons {
         }
     }
 
-    @Composable
-    fun SignInButton(
-        onClick: () -> Unit,
-        modifier: Modifier = Modifier,
-        label: String = "Sign in with Apple",
-    ) {
-        val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-        val interactionSource = remember { MutableInteractionSource() }
-        val pressed by interactionSource.collectIsPressedAsState()
-        val scale by animateFloatAsState(
-            targetValue = if (pressed) 0.96f else 1f,
-            animationSpec = if (pressed) GlassMotion.controlPressDown() else GlassMotion.controlPressUp(),
-            label = "signInScale",
-        )
-        val bg = if (isDark) Color.White else Color.Black
-        val fg = if (isDark) Color.Black else Color.White
-        Row(
-            modifier = modifier
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .defaultMinSize(minHeight = 44.dp)
-                .clip(CircleShape)
-                .background(bg)
-                .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            GlassSymbols.AppleLogo(color = fg, size = 16.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = fg)
-        }
-    }
 }
 
 /**

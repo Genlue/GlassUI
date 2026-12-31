@@ -758,6 +758,7 @@ fun GlassDropZone(
     subtitle: String = "Drop files here",
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
+    onClick: (() -> Unit)? = null,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val accent = MiuixTheme.colorScheme.primary
@@ -771,7 +772,8 @@ fun GlassDropZone(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(92.dp),
+            .height(92.dp)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.matchParentSize()) {
@@ -837,42 +839,6 @@ fun <T> GlassVirtualGrid(
                     Spacer(Modifier.weight(1f))
                 }
             }
-        }
-    }
-}
-
-/** Liquid glass home-screen style widget card. */
-@Composable
-fun GlassDesktopWidget(
-    title: String,
-    value: String,
-    subtitle: String = "",
-    modifier: Modifier = Modifier,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop,
-    cornerRadius: Dp = 24.dp,
-    footer: (@Composable () -> Unit)? = null,
-) {
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val ink = if (isDark) Color(0xFFF5F5F7) else Color(0xFF141414)
-    val shape = remember(cornerRadius) {
-        LiquidSquircleShape(CornerSize(cornerRadius), LiquidGlassTokens.CornerSmoothing)
-    }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(LiquidGlassTokens.cardBackground(isDark))
-            .padding(16.dp),
-    ) {
-        Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ink.copy(alpha = 0.65f))
-        Spacer(Modifier.height(4.dp))
-        Text(value, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = ink)
-        if (subtitle.isNotEmpty()) {
-            Text(subtitle, fontSize = 11.sp, color = ink.copy(alpha = 0.55f))
-        }
-        if (footer != null) {
-            Spacer(Modifier.height(10.dp))
-            footer()
         }
     }
 }

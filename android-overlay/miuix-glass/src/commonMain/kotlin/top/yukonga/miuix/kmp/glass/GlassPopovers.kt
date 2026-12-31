@@ -4,6 +4,7 @@
 package top.yukonga.miuix.kmp.glass
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -500,10 +501,15 @@ fun GlassMenuBar(
         items.forEachIndexed { idx, (label, menuItems) ->
             Box {
                 val active = openIndex == idx
+                val activeBg by animateColorAsState(
+                    if (active) Color.White.copy(alpha = if (isDark) 0.22f else 0.72f) else Color.Transparent,
+                    GlassMotion.smooth(0.16f),
+                    label = "menuBarActiveBg",
+                )
                 Box(
                     modifier = Modifier
                         .clip(itemShape)
-                        .background(if (active) Color.White.copy(alpha = if (isDark) 0.22f else 0.72f) else Color.Transparent)
+                        .background(activeBg)
                         .semantics {
                             contentDescription = label
                             stateDescription = if (active) "Expanded" else "Collapsed"
@@ -577,169 +583,6 @@ fun GlassFullScreenCover(
                 modifier = Modifier.fillMaxSize().padding(16.dp),
                 content = content,
             )
-        }
-    }
-}
-
-/**
- * Mirrors iOS 27 `ShareLink` interactive Share Sheet modal (AirDrop + Apps + Actions).
- */
-@Composable
-fun GlassShareSheet(
-    visible: Boolean,
-    title: String,
-    onAction: (String) -> Unit,
-    onDismissRequest: () -> Unit,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop,
-    sheetTitle: String = "Share",
-    targetLabels: List<String> = listOf("AirDrop", "Messages", "Notes", "Files"),
-    actionLabels: List<String> = listOf("Copy Link", "Save to Files", "Add Bookmark"),
-) {
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val ink = LiquidGlassTokens.primaryInk(isDark)
-    val muted = LiquidGlassTokens.secondaryInk(isDark)
-    GlassSheet(visible = visible, onDismissRequest = onDismissRequest, title = sheetTitle, backdrop = backdrop) {
-        Text(title, fontSize = 13.sp, color = muted, modifier = Modifier.padding(bottom = 12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            val colors = listOf(Color(0xFF007AFF), Color(0xFF34C759), Color(0xFFFFB21D), Color(0xFF5856D6))
-            val targets: List<Triple<String, Color, @Composable () -> Unit>> = colors.mapIndexed { index, color ->
-                val label = targetLabels.getOrElse(index) { "" }
-                val icon: @Composable () -> Unit = when (index) {
-                    0 -> {
-                        { GlassSymbols.AirDrop(Color.White, size = 22.dp) }
-                    }
-
-                    1 -> {
-                        { GlassSymbols.ShareArrow(Color.White, size = 20.dp) }
-                    }
-
-                    2 -> {
-                        { GlassSymbols.EditSquare(Color.White, size = 20.dp) }
-                    }
-
-                    else -> {
-                        { GlassSymbols.Folder(Color.White, size = 20.dp) }
-                    }
-                }
-                Triple(label, color, icon)
-            }
-            targets.forEach { (name, bg, icon) ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .semantics { contentDescription = name }
-                        .clickable {
-                            onAction(name)
-                            onDismissRequest()
-                        },
-                ) {
-                    Box(
-                        modifier = Modifier.size(52.dp).clip(LiquidSquircleShape(CornerSize(14.dp), LiquidGlassTokens.CornerSmoothing)).background(bg),
-                        contentAlignment = Alignment.Center,
-                    ) { icon() }
-                    Spacer(Modifier.height(6.dp))
-                    Text(name, fontSize = 11.sp, color = ink)
-                }
-            }
-        }
-        GlassFormSection(cornerRadius = 18.dp) {
-            actionLabels.take(3).forEachIndexed { idx, act ->
-                GlassListRow(act, showChevron = false, onClick = {
-                    onAction(act)
-                    onDismissRequest()
-                })
-                if (idx < 2) GlassDivider()
-            }
-        }
-    }
-}
-
-/**
- * Mirrors SwiftUI 27 `PhotosPicker` interactive sheet with multi-selectable gradient media tiles.
- */
-@Composable
-fun GlassPhotosPicker(
-    visible: Boolean,
-    selectedIds: Set<Int>,
-    onToggle: (Int) -> Unit,
-    onDismissRequest: () -> Unit,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop,
-    title: (Int) -> String = { "Select photos ($it)" },
-) {
-    val accent = MiuixTheme.colorScheme.primary
-    val swatches = listOf(
-        Color(0xFF3482FF) to Color(0xFF64C8FF),
-        Color(0xFF36D167) to Color(0xFF00BCD4),
-        Color(0xFFFF9500) to Color(0xFFFF5722),
-        Color(0xFF7C4DFF) to Color(0xFFE91E63),
-        Color(0xFF5856D6) to Color(0xFF3482FF),
-        Color(0xFF1C1C1E) to Color(0xFF636366),
-    )
-    GlassSheet(visible = visible, onDismissRequest = onDismissRequest, title = title(selectedIds.size), backdrop = backdrop) {
-        GlassVirtualGrid(items = swatches.indices.toList(), columns = 3, spacing = 8.dp) { idx ->
-            val (c1, c2) = swatches[idx]
-            val sel = idx in selectedIds
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(86.dp)
-                    .clip(LiquidSquircleShape(CornerSize(14.dp), LiquidGlassTokens.CornerSmoothing))
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c1, c2)))
-                    .border(if (sel) 2.5.dp else 0.dp, if (sel) Color.White else Color.Transparent, LiquidSquircleShape(CornerSize(14.dp), LiquidGlassTokens.CornerSmoothing))
-                    .semantics {
-                        contentDescription = "Photo ${idx + 1}"
-                        selected = sel
-                    }
-                    .clickable { onToggle(idx) },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(if (sel) accent else Color.Black.copy(alpha = 0.28f))
-                        .border(1.4.dp, Color.White, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (sel) GlassSymbols.Check(color = Color.White, size = 12.dp)
-                }
-            }
-        }
-    }
-}
-
-/**
- * Mirrors SwiftUI 27 `.fileImporter` document browser modal sheet.
- */
-@Composable
-fun GlassFileImporter(
-    visible: Boolean,
-    files: List<String>,
-    onPick: (String) -> Unit,
-    onDismissRequest: () -> Unit,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop,
-    sheetTitle: String = "Browse files",
-    importLabel: String = "Import",
-) {
-    val accent = MiuixTheme.colorScheme.primary
-    GlassSheet(visible = visible, onDismissRequest = onDismissRequest, title = sheetTitle, backdrop = backdrop) {
-        GlassFormSection(cornerRadius = 18.dp) {
-            files.forEachIndexed { idx, f ->
-                GlassListRow(
-                    title = f,
-                    leading = { GlassSymbols.FileDoc(color = accent, size = 18.dp) },
-                    trailingText = importLabel,
-                    onClick = {
-                        onPick(f)
-                        onDismissRequest()
-                    },
-                )
-                if (idx < files.lastIndex) GlassDivider()
-            }
         }
     }
 }

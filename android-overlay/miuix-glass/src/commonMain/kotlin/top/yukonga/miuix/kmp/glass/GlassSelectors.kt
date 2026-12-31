@@ -812,13 +812,18 @@ fun GlassDatePicker(
                             val day = r * 7 + c - offset + 1
                             if (day in 1..monthDays) {
                                 val isSel = day == selectedDay
+                                val dayBg by animateColorAsState(
+                                    if (isSel) accentColor else Color.Transparent,
+                                    GlassMotion.smooth(0.16f),
+                                    label = "dateDayBg",
+                                )
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .aspectRatio(1f)
                                         .padding(2.dp)
                                         .clip(CircleShape)
-                                        .background(if (isSel) accentColor else Color.Transparent)
+                                        .background(dayBg)
                                         .clickable { onDaySelected(day) },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -897,13 +902,18 @@ fun GlassMultiDatePicker(
                     val day = r * 7 + c - firstDayWeekdayOffset + 1
                     if (day in 1..daysInMonth) {
                         val isSel = day in selectedDays
+                        val dayBg by animateColorAsState(
+                            if (isSel) accentColor.copy(alpha = 0.88f) else Color.Transparent,
+                            GlassMotion.smooth(0.16f),
+                            label = "multiDateDayBg",
+                        )
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f)
                                 .padding(2.dp)
                                 .clip(CircleShape)
-                                .background(if (isSel) accentColor.copy(alpha = 0.88f) else Color.Transparent)
+                                .background(dayBg)
                                 .clickable { onToggleDay(day) },
                             contentAlignment = Alignment.Center,
                         ) {

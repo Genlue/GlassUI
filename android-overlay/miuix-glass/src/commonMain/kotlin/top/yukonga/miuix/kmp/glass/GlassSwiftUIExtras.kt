@@ -267,53 +267,6 @@ fun GlassTipView(
 }
 
 /**
- * Mirrors iOS 27 Dynamic Island / Live Activity expandable pill.
- */
-@Composable
-fun GlassDynamicIslandBanner(
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    title: String,
-    subtitle: String,
-    modifier: Modifier = Modifier,
-    progress: Float = 0.62f,
-) {
-    val accent = Color(0xFF34C759)
-    val shape = LiquidSquircleShape(CornerSize(if (expanded) 28.dp else 50.dp), LiquidGlassTokens.CornerSmoothing)
-    Column(
-        modifier = modifier
-            .fillMaxWidth(if (expanded) 1f else 0.62f)
-            .clip(shape)
-            .background(Color(0xFF0A0A0C))
-            .border(0.6.dp, Color.White.copy(alpha = 0.14f), shape)
-            .clickable { onToggle() }
-            .padding(horizontal = if (expanded) 16.dp else 14.dp, vertical = if (expanded) 14.dp else 9.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-                Text(title, fontSize = if (expanded) 14.sp else 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
-            }
-            Text("${(progress * 100).roundToInt()}%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent)
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn(GlassMotion.contentFadeIn()),
-            exit = fadeOut(GlassMotion.contentFadeOut()),
-        ) {
-            Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f))
-                GlassProgressView(progress = progress, accentColor = accent)
-            }
-        }
-    }
-}
-
-/**
  * Mirrors iOS 27 top floating notification banner with smooth slide-in & swipe-up dismiss.
  */
 @Composable
@@ -447,74 +400,6 @@ fun GlassPullToRefreshButton(
         style = GlassButtonStyle.Tinted,
         leadingIcon = if (!refreshing) ({ GlassSymbols.Refresh(color = accent, size = 15.dp) }) else null,
     )
-}
-
-/**
- * Mirrors SwiftUI 27 `NavigationStack` + `NavigationLink` with smooth push/pop slide transition.
- */
-@Composable
-fun GlassNavigationStackDemo(
-    rootTitle: String,
-    items: List<Pair<String, String>>,
-    modifier: Modifier = Modifier,
-) {
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val ink = LiquidGlassTokens.primaryInk(isDark)
-    val muted = LiquidGlassTokens.secondaryInk(isDark)
-    var stack by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    val shape = LiquidSquircleShape(CornerSize(22.dp), LiquidGlassTokens.CornerSmoothing)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(LiquidGlassTokens.cardBackground(isDark))
-            .padding(14.dp),
-    ) {
-        AnimatedContent(
-            targetState = stack.lastOrNull(),
-            transitionSpec = {
-                if (targetState != null) {
-                    (slideInHorizontally(GlassMotion.navStackPush()) { it / 2 } + fadeIn(GlassMotion.contentFadeIn())) togetherWith
-                        (slideOutHorizontally(GlassMotion.navStackPush()) { -it / 3 } + fadeOut(GlassMotion.contentFadeOut()))
-                } else {
-                    (slideInHorizontally(GlassMotion.navStackPush()) { -it / 3 } + fadeIn(GlassMotion.contentFadeIn())) togetherWith
-                        (slideOutHorizontally(GlassMotion.navStackPush()) { it / 2 } + fadeOut(GlassMotion.contentFadeOut()))
-                }
-            },
-            label = "navStack",
-        ) { current ->
-            if (current == null) {
-                Column {
-                    Text(rootTitle, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ink, modifier = Modifier.padding(bottom = 6.dp))
-                    items.forEachIndexed { idx, pair ->
-                        GlassListRow(
-                            title = pair.first,
-                            subtitle = pair.second,
-                            onClick = { stack = stack + pair },
-                        )
-                        if (idx < items.lastIndex) GlassDivider()
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { stack = stack.dropLast(1) }
-                            .padding(vertical = 4.dp, horizontal = 2.dp),
-                    ) {
-                        GlassSymbols.ChevronLeft(color = MiuixTheme.colorScheme.primary, size = 15.dp)
-                        Spacer(Modifier.width(4.dp))
-                        Text(rootTitle, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.primary)
-                    }
-                    Text(current.first, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ink)
-                    Text(current.second, fontSize = 13.sp, color = muted)
-                }
-            }
-        }
-    }
 }
 
 /**
@@ -652,97 +537,6 @@ fun GlassToolbarOverflowMenu(
 }
 
 /**
- * Mirrors iOS 27 `TabView` `bottomAccessory` mini-player pill with interactive Play/Pause/Skip.
- */
-@Composable
-fun GlassTabBarAccessory(
-    title: String,
-    artist: String,
-    playing: Boolean,
-    onTogglePlay: () -> Unit,
-    onNext: () -> Unit,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop,
-    modifier: Modifier = Modifier,
-) {
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val ink = LiquidGlassTokens.primaryInk(isDark)
-    val muted = LiquidGlassTokens.secondaryInk(isDark)
-    val accessoryShape = remember { LiquidSquircleShape(GlassSurfaceRole.TabBar.cornerRadiusDp.dp) }
-    val surfaceMod = if (backdrop != null) {
-        Modifier.glassEffect(LiquidGlass.Regular.withRole(GlassSurfaceRole.TabBar), accessoryShape, backdrop)
-    } else {
-        Modifier
-            .clip(accessoryShape)
-            .background(LiquidGlassTokens.cardBackground(isDark))
-            .border(0.6.dp, LiquidGlassTokens.hairline(isDark), accessoryShape)
-    }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(surfaceMod)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.85f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            GlassSymbols.Sparkles(color = Color.White, size = 16.dp)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(artist, fontSize = 11.sp, color = muted, maxLines = 1)
-        }
-        val playInteraction = remember { MutableInteractionSource() }
-        val playProgress by rememberGlassPressProgress(playInteraction)
-        val nextInteraction = remember { MutableInteractionSource() }
-        val nextProgress by rememberGlassPressProgress(nextInteraction)
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .graphicsLayer {
-                    val scale = 1f - 0.12f * playProgress
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .clip(CircleShape)
-                .background(if (playProgress > 0.01f) ink.copy(alpha = 0.10f * playProgress) else Color.Transparent)
-                .semantics { contentDescription = if (playing) "Pause" else "Play" }
-                .clickable(interactionSource = playInteraction, indication = null) { onTogglePlay() },
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedContent(
-                targetState = playing,
-                transitionSpec = { fadeIn(GlassMotion.contentFadeIn()) togetherWith fadeOut(GlassMotion.contentFadeOut()) },
-                label = "tabAccessoryPlay",
-            ) { isPlaying ->
-                if (isPlaying) GlassSymbols.Pause(color = ink, size = 15.dp) else GlassSymbols.Play(color = ink, size = 15.dp)
-            }
-        }
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .graphicsLayer {
-                    val scale = 1f - 0.12f * nextProgress
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .clip(CircleShape)
-                .background(if (nextProgress > 0.01f) ink.copy(alpha = 0.10f * nextProgress) else Color.Transparent)
-                .semantics { contentDescription = "Next" }
-                .clickable(interactionSource = nextInteraction, indication = null) { onNext() },
-            contentAlignment = Alignment.Center,
-        ) {
-            GlassSymbols.SkipForward(color = ink, size = 15.dp)
-        }
-    }
-}
-
-/**
  * Mirrors iOS 27 `EditMode` selection bar for multi-select lists.
  */
 @Composable
@@ -756,6 +550,16 @@ fun GlassEditModeBar(
     deleteLabel: String = "Delete",
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val deleteBg by animateColorAsState(
+        Color(0xFFFF3B30).copy(alpha = if (selectedCount > 0) 0.16f else 0.06f),
+        GlassMotion.smooth(0.16f),
+        label = "editBarDeleteBg",
+    )
+    val deleteInk by animateColorAsState(
+        Color(0xFFFF3B30).copy(alpha = if (selectedCount > 0) 1f else 0.4f),
+        GlassMotion.smooth(0.16f),
+        label = "editBarDeleteInk",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -769,9 +573,9 @@ fun GlassEditModeBar(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(selectAllLabel, fontSize = 13.sp, color = MiuixTheme.colorScheme.primary, modifier = Modifier.clickable { onSelectAll() })
             Box(
-                modifier = Modifier.clip(CircleShape).background(Color(0xFFFF3B30).copy(alpha = if (selectedCount > 0) 0.16f else 0.06f)).clickable(enabled = selectedCount > 0) { onDelete() }.padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.clip(CircleShape).background(deleteBg).clickable(enabled = selectedCount > 0) { onDelete() }.padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                Text(deleteLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFF3B30).copy(alpha = if (selectedCount > 0) 1f else 0.4f))
+                Text(deleteLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = deleteInk)
             }
         }
     }
@@ -797,13 +601,23 @@ fun GlassHeatmapChart(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 row.forEachIndexed { c, v ->
                     val isSel = picked == (r to c)
+                    val cellBg by animateColorAsState(
+                        color.copy(alpha = (0.10f + v.coerceIn(0f, 1f) * 0.85f)),
+                        GlassMotion.smooth(0.16f),
+                        label = "heatmapCellBg",
+                    )
+                    val cellBorder by animateColorAsState(
+                        if (isSel) Color.White else Color.Transparent,
+                        GlassMotion.smooth(0.16f),
+                        label = "heatmapCellBorder",
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(22.dp)
                             .clip(LiquidSquircleShape(CornerSize(6.dp), LiquidGlassTokens.CornerSmoothing))
-                            .background(color.copy(alpha = (0.10f + v.coerceIn(0f, 1f) * 0.85f)))
-                            .border(if (isSel) 1.5.dp else 0.dp, if (isSel) Color.White else Color.Transparent, LiquidSquircleShape(CornerSize(6.dp), LiquidGlassTokens.CornerSmoothing))
+                            .background(cellBg)
+                            .border(if (isSel) 1.5.dp else 0.dp, cellBorder, LiquidSquircleShape(CornerSize(6.dp), LiquidGlassTokens.CornerSmoothing))
                             .clickable { picked = if (isSel) null else (r to c) },
                     )
                 }
