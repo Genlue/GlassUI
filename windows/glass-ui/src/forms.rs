@@ -18,7 +18,9 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows_numerics::Vector2;
 
 use crate::input::TextInputState;
-use crate::primitives::{draw_icon, draw_text, fill_rect, fill_rrect, stroke_rrect, GlassContext, Icon};
+use crate::primitives::{
+    draw_icon, draw_text, fill_rect, fill_rrect, stroke_rrect, GlassContext, Icon,
+};
 
 pub struct GlassCheckbox;
 
@@ -72,7 +74,11 @@ impl GlassCheckbox {
                 engine,
                 bx,
                 5.0,
-                if hovered { ctx.accent.with_alpha(0.65) } else { ctx.txt_secondary().with_alpha(0.38) },
+                if hovered {
+                    ctx.accent.with_alpha(0.65)
+                } else {
+                    ctx.txt_secondary().with_alpha(0.38)
+                },
                 1.1,
             );
         }
@@ -114,7 +120,11 @@ impl GlassRadioGroup {
             return;
         }
         let item_h = 24.0;
-        let slot_w = if horizontal { w / options.len() as f32 } else { w };
+        let slot_w = if horizontal {
+            w / options.len() as f32
+        } else {
+            w
+        };
 
         engine.begin_d2d(None, None);
         for (i, label) in options.iter().enumerate() {
@@ -173,7 +183,11 @@ impl GlassRadioGroup {
                 label,
                 Rect::new(r.x + 22.0, r.y, (r.w - 26.0).max(0.0), r.h),
                 12.0,
-                if sel { DWRITE_FONT_WEIGHT_SEMI_BOLD } else { DWRITE_FONT_WEIGHT_MEDIUM },
+                if sel {
+                    DWRITE_FONT_WEIGHT_SEMI_BOLD
+                } else {
+                    DWRITE_FONT_WEIGHT_MEDIUM
+                },
                 ctx.txt_primary(),
                 DWRITE_TEXT_ALIGNMENT_LEADING,
                 DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
@@ -200,7 +214,11 @@ impl GlassTextEditor {
     ) {
         let radius = 12.0;
         let bg = if ctx.is_dark {
-            if focused { ColorF::rgba(1.0, 1.0, 1.0, 0.08) } else { ColorF::rgba(1.0, 1.0, 1.0, 0.045) }
+            if focused {
+                ColorF::rgba(1.0, 1.0, 1.0, 0.08)
+            } else {
+                ColorF::rgba(1.0, 1.0, 1.0, 0.045)
+            }
         } else if focused {
             ColorF::WHITE
         } else {
@@ -216,21 +234,67 @@ impl GlassTextEditor {
 
         engine.begin_d2d(None, None);
         if focused {
-            stroke_rrect(engine, Rect::new(rect.x - 2.0, rect.y - 2.0, rect.w + 4.0, rect.h + 4.0), radius + 2.0, ctx.accent.with_alpha(0.18), 2.5);
+            stroke_rrect(
+                engine,
+                Rect::new(rect.x - 2.0, rect.y - 2.0, rect.w + 4.0, rect.h + 4.0),
+                radius + 2.0,
+                ctx.accent.with_alpha(0.18),
+                2.5,
+            );
         }
         fill_rrect(engine, rect, radius, bg);
-        stroke_rrect(engine, rect, radius, border, if focused { 1.35 } else { 1.0 });
+        stroke_rrect(
+            engine,
+            rect,
+            radius,
+            border,
+            if focused { 1.35 } else { 1.0 },
+        );
 
         let pad = 12.0;
-        let text_r = Rect::new(rect.x + pad, rect.y + 10.0, (rect.w - pad * 2.0).max(20.0), (rect.h - 28.0).max(20.0));
+        let text_r = Rect::new(
+            rect.x + pad,
+            rect.y + 10.0,
+            (rect.w - pad * 2.0).max(20.0),
+            (rect.h - 28.0).max(20.0),
+        );
         let (full, _, _, _) = state.render_string();
         if full.is_empty() {
-            draw_text(engine, placeholder, text_r, 11.5, DWRITE_FONT_WEIGHT_NORMAL, ctx.txt_secondary().with_alpha(0.75), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, true);
+            draw_text(
+                engine,
+                placeholder,
+                text_r,
+                11.5,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                ctx.txt_secondary().with_alpha(0.75),
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
+                true,
+            );
         } else {
-            draw_text(engine, &full, text_r, 11.5, DWRITE_FONT_WEIGHT_NORMAL, ctx.txt_primary(), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, true);
+            draw_text(
+                engine,
+                &full,
+                text_r,
+                11.5,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                ctx.txt_primary(),
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
+                true,
+            );
         }
         if focused && state.caret_visible() {
-            fill_rect(engine, Rect::new(text_r.x + (full.chars().count() as f32 * 6.8).min(text_r.w - 4.0), text_r.y + 2.0, 1.5, 14.0), ctx.accent);
+            fill_rect(
+                engine,
+                Rect::new(
+                    text_r.x + (full.chars().count() as f32 * 6.8).min(text_r.w - 4.0),
+                    text_r.y + 2.0,
+                    1.5,
+                    14.0,
+                ),
+                ctx.accent,
+            );
         }
 
         let count_txt = format!("{} 字", state.char_len());
@@ -264,17 +328,61 @@ impl GlassLabel {
     ) {
         let ic_col = tint.unwrap_or_else(|| ctx.accent);
         let badge = Rect::new(rect.x, rect.center_y() - 13.0, 26.0, 26.0);
-        fill_rrect(engine, badge, 7.0, ic_col.with_alpha(if ctx.is_dark { 0.20 } else { 0.12 }));
+        fill_rrect(
+            engine,
+            badge,
+            7.0,
+            ic_col.with_alpha(if ctx.is_dark { 0.20 } else { 0.12 }),
+        );
         if let Ok(b) = engine.brush(ic_col) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, icon, badge.center_x(), badge.center_y(), 13.5, 1.75, &b);
+            draw_icon(
+                &engine.d2d_dc,
+                &engine.d2d_factory,
+                icon,
+                badge.center_x(),
+                badge.center_y(),
+                13.5,
+                1.75,
+                &b,
+            );
         }
         let tx = badge.right() + 10.0;
         let tw = (rect.right() - tx).max(0.0);
         if let Some(sub) = subtitle {
-            draw_text(engine, title, Rect::new(tx, rect.y + 1.0, tw, 18.0), 12.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, ctx.txt_primary(), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
-            draw_text(engine, sub, Rect::new(tx, rect.y + 18.0, tw, 14.0), 10.0, DWRITE_FONT_WEIGHT_NORMAL, ctx.txt_secondary(), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+            draw_text(
+                engine,
+                title,
+                Rect::new(tx, rect.y + 1.0, tw, 18.0),
+                12.0,
+                DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                ctx.txt_primary(),
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                false,
+            );
+            draw_text(
+                engine,
+                sub,
+                Rect::new(tx, rect.y + 18.0, tw, 14.0),
+                10.0,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                ctx.txt_secondary(),
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                false,
+            );
         } else {
-            draw_text(engine, title, Rect::new(tx, rect.y, tw, rect.h), 12.0, DWRITE_FONT_WEIGHT_MEDIUM, ctx.txt_primary(), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+            draw_text(
+                engine,
+                title,
+                Rect::new(tx, rect.y, tw, rect.h),
+                12.0,
+                DWRITE_FONT_WEIGHT_MEDIUM,
+                ctx.txt_primary(),
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                false,
+            );
         }
     }
 }
@@ -288,7 +396,11 @@ impl GlassKeyHint {
             engine,
             rect,
             6.0,
-            if ctx.is_dark { ColorF::rgba(1.0, 1.0, 1.0, 0.08) } else { ColorF::rgba(0.0, 0.0, 0.0, 0.055) },
+            if ctx.is_dark {
+                ColorF::rgba(1.0, 1.0, 1.0, 0.08)
+            } else {
+                ColorF::rgba(0.0, 0.0, 0.0, 0.055)
+            },
         );
         stroke_rrect(engine, rect, 6.0, ctx.card_border(), 0.8);
         draw_text(
@@ -334,10 +446,23 @@ impl GlassLink {
             false,
         );
         if let Ok(b) = engine.brush(ctx.accent) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::ChevronRight, rect.right() - 8.0, rect.center_y(), 10.5, 1.8, &b);
+            draw_icon(
+                &engine.d2d_dc,
+                &engine.d2d_factory,
+                Icon::ChevronRight,
+                rect.right() - 8.0,
+                rect.center_y(),
+                10.5,
+                1.8,
+                &b,
+            );
         }
         if hovered {
-            fill_rect(engine, Rect::new(rect.x, rect.bottom() - 4.0, (rect.w - 22.0).max(0.0), 1.0), ctx.accent.with_alpha(0.65));
+            fill_rect(
+                engine,
+                Rect::new(rect.x, rect.bottom() - 4.0, (rect.w - 22.0).max(0.0), 1.0),
+                ctx.accent.with_alpha(0.65),
+            );
         }
     }
 }
@@ -346,7 +471,14 @@ pub struct GlassLabeledContent;
 
 impl GlassLabeledContent {
     /// SwiftUI `LabeledContent("Title") { value }` horizontal settings/inspector row.
-    pub fn draw(engine: &GlassEngine, ctx: &GlassContext, rect: Rect, label: &str, value: &str, accent_value: bool) {
+    pub fn draw(
+        engine: &GlassEngine,
+        ctx: &GlassContext,
+        rect: Rect,
+        label: &str,
+        value: &str,
+        accent_value: bool,
+    ) {
         let mid = rect.w * 0.56;
         draw_text(
             engine,
@@ -364,8 +496,16 @@ impl GlassLabeledContent {
             value,
             Rect::new(rect.x + mid, rect.y, rect.w - mid, rect.h),
             11.5,
-            if accent_value { DWRITE_FONT_WEIGHT_SEMI_BOLD } else { DWRITE_FONT_WEIGHT_NORMAL },
-            if accent_value { ctx.accent } else { ctx.txt_secondary() },
+            if accent_value {
+                DWRITE_FONT_WEIGHT_SEMI_BOLD
+            } else {
+                DWRITE_FONT_WEIGHT_NORMAL
+            },
+            if accent_value {
+                ctx.accent
+            } else {
+                ctx.txt_secondary()
+            },
             windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_ALIGNMENT_TRAILING,
             DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
             false,
@@ -408,7 +548,11 @@ impl GlassFormSection {
             engine,
             body,
             12.0,
-            if ctx.is_dark { ColorF::rgba(1.0, 1.0, 1.0, 0.04) } else { ColorF::rgba(0.0, 0.0, 0.0, 0.025) },
+            if ctx.is_dark {
+                ColorF::rgba(1.0, 1.0, 1.0, 0.04)
+            } else {
+                ColorF::rgba(0.0, 0.0, 0.0, 0.025)
+            },
         );
         stroke_rrect(engine, body, 12.0, ctx.card_border(), 1.0);
         if let Some(ftr) = footer {
@@ -456,7 +600,11 @@ impl GlassSearchScopeBar {
                     engine,
                     sr,
                     6.0,
-                    if ctx.is_dark { ColorF::rgba(1.0, 1.0, 1.0, 0.14) } else { ColorF::WHITE },
+                    if ctx.is_dark {
+                        ColorF::rgba(1.0, 1.0, 1.0, 0.14)
+                    } else {
+                        ColorF::WHITE
+                    },
                 );
             }
             draw_text(
@@ -464,8 +612,16 @@ impl GlassSearchScopeBar {
                 label,
                 sr,
                 10.5,
-                if sel { DWRITE_FONT_WEIGHT_SEMI_BOLD } else { DWRITE_FONT_WEIGHT_MEDIUM },
-                if sel { ctx.txt_primary() } else { ctx.txt_secondary() },
+                if sel {
+                    DWRITE_FONT_WEIGHT_SEMI_BOLD
+                } else {
+                    DWRITE_FONT_WEIGHT_MEDIUM
+                },
+                if sel {
+                    ctx.txt_primary()
+                } else {
+                    ctx.txt_secondary()
+                },
                 DWRITE_TEXT_ALIGNMENT_CENTER,
                 DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
                 false,

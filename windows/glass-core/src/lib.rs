@@ -9,12 +9,14 @@
 //! - Lightweight layout primitives
 
 pub mod abi;
+pub mod chrome;
 pub mod layout;
 pub mod motion;
 pub mod theme;
 pub mod tokens;
 
 pub use abi::*;
+pub use chrome::*;
 pub use layout::*;
 pub use motion::*;
 pub use theme::*;

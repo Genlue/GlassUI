@@ -14,6 +14,7 @@ pub mod gpu;
 pub mod live;
 pub mod motion;
 pub mod popup;
+pub mod sidebar;
 
 pub use capture::{
     clear_glass_slot, drain_glass_frames, glass_epoch, glass_frame_done, glass_from_scratch,
@@ -24,7 +25,12 @@ pub use glass::{SmoothGlass, SmoothPalette};
 pub use gpu::{Bitmap, GpuLens, Liquid, LiquidGpu, Shape};
 pub use live::{around, changed, cut, holds, roaming, touch, Area, Pace, Rush};
 pub use motion::{Animated, Motion, Speed, Spring, Style};
-pub use popup::{PopupDrawFn, PopupOutcome, PopupPlacement, SmoothGlassPopup, SMOOTH_POPUP_SCREEN_ID};
+pub use popup::{
+    PopupDrawFn, PopupOutcome, PopupPlacement, SmoothGlassPopup, SMOOTH_POPUP_SCREEN_ID,
+};
+pub use sidebar::{
+    shutdown_glass_runtime, SidebarFrameResult, SidebarLiquid, SMOOTH_SIDEBAR_SCREEN_ID,
+};
 
 /// Ensures a `DispatcherQueue` exists on the current thread for `Windows.UI.Composition`.
 pub fn ensure_dispatcher_queue() -> windows::core::Result<()> {

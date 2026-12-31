@@ -40,8 +40,12 @@ impl GlassDesktopWidget {
         subtitle: &str,
         icon: Icon,
     ) {
-        let resolved = ctx.theme.resolve_role(GlassSurfaceRole::DesktopWidget, ctx.is_dark);
-        let glass = ctx.theme.glass_for_role(GlassSurfaceRole::DesktopWidget, ctx.is_dark);
+        let resolved = ctx
+            .theme
+            .resolve_role(GlassSurfaceRole::DesktopWidget, ctx.is_dark);
+        let glass = ctx
+            .theme
+            .glass_for_role(GlassSurfaceRole::DesktopWidget, ctx.is_dark);
         let rad = resolved.corner_radius_dp.max(0.0);
         engine.draw_glass_dp(
             role_backdrop,
@@ -56,12 +60,26 @@ impl GlassDesktopWidget {
         );
         engine.begin_d2d(None, None);
         if let Ok(ab) = engine.brush(ctx.accent) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, icon, rect.x + 20.0, rect.y + 23.0, 13.5, 1.85, &ab);
+            draw_icon(
+                &engine.d2d_dc,
+                &engine.d2d_factory,
+                icon,
+                rect.x + 20.0,
+                rect.y + 23.0,
+                13.5,
+                1.85,
+                &ab,
+            );
         }
         draw_text(
             engine,
             title,
-            Rect::new(rect.x + 32.0, rect.y + 14.0, (rect.w - 38.0).max(20.0), 18.0),
+            Rect::new(
+                rect.x + 32.0,
+                rect.y + 14.0,
+                (rect.w - 38.0).max(20.0),
+                18.0,
+            ),
             10.5,
             DWRITE_FONT_WEIGHT_SEMI_BOLD,
             ctx.txt_secondary(),
@@ -84,7 +102,12 @@ impl GlassDesktopWidget {
         draw_text(
             engine,
             subtitle,
-            Rect::new(rect.x + 6.0, rect.bottom() - 32.0, (rect.w - 12.0).max(20.0), 20.0),
+            Rect::new(
+                rect.x + 6.0,
+                rect.bottom() - 32.0,
+                (rect.w - 12.0).max(20.0),
+                20.0,
+            ),
             9.2,
             DWRITE_FONT_WEIGHT_MEDIUM,
             ctx.txt_secondary(),
@@ -121,14 +144,43 @@ impl GlassFilterChips {
             let active = active_idx == i;
             if active {
                 fill_rrect(engine, r, h * 0.5, ctx.accent);
-                draw_text(engine, label, Rect::new(r.x + 12.0, r.y, r.w - 28.0, r.h), 11.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, ColorF::WHITE, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+                draw_text(
+                    engine,
+                    label,
+                    Rect::new(r.x + 12.0, r.y, r.w - 28.0, r.h),
+                    11.0,
+                    DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                    ColorF::WHITE,
+                    DWRITE_TEXT_ALIGNMENT_LEADING,
+                    DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                    false,
+                );
                 if let Ok(wb) = engine.brush(ColorF::rgba(1.0, 1.0, 1.0, 0.85)) {
-                    draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Close, r.right() - 12.0, r.center_y(), 7.5, 1.6, &wb);
+                    draw_icon(
+                        &engine.d2d_dc,
+                        &engine.d2d_factory,
+                        Icon::Close,
+                        r.right() - 12.0,
+                        r.center_y(),
+                        7.5,
+                        1.6,
+                        &wb,
+                    );
                 }
             } else {
                 fill_rrect(engine, r, h * 0.5, ctx.subtle_fill());
                 stroke_rrect(engine, r, h * 0.5, ctx.card_border(), 0.9);
-                draw_text(engine, label, Rect::new(r.x + 12.0, r.y, r.w - 20.0, r.h), 11.0, DWRITE_FONT_WEIGHT_MEDIUM, ctx.txt_primary(), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+                draw_text(
+                    engine,
+                    label,
+                    Rect::new(r.x + 12.0, r.y, r.w - 20.0, r.h),
+                    11.0,
+                    DWRITE_FONT_WEIGHT_MEDIUM,
+                    ctx.txt_primary(),
+                    DWRITE_TEXT_ALIGNMENT_LEADING,
+                    DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                    false,
+                );
             }
             cx += w + 8.0;
         }
@@ -181,7 +233,11 @@ impl GlassAvatar {
             if let Ok(ob) = engine.brush(ctx.card_bg()) {
                 unsafe {
                     engine.d2d_dc.FillEllipse(
-                        &D2D1_ELLIPSE { point: Vector2 { X: dx, Y: dy }, radiusX: dot_r + 1.6, radiusY: dot_r + 1.6 },
+                        &D2D1_ELLIPSE {
+                            point: Vector2 { X: dx, Y: dy },
+                            radiusX: dot_r + 1.6,
+                            radiusY: dot_r + 1.6,
+                        },
                         &ob,
                     );
                 }
@@ -189,7 +245,11 @@ impl GlassAvatar {
             if let Ok(sb) = engine.brush(sc) {
                 unsafe {
                     engine.d2d_dc.FillEllipse(
-                        &D2D1_ELLIPSE { point: Vector2 { X: dx, Y: dy }, radiusX: dot_r, radiusY: dot_r },
+                        &D2D1_ELLIPSE {
+                            point: Vector2 { X: dx, Y: dy },
+                            radiusX: dot_r,
+                            radiusY: dot_r,
+                        },
                         &sb,
                     );
                 }
@@ -209,7 +269,9 @@ impl GlassDatePicker {
         date_text: &str,
         hovered: bool,
     ) {
-        let chrome_glass = ctx.theme.glass_for_role(GlassSurfaceRole::Chrome, ctx.is_dark);
+        let chrome_glass = ctx
+            .theme
+            .glass_for_role(GlassSurfaceRole::Chrome, ctx.is_dark);
         let rad = ctx.corner_radius(GlassSurfaceRole::Chrome, rect);
         engine.draw_glass_dp(
             ctx.backdrop,
@@ -238,7 +300,16 @@ impl GlassDatePicker {
             false,
         );
         if let Ok(ab) = engine.brush(ctx.accent) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::ChevronDown, rect.right() - 14.0, rect.center_y(), 10.5, 1.7, &ab);
+            draw_icon(
+                &engine.d2d_dc,
+                &engine.d2d_factory,
+                Icon::ChevronDown,
+                rect.right() - 14.0,
+                rect.center_y(),
+                10.5,
+                1.7,
+                &ab,
+            );
         }
         engine.end_d2d();
     }
@@ -263,14 +334,52 @@ impl GlassEmptyState {
         let ic_r = Rect::new(rect.center_x() - 22.0, rect.y + 18.0, 44.0, 44.0);
         fill_rrect(engine, ic_r, 22.0, ctx.subtle_fill());
         if let Ok(b) = engine.brush(ctx.txt_secondary()) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, icon, ic_r.center_x(), ic_r.center_y(), 20.0, 1.65, &b);
+            draw_icon(
+                &engine.d2d_dc,
+                &engine.d2d_factory,
+                icon,
+                ic_r.center_x(),
+                ic_r.center_y(),
+                20.0,
+                1.65,
+                &b,
+            );
         }
-        draw_text(engine, title, Rect::new(rect.x + 16.0, ic_r.bottom() + 10.0, rect.w - 32.0, 22.0), 13.5, DWRITE_FONT_WEIGHT_BOLD, ctx.txt_primary(), DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
-        draw_text(engine, description, Rect::new(rect.x + 28.0, ic_r.bottom() + 34.0, rect.w - 56.0, 32.0), 11.0, DWRITE_FONT_WEIGHT_NORMAL, ctx.txt_secondary(), DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, true);
+        draw_text(
+            engine,
+            title,
+            Rect::new(rect.x + 16.0, ic_r.bottom() + 10.0, rect.w - 32.0, 22.0),
+            13.5,
+            DWRITE_FONT_WEIGHT_BOLD,
+            ctx.txt_primary(),
+            DWRITE_TEXT_ALIGNMENT_CENTER,
+            DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+            false,
+        );
+        draw_text(
+            engine,
+            description,
+            Rect::new(rect.x + 28.0, ic_r.bottom() + 34.0, rect.w - 56.0, 32.0),
+            11.0,
+            DWRITE_FONT_WEIGHT_NORMAL,
+            ctx.txt_secondary(),
+            DWRITE_TEXT_ALIGNMENT_CENTER,
+            DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
+            true,
+        );
         engine.end_d2d();
         if let Some(label) = action_label {
             btn_rect = Rect::new(rect.center_x() - 56.0, rect.bottom() - 42.0, 112.0, 30.0);
-            GlassButton::draw(engine, ctx, btn_rect, label, None, GlassButtonStyle::Glass, 1.0, false);
+            GlassButton::draw(
+                engine,
+                ctx,
+                btn_rect,
+                label,
+                None,
+                GlassButtonStyle::Glass,
+                1.0,
+                false,
+            );
         }
         btn_rect
     }
@@ -289,7 +398,9 @@ impl GlassMenuButton {
         open: bool,
         hovered: bool,
     ) {
-        let chrome_glass = ctx.theme.glass_for_role(GlassSurfaceRole::Chrome, ctx.is_dark);
+        let chrome_glass = ctx
+            .theme
+            .glass_for_role(GlassSurfaceRole::Chrome, ctx.is_dark);
         let chrome_tint = chrome_glass.resolve_tint(ctx.is_dark);
         let rad = ctx.corner_radius(GlassSurfaceRole::Chrome, rect);
         engine.draw_glass_dp(
@@ -301,11 +412,25 @@ impl GlassMenuButton {
             ctx.appears_active,
             true,
             (0.0, 0.0),
-            Some(if open { chrome_tint.with_alpha((chrome_tint.a + 0.14).min(1.0)) } else { chrome_tint }),
+            Some(if open {
+                chrome_tint.with_alpha((chrome_tint.a + 0.14).min(1.0))
+            } else {
+                chrome_tint
+            }),
         );
         engine.begin_d2d(None, None);
         if open || hovered {
-            stroke_rrect(engine, rect, rad, if open { ctx.accent.with_alpha(0.7) } else { ctx.card_border() }, 1.0);
+            stroke_rrect(
+                engine,
+                rect,
+                rad,
+                if open {
+                    ctx.accent.with_alpha(0.7)
+                } else {
+                    ctx.card_border()
+                },
+                1.0,
+            );
         }
         draw_text(
             engine,
@@ -318,8 +443,21 @@ impl GlassMenuButton {
             DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
             false,
         );
-        if let Ok(b) = engine.brush(if open { ctx.accent } else { ctx.txt_secondary() }) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::ChevronDown, rect.right() - 13.0, rect.center_y(), 10.0, 1.7, &b);
+        if let Ok(b) = engine.brush(if open {
+            ctx.accent
+        } else {
+            ctx.txt_secondary()
+        }) {
+            draw_icon(
+                &engine.d2d_dc,
+                &engine.d2d_factory,
+                Icon::ChevronDown,
+                rect.right() - 13.0,
+                rect.center_y(),
+                10.0,
+                1.7,
+                &b,
+            );
         }
         engine.end_d2d();
     }
@@ -359,7 +497,17 @@ impl GlassDatePicker {
         selected_day: u32,
         anim_progress: f32,
     ) -> Rect {
-        Self::draw_calendar_interactive(engine, ctx, anchor, 2026, 12, selected_day, month_title, anim_progress).0
+        Self::draw_calendar_interactive(
+            engine,
+            ctx,
+            anchor,
+            2026,
+            12,
+            selected_day,
+            month_title,
+            anim_progress,
+        )
+        .0
     }
 
     /// Returns `(w, h, prev_month_rect, next_month_rect, day_rects[(day, rect)])` in popup-local dp.
@@ -376,7 +524,10 @@ impl GlassDatePicker {
             let slot = start_col + (d - 1) as usize;
             let col = slot % 7;
             let row = slot / 7;
-            day_rects.push((d, Rect::new(10.0 + col as f32 * cw, 56.0 + row as f32 * 26.0, cw, 24.0)));
+            day_rects.push((
+                d,
+                Rect::new(10.0 + col as f32 * cw, 56.0 + row as f32 * 26.0, cw, 24.0),
+            ));
         }
         (w, h, prev_r, next_r, day_rects)
     }
@@ -395,28 +546,77 @@ impl GlassDatePicker {
         theme: &ThemeConfig,
         is_dark: bool,
     ) -> (Rect, Rect, Vec<(u32, Rect)>) {
-        let pop_rad = theme.corner_radius_for(GlassSurfaceRole::Popover).min(base.w.min(base.h) * 0.5).max(0.0);
+        let pop_rad = theme
+            .corner_radius_for(GlassSurfaceRole::Popover)
+            .min(base.w.min(base.h) * 0.5)
+            .max(0.0);
         let prev_r = Rect::new(base.right() - 56.0, base.y + 10.0, 22.0, 22.0);
         let next_r = Rect::new(base.right() - 30.0, base.y + 10.0, 22.0, 22.0);
         let auto_title = format!("{}年 {}月", year, month);
-        let title = if title_override.is_empty() { auto_title.as_str() } else { title_override };
+        let title = if title_override.is_empty() {
+            auto_title.as_str()
+        } else {
+            title_override
+        };
         let txt_pri = theme.text_primary(is_dark);
         let txt_sec = theme.text_secondary(is_dark);
         let accent = theme.accent_color();
-        let subtle = if is_dark { ColorF::rgba(1.0, 1.0, 1.0, 0.08) } else { ColorF::rgba(0.0, 0.0, 0.0, 0.05) };
+        let subtle = if is_dark {
+            ColorF::rgba(1.0, 1.0, 1.0, 0.08)
+        } else {
+            ColorF::rgba(0.0, 0.0, 0.0, 0.05)
+        };
 
-        raw_draw_text(dc, dwrite, title, Rect::new(base.x + 14.0, base.y + 10.0, base.w - 76.0, 22.0), 12.0, DWRITE_FONT_WEIGHT_BOLD, txt_pri, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        raw_draw_text(
+            dc,
+            dwrite,
+            title,
+            Rect::new(base.x + 14.0, base.y + 10.0, base.w - 76.0, 22.0),
+            12.0,
+            DWRITE_FONT_WEIGHT_BOLD,
+            txt_pri,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+        );
         let btn_rad = concentric_radius(pop_rad, 10.0, next_r);
         raw_fill_rrect(dc, prev_r, btn_rad, subtle);
         raw_fill_rrect(dc, next_r, btn_rad, subtle);
         if let Some(b) = raw_brush(dc, txt_pri) {
-            draw_icon(dc, factory, Icon::ChevronLeft, prev_r.center_x(), prev_r.center_y(), 9.0, 1.7, &b);
-            draw_icon(dc, factory, Icon::ChevronRight, next_r.center_x(), next_r.center_y(), 9.0, 1.7, &b);
+            draw_icon(
+                dc,
+                factory,
+                Icon::ChevronLeft,
+                prev_r.center_x(),
+                prev_r.center_y(),
+                9.0,
+                1.7,
+                &b,
+            );
+            draw_icon(
+                dc,
+                factory,
+                Icon::ChevronRight,
+                next_r.center_x(),
+                next_r.center_y(),
+                9.0,
+                1.7,
+                &b,
+            );
         }
         let weekdays = ["日", "一", "二", "三", "四", "五", "六"];
         let cw = (base.w - 20.0) / 7.0;
         for (i, wd) in weekdays.iter().enumerate() {
-            raw_draw_text(dc, dwrite, wd, Rect::new(base.x + 10.0 + i as f32 * cw, base.y + 36.0, cw, 18.0), 9.5, DWRITE_FONT_WEIGHT_SEMI_BOLD, txt_sec, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            raw_draw_text(
+                dc,
+                dwrite,
+                wd,
+                Rect::new(base.x + 10.0 + i as f32 * cw, base.y + 36.0, cw, 18.0),
+                9.5,
+                DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                txt_sec,
+                DWRITE_TEXT_ALIGNMENT_CENTER,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+            );
         }
         let start_col = CalendarMath::weekday(year, month, 1);
         let days = CalendarMath::days_in_month(year, month);
@@ -425,13 +625,37 @@ impl GlassDatePicker {
             let slot = start_col + (d - 1) as usize;
             let col = slot % 7;
             let row = slot / 7;
-            let dr = Rect::new(base.x + 10.0 + col as f32 * cw, base.y + 56.0 + row as f32 * 26.0, cw, 24.0);
+            let dr = Rect::new(
+                base.x + 10.0 + col as f32 * cw,
+                base.y + 56.0 + row as f32 * 26.0,
+                cw,
+                24.0,
+            );
             day_rects.push((d, dr));
             let sel = d == selected_day;
             if sel {
-                raw_fill_rrect(dc, Rect::new(dr.center_x() - 11.0, dr.center_y() - 11.0, 22.0, 22.0), 11.0, accent);
+                raw_fill_rrect(
+                    dc,
+                    Rect::new(dr.center_x() - 11.0, dr.center_y() - 11.0, 22.0, 22.0),
+                    11.0,
+                    accent,
+                );
             }
-            raw_draw_text(dc, dwrite, &d.to_string(), dr, 10.5, if sel { DWRITE_FONT_WEIGHT_BOLD } else { DWRITE_FONT_WEIGHT_NORMAL }, if sel { ColorF::WHITE } else { txt_pri }, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            raw_draw_text(
+                dc,
+                dwrite,
+                &d.to_string(),
+                dr,
+                10.5,
+                if sel {
+                    DWRITE_FONT_WEIGHT_BOLD
+                } else {
+                    DWRITE_FONT_WEIGHT_NORMAL
+                },
+                if sel { ColorF::WHITE } else { txt_pri },
+                DWRITE_TEXT_ALIGNMENT_CENTER,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+            );
         }
         (prev_r, next_r, day_rects)
     }
@@ -451,8 +675,14 @@ impl GlassDatePicker {
     ) -> (Rect, Rect, Rect, Vec<(u32, Rect)>) {
         let p = anim_progress.clamp(0.0, 1.0);
         if p <= 0.004 {
-            return (Rect::default(), Rect::default(), Rect::default(), Vec::new());
+            return (
+                Rect::default(),
+                Rect::default(),
+                Rect::default(),
+                Vec::new(),
+            );
         }
+        let ctx = &ctx.overlay(engine, GlassSurfaceRole::Popover);
         let w = 236.0;
         let h = 236.0;
         let base = Rect::new(
@@ -461,8 +691,13 @@ impl GlassDatePicker {
             w,
             h,
         );
-        let pop_glass = ctx.theme.glass_for_role(GlassSurfaceRole::Popover, ctx.is_dark);
-        let pop_rad = ctx.theme.corner_radius_for(GlassSurfaceRole::Popover).max(0.0);
+        let pop_glass = ctx
+            .theme
+            .glass_for_role(GlassSurfaceRole::Popover, ctx.is_dark);
+        let pop_rad = ctx
+            .theme
+            .corner_radius_for(GlassSurfaceRole::Popover)
+            .max(0.0);
         engine.draw_glass_dp_alpha(
             ctx.overlay_backdrop,
             base,
@@ -497,9 +732,22 @@ impl GlassDatePicker {
 
 pub struct GlassSparkline;
 
+/// Radius of the sparkline's terminal dot (dp).
+const SPARKLINE_END_DOT_RADIUS: f32 = 2.8;
+/// Horizontal inset of the sparkline plot inside `rect` (dp).
+/// Kept at least as large as the end-dot radius so the dot centred on the last sample fits
+/// completely inside `rect` instead of being clipped in half by `rect.right()`.
+const SPARKLINE_X_INSET: f32 = 3.0;
+
 impl GlassSparkline {
     /// Minimalist SwiftUI `Chart` sparkline curve for dashboards & desktop widgets.
-    pub fn draw(engine: &GlassEngine, ctx: &GlassContext, rect: Rect, values: &[f32], color: Option<ColorF>) {
+    pub fn draw(
+        engine: &GlassEngine,
+        ctx: &GlassContext,
+        rect: Rect,
+        values: &[f32],
+        color: Option<ColorF>,
+    ) {
         if values.len() < 2 {
             return;
         }
@@ -507,12 +755,20 @@ impl GlassSparkline {
         let min_v = values.iter().copied().fold(f32::INFINITY, f32::min);
         let max_v = values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         let span = (max_v - min_v).max(0.001);
-        let step_x = rect.w / (values.len() - 1) as f32;
+        // Geometry: inset the horizontal plot range by one radius (3 dp, the end-dot radius is
+        // 2.8 dp) on both sides. Sample x positions stay linearly mapped, now from
+        // `plot_x` to `plot_x + plot_w = rect.right() - inset`, so the terminal dot at the last
+        // sample is centred 3 dp inside `rect.right()` and is never clipped in half. The
+        // vertical mapping is unchanged; very narrow rects collapse gracefully to the centre.
+        let inset = SPARKLINE_X_INSET.min(rect.w.max(0.0) * 0.5).max(0.0);
+        let plot_x = rect.x + inset;
+        let plot_w = (rect.w - inset * 2.0).max(0.0);
+        let step_x = plot_w / (values.len() - 1) as f32;
         if let Ok(b) = engine.brush(col) {
             for i in 0..values.len() - 1 {
-                let x0 = rect.x + i as f32 * step_x;
+                let x0 = plot_x + i as f32 * step_x;
                 let y0 = rect.bottom() - ((values[i] - min_v) / span) * (rect.h - 4.0) - 2.0;
-                let x1 = rect.x + (i + 1) as f32 * step_x;
+                let x1 = plot_x + (i + 1) as f32 * step_x;
                 let y1 = rect.bottom() - ((values[i + 1] - min_v) / span) * (rect.h - 4.0) - 2.0;
                 unsafe {
                     engine.d2d_dc.DrawLine(
@@ -525,11 +781,19 @@ impl GlassSparkline {
                 }
             }
             // Crisp end dot
-            let last_x = rect.right();
-            let last_y = rect.bottom() - ((values[values.len() - 1] - min_v) / span) * (rect.h - 4.0) - 2.0;
+            let last_x = plot_x + plot_w;
+            let last_y =
+                rect.bottom() - ((values[values.len() - 1] - min_v) / span) * (rect.h - 4.0) - 2.0;
             unsafe {
                 engine.d2d_dc.FillEllipse(
-                    &D2D1_ELLIPSE { point: Vector2 { X: last_x, Y: last_y }, radiusX: 2.8, radiusY: 2.8 },
+                    &D2D1_ELLIPSE {
+                        point: Vector2 {
+                            X: last_x,
+                            Y: last_y,
+                        },
+                        radiusX: SPARKLINE_END_DOT_RADIUS,
+                        radiusY: SPARKLINE_END_DOT_RADIUS,
+                    },
                     &b,
                 );
             }
@@ -541,11 +805,38 @@ pub struct GlassStatusBanner;
 
 impl GlassStatusBanner {
     /// Inline SwiftUI callout/status banner (info, success, warning, error).
-    pub fn draw(engine: &GlassEngine, ctx: &GlassContext, rect: Rect, icon: Icon, text: &str, color: ColorF) {
-        fill_rrect(engine, rect, 10.0, color.with_alpha(if ctx.is_dark { 0.16 } else { 0.10 }));
-        stroke_rrect(engine, rect, 10.0, color.with_alpha(if ctx.is_dark { 0.30 } else { 0.22 }), 1.0);
+    pub fn draw(
+        engine: &GlassEngine,
+        ctx: &GlassContext,
+        rect: Rect,
+        icon: Icon,
+        text: &str,
+        color: ColorF,
+    ) {
+        fill_rrect(
+            engine,
+            rect,
+            10.0,
+            color.with_alpha(if ctx.is_dark { 0.16 } else { 0.10 }),
+        );
+        stroke_rrect(
+            engine,
+            rect,
+            10.0,
+            color.with_alpha(if ctx.is_dark { 0.30 } else { 0.22 }),
+            1.0,
+        );
         if let Ok(b) = engine.brush(color) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, icon, rect.x + 18.0, rect.center_y(), 13.5, 1.8, &b);
+            draw_icon(
+                &engine.d2d_dc,
+                &engine.d2d_factory,
+                icon,
+                rect.x + 18.0,
+                rect.center_y(),
+                13.5,
+                1.8,
+                &b,
+            );
         }
         draw_text(
             engine,
@@ -578,5 +869,21 @@ impl GlassSkeleton {
             ColorF::rgba(0.0, 0.0, 0.0, a)
         };
         fill_rrect(engine, rect, (rect.h * 0.5).min(6.0), col);
+    }
+}
+
+#[cfg(test)]
+mod sparkline_tests {
+    use super::{SPARKLINE_END_DOT_RADIUS, SPARKLINE_X_INSET};
+
+    #[test]
+    fn sparkline_x_inset_keeps_terminal_dot_inside_the_rect() {
+        // The plot is inset by 3 dp on both sides and the terminal dot radius is 2.8 dp, so the
+        // last dot spans [right - 5.8 dp, right - 0.2 dp]: fully inside the rect.
+        assert!(SPARKLINE_X_INSET >= SPARKLINE_END_DOT_RADIUS);
+        let rect_right = 120.0_f32;
+        let last_dot_center_x = rect_right - SPARKLINE_X_INSET;
+        assert!(last_dot_center_x + SPARKLINE_END_DOT_RADIUS <= rect_right);
+        assert!(last_dot_center_x - SPARKLINE_END_DOT_RADIUS >= 0.0);
     }
 }

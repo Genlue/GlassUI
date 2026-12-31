@@ -9,8 +9,9 @@ use glass_core::{ColorF, GlassSurfaceRole, Rect, ThemeConfig};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::Direct2D::{ID2D1DeviceContext, ID2D1Factory1};
 use windows::Win32::Graphics::DirectWrite::{
-    IDWriteFactory, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_SEMI_BOLD,
-    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING,
+    IDWriteFactory, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM,
+    DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING,
+    DWRITE_TEXT_ALIGNMENT_TRAILING,
 };
 
 use crate::controls::GlassSlider;
@@ -44,7 +45,12 @@ impl GlassColorPickerPanel {
         let w = Self::WIDTH - pad * 2.0;
         let close = Rect::new(Self::WIDTH - pad - 22.0, pad - 2.0, 22.0, 22.0);
         let swatch = Rect::new(pad, pad + 30.0, 42.0, 42.0);
-        let hex_rect = Rect::new(swatch.right() + 12.0, swatch.y + 1.0, (w - 58.0).min(104.0), 22.0);
+        let hex_rect = Rect::new(
+            swatch.right() + 12.0,
+            swatch.y + 1.0,
+            (w - 58.0).min(104.0),
+            22.0,
+        );
         let sliders_y = pad + 30.0 + 42.0 + 22.0;
         let slider_h = 22.0;
         let slider_gap = 40.0;
@@ -55,7 +61,13 @@ impl GlassColorPickerPanel {
         ];
         let button_y = sliders_y + 2.0 * slider_gap + slider_h + 14.0;
         let eyedropper = Rect::new(pad, button_y, 104.0, 30.0);
-        ColorPickerFrame { sliders, alpha_slider: None, hex_rect, close, eyedropper }
+        ColorPickerFrame {
+            sliders,
+            alpha_slider: None,
+            hex_rect,
+            close,
+            eyedropper,
+        }
     }
 
     /// Shared Direct2D renderer for OS-level floating `SmoothGlassPopup` HSV picker.
@@ -78,7 +90,11 @@ impl GlassColorPickerPanel {
         let close = shift(m.close);
         let hex_rect = shift(m.hex_rect);
         let eyedropper = shift(m.eyedropper);
-        let sliders = [shift(m.sliders[0]), shift(m.sliders[1]), shift(m.sliders[2])];
+        let sliders = [
+            shift(m.sliders[0]),
+            shift(m.sliders[1]),
+            shift(m.sliders[2]),
+        ];
         let pad = 16.0;
         let x = panel.x + pad;
         let w = panel.w - pad * 2.0;
@@ -86,23 +102,71 @@ impl GlassColorPickerPanel {
         let color = ColorF::from_hsv(hsv.0, hsv.1, hsv.2);
         let hex = color.to_hex();
         let hex_txt = format!("#{:06X}", hex);
-        let rgb_txt = format!("RGB({}, {}, {})", (hex >> 16) & 0xFF, (hex >> 8) & 0xFF, hex & 0xFF);
+        let rgb_txt = format!(
+            "RGB({}, {}, {})",
+            (hex >> 16) & 0xFF,
+            (hex >> 8) & 0xFF,
+            hex & 0xFF
+        );
         let txt_pri = theme.text_primary(is_dark);
         let txt_sec = theme.text_secondary(is_dark);
         let accent = theme.accent_color();
-        let subtle = if is_dark { ColorF::rgba(1.0, 1.0, 1.0, 0.08) } else { ColorF::rgba(0.0, 0.0, 0.0, 0.05) };
+        let subtle = if is_dark {
+            ColorF::rgba(1.0, 1.0, 1.0, 0.08)
+        } else {
+            ColorF::rgba(0.0, 0.0, 0.0, 0.05)
+        };
 
-        raw_draw_text(dc, dwrite, title, Rect::new(x, panel.y + pad, w - 30.0, 20.0), 11.5, DWRITE_FONT_WEIGHT_SEMI_BOLD, txt_pri, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        raw_draw_text(
+            dc,
+            dwrite,
+            title,
+            Rect::new(x, panel.y + pad, w - 30.0, 20.0),
+            11.5,
+            DWRITE_FONT_WEIGHT_SEMI_BOLD,
+            txt_pri,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+        );
         if hover_close {
             raw_fill_rrect(dc, close, close.h * 0.5, subtle);
         }
         if let Some(b) = raw_brush(dc, if hover_close { txt_pri } else { txt_sec }) {
-            draw_icon(dc, factory, Icon::Close, close.center_x(), close.center_y(), 10.0, 1.7, &b);
+            draw_icon(
+                dc,
+                factory,
+                Icon::Close,
+                close.center_x(),
+                close.center_y(),
+                10.0,
+                1.7,
+                &b,
+            );
         }
         raw_fill_rrect(dc, swatch, 12.0, color);
         raw_fill_rrect(dc, hex_rect, 6.0, subtle);
-        raw_draw_text(dc, dwrite, &hex_txt, Rect::new(hex_rect.x + 6.0, hex_rect.y, hex_rect.w - 12.0, hex_rect.h), 12.5, DWRITE_FONT_WEIGHT_BOLD, txt_pri, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        raw_draw_text(dc, dwrite, &rgb_txt, Rect::new(swatch.right() + 12.0, swatch.y + 24.0, w - 58.0, 18.0), 10.0, DWRITE_FONT_WEIGHT_MEDIUM, txt_sec, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        raw_draw_text(
+            dc,
+            dwrite,
+            &hex_txt,
+            Rect::new(hex_rect.x + 6.0, hex_rect.y, hex_rect.w - 12.0, hex_rect.h),
+            12.5,
+            DWRITE_FONT_WEIGHT_BOLD,
+            txt_pri,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+        );
+        raw_draw_text(
+            dc,
+            dwrite,
+            &rgb_txt,
+            Rect::new(swatch.right() + 12.0, swatch.y + 24.0, w - 58.0, 18.0),
+            10.0,
+            DWRITE_FONT_WEIGHT_MEDIUM,
+            txt_sec,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+        );
 
         let labels = [
             ("色相 Hue (0–360°)", format!("{:.0}°", hsv.0)),
@@ -110,29 +174,128 @@ impl GlassColorPickerPanel {
             ("明度 Brightness", format!("{:.0}%", hsv.2 * 100.0)),
         ];
         let vals = [hsv.0 / 360.0, hsv.1, hsv.2];
-        let track_bg = if is_dark { ColorF::rgba(1.0, 1.0, 1.0, 0.14) } else { ColorF::rgba(0.0, 0.0, 0.0, 0.10) };
+        let track_bg = if is_dark {
+            ColorF::rgba(1.0, 1.0, 1.0, 0.14)
+        } else {
+            ColorF::rgba(0.0, 0.0, 0.0, 0.10)
+        };
         for i in 0..3 {
             let sr = sliders[i];
             let t = vals[i].clamp(0.0, 1.0);
-            raw_draw_text(dc, dwrite, labels[i].0, Rect::new(sr.x, sr.y - 16.0, sr.w * 0.65, 14.0), 11.0, DWRITE_FONT_WEIGHT_MEDIUM, txt_pri, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-            raw_draw_text(dc, dwrite, labels[i].1.as_str(), Rect::new(sr.x + sr.w * 0.6, sr.y - 16.0, sr.w * 0.4, 14.0), 10.5, DWRITE_FONT_WEIGHT_SEMI_BOLD, accent, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            raw_draw_text(
+                dc,
+                dwrite,
+                labels[i].0,
+                Rect::new(sr.x, sr.y - 16.0, sr.w * 0.65, 14.0),
+                11.0,
+                DWRITE_FONT_WEIGHT_MEDIUM,
+                txt_pri,
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+            );
+            raw_draw_text(
+                dc,
+                dwrite,
+                labels[i].1.as_str(),
+                Rect::new(sr.x + sr.w * 0.6, sr.y - 16.0, sr.w * 0.4, 14.0),
+                10.5,
+                DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                accent,
+                DWRITE_TEXT_ALIGNMENT_TRAILING,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+            );
             let track = Rect::new(sr.x, sr.center_y() - 2.0, sr.w, 4.0);
             raw_fill_rrect(dc, track, 2.0, track_bg);
-            raw_fill_rrect(dc, Rect::new(track.x, track.y, (track.w * t).max(2.0), track.h), 2.0, accent);
-            let knob = Rect::new(track.x + track.w * t - 11.0, sr.center_y() - 7.0, 22.0, 14.0);
+            raw_fill_rrect(
+                dc,
+                Rect::new(track.x, track.y, (track.w * t).max(2.0), track.h),
+                2.0,
+                accent,
+            );
+            let knob = Rect::new(
+                track.x + track.w * t - 11.0,
+                sr.center_y() - 7.0,
+                22.0,
+                14.0,
+            );
             raw_fill_rrect(dc, knob, 7.0, ColorF::WHITE);
         }
 
-        let btn_fill = if eyedropper_active { accent } else if hover_eyedropper { accent.with_alpha(0.16) } else { subtle };
-        let btn_fg = if eyedropper_active { ColorF::WHITE } else if hover_eyedropper { accent } else { txt_pri };
+        let btn_fill = if eyedropper_active {
+            accent
+        } else if hover_eyedropper {
+            accent.with_alpha(0.16)
+        } else {
+            subtle
+        };
+        let btn_fg = if eyedropper_active {
+            ColorF::WHITE
+        } else if hover_eyedropper {
+            accent
+        } else {
+            txt_pri
+        };
         raw_fill_rrect(dc, eyedropper, eyedropper.h * 0.5, btn_fill);
         if let Some(b) = raw_brush(dc, btn_fg) {
-            draw_icon(dc, factory, Icon::Eyedropper, eyedropper.x + 20.0, eyedropper.center_y(), 13.0, 1.7, &b);
+            draw_icon(
+                dc,
+                factory,
+                Icon::Eyedropper,
+                eyedropper.x + 20.0,
+                eyedropper.center_y(),
+                13.0,
+                1.7,
+                &b,
+            );
         }
-        raw_draw_text(dc, dwrite, if eyedropper_active { "取色中…" } else { "吸管取色" }, Rect::new(eyedropper.x + 34.0, eyedropper.y, eyedropper.w - 40.0, eyedropper.h), 11.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, btn_fg, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        raw_draw_text(dc, dwrite, if eyedropper_active { "点击屏幕任意位置取色" } else { "也可拖动滑块自由调色" }, Rect::new(eyedropper.right() + 10.0, eyedropper.y, (panel.right() - pad - eyedropper.right() - 10.0).max(20.0), eyedropper.h), 9.5, DWRITE_FONT_WEIGHT_MEDIUM, txt_sec, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        raw_draw_text(
+            dc,
+            dwrite,
+            if eyedropper_active {
+                "取色中…"
+            } else {
+                "吸管取色"
+            },
+            Rect::new(
+                eyedropper.x + 34.0,
+                eyedropper.y,
+                eyedropper.w - 40.0,
+                eyedropper.h,
+            ),
+            11.0,
+            DWRITE_FONT_WEIGHT_SEMI_BOLD,
+            btn_fg,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+        );
+        raw_draw_text(
+            dc,
+            dwrite,
+            if eyedropper_active {
+                "点击屏幕任意位置取色"
+            } else {
+                "也可拖动滑块自由调色"
+            },
+            Rect::new(
+                eyedropper.right() + 10.0,
+                eyedropper.y,
+                (panel.right() - pad - eyedropper.right() - 10.0).max(20.0),
+                eyedropper.h,
+            ),
+            9.5,
+            DWRITE_FONT_WEIGHT_MEDIUM,
+            txt_sec,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+        );
 
-        ColorPickerFrame { sliders, alpha_slider: None, hex_rect, close, eyedropper }
+        ColorPickerFrame {
+            sliders,
+            alpha_slider: None,
+            hex_rect,
+            close,
+            eyedropper,
+        }
     }
 
     /// Draws the floating HSV picker at `panel`; `hsv = (hue 0..360, saturation 0..1, value 0..1)`.
@@ -179,6 +342,7 @@ impl GlassColorPickerPanel {
         hover_close: bool,
         hover_eyedropper: bool,
     ) -> ColorPickerFrame {
+        let ctx = &ctx.overlay(engine, GlassSurfaceRole::Popover);
         let is_dark = ctx.is_dark;
         let pop_res = ctx.theme.resolve_role(GlassSurfaceRole::Popover, is_dark);
         let pop_glass = ctx.theme.glass_for_role(GlassSurfaceRole::Popover, is_dark);
@@ -206,11 +370,27 @@ impl GlassColorPickerPanel {
         let color = ColorF::from_hsv(hsv.0, hsv.1, hsv.2).with_alpha(eff_a);
         let hex = color.to_hex();
         let hex_txt = format!("#{:06X}", hex);
-        let hex_rect = Rect::new(swatch.right() + 12.0, swatch.y + 1.0, (w - 58.0).min(104.0), 22.0);
+        let hex_rect = Rect::new(
+            swatch.right() + 12.0,
+            swatch.y + 1.0,
+            (w - 58.0).min(104.0),
+            22.0,
+        );
         let rgb_txt = if alpha.is_some() {
-            format!("RGBA({}, {}, {}, {:.0}%)", (hex >> 16) & 0xFF, (hex >> 8) & 0xFF, hex & 0xFF, eff_a * 100.0)
+            format!(
+                "RGBA({}, {}, {}, {:.0}%)",
+                (hex >> 16) & 0xFF,
+                (hex >> 8) & 0xFF,
+                hex & 0xFF,
+                eff_a * 100.0
+            )
         } else {
-            format!("RGB({}, {}, {})", (hex >> 16) & 0xFF, (hex >> 8) & 0xFF, hex & 0xFF)
+            format!(
+                "RGB({}, {}, {})",
+                (hex >> 16) & 0xFF,
+                (hex >> 8) & 0xFF,
+                hex & 0xFF
+            )
         };
 
         let sliders_y = panel.y + pad + 30.0 + 42.0 + 22.0;
@@ -246,8 +426,21 @@ impl GlassColorPickerPanel {
         if hover_close {
             fill_rrect(engine, close, close.h * 0.5, ctx.subtle_fill());
         }
-        if let Ok(b) = engine.brush(if hover_close { ctx.txt_primary() } else { ctx.txt_secondary() }) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Close, close.center_x(), close.center_y(), 10.0, 1.7, &b);
+        if let Ok(b) = engine.brush(if hover_close {
+            ctx.txt_primary()
+        } else {
+            ctx.txt_secondary()
+        }) {
+            draw_icon(
+                &engine.d2d_dc,
+                &engine.d2d_factory,
+                Icon::Close,
+                close.center_x(),
+                close.center_y(),
+                10.0,
+                1.7,
+                &b,
+            );
         }
 
         fill_rrect(engine, swatch, 12.0, ctx.subtle_fill());
@@ -337,8 +530,17 @@ impl GlassColorPickerPanel {
         }
         draw_text(
             engine,
-            if eyedropper_active { "取色中…" } else { "吸管取色" },
-            Rect::new(eyedropper.x + 34.0, eyedropper.y, eyedropper.w - 40.0, eyedropper.h),
+            if eyedropper_active {
+                "取色中…"
+            } else {
+                "吸管取色"
+            },
+            Rect::new(
+                eyedropper.x + 34.0,
+                eyedropper.y,
+                eyedropper.w - 40.0,
+                eyedropper.h,
+            ),
             11.0,
             DWRITE_FONT_WEIGHT_SEMI_BOLD,
             btn_fg,
@@ -348,7 +550,11 @@ impl GlassColorPickerPanel {
         );
         draw_text(
             engine,
-            if eyedropper_active { "点击屏幕任意位置取色" } else { "也可拖动滑块自由调色" },
+            if eyedropper_active {
+                "点击屏幕任意位置取色"
+            } else {
+                "也可拖动滑块自由调色"
+            },
             hint,
             9.5,
             DWRITE_FONT_WEIGHT_MEDIUM,
@@ -359,6 +565,12 @@ impl GlassColorPickerPanel {
         );
         engine.end_d2d();
 
-        ColorPickerFrame { sliders, alpha_slider, hex_rect, close, eyedropper }
+        ColorPickerFrame {
+            sliders,
+            alpha_slider,
+            hex_rect,
+            close,
+            eyedropper,
+        }
     }
 }

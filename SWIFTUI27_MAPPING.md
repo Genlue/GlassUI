@@ -4,7 +4,7 @@
 > - **macOS**：直接使用原生 **SwiftUI 27**（Liquid Glass）
 > - **Android**：使用本仓库 KMP 糅合组件库（GlassUI 视觉语言 + LiquidTab 液态玻璃与悬浮语言），渲染走 Android AGSL
 > - **KMP Desktop（Skiko）**：可选共享源码路径，复用同一套 `commonMain` 糅合组件库，渲染走 Skiko SkSL
-> - **Windows 原生**：当前 Windows 交付主线是 `windows/`（纯 Rust + D3D11/D2D1/DirectWrite/DirectComposition + HLSL），与本文档规范 1:1 对齐；使用与映射见 [docs/GLASSUI_SWIFTUI27.md](docs/GLASSUI_SWIFTUI27.md)。KMP Desktop 仅作为同一份组件源码的补充运行路径，不是 Windows 的发布实现。
+> - **Windows 原生**：当前 Windows 交付主线是 `windows/`（纯 Rust + D3D11/D2D1/DirectWrite/DirectComposition + HLSL），以本文档为设计规范目标；实际 API 覆盖、阶段约束与已知边界见 [docs/GLASSUI_WINDOWS_API.md](docs/GLASSUI_WINDOWS_API.md)，概念映射见 [docs/GLASSUI_SWIFTUI27.md](docs/GLASSUI_SWIFTUI27.md)。KMP Desktop 仅作为同一份组件源码的补充运行路径，不是 Windows 的发布实现。
 
 ---
 
@@ -40,7 +40,7 @@
 
 ---
 
-## 3. 组件与修饰符 1:1 映射表
+## 3. 组件与修饰符概念映射表（非 API 契约）
 
 | 功能 | SwiftUI 27（macOS） | 糅合组件库（`glassui-glass`） | 关键差异与对齐点 |
 | :--- | :--- | :--- | :--- |
@@ -53,7 +53,7 @@
 | 顶栏模糊栏 | `.scrollEdgeEffectStyle` | `GlassTopBlurBar`（推荐）/ `GlassScrollEdgeBar` / `GlassTopAppBar` **`@Deprecated`** | 统一磨砂顶部模糊栏，Android 已切换至全分辨率原生 `frostedBackdropBlur`（`downscaleFactor = 1f`）；悬浮胶囊按钮严格压在模糊栏**上方**并采样 `LocalGlassChromeBackdrop` |
 | 开关与滑块 | `Toggle(.switch)` / `Slider` | `GlassToggle` / `Switch`（经 `ProvideGlassSwitch` 全局接管）/ `GlassSlider` | `8 dp` 加粗滑条；静止态纯白实体胶囊，按压/拖拽瞬间通过自包含 `trackBackdrop` 折射轨道呈现 `AppleGlass-17` 放大透镜 |
 | 矢量图标 | SF Symbols | `GlassIcons.Symbol`（`GlassSymbols` 薄门面） | 统一使用 `glassui-icons-symbol` 可变符号库；禁止 Emoji / Unicode 符号及第二套手绘图标系统 |
-| GPU 融球容器 | `GlassEffectContainer(spacing:)` | `GlassFusionContainer` | 基于 `META_FUSION_SHADER` 多项式 `smin` 实时融合（最多 8 个胶囊/圆角矩形），附 `AppleGlass-17` 边缘高光与两侧黑线 |
+| GPU 融球容器 | `GlassEffectContainer(spacing:)` | `GlassFusionContainer` | 基于 `META_FUSION_SHADER` 多项式 `smin` 实时融合（Android 最多 8 个胶囊/圆角矩形；Windows 渲染路径当前上限为 4），附 `AppleGlass-17` 边缘高光与两侧黑线 |
 | 对话框 / 弹层 / 气泡 | `.alert` / `.sheet` / `.popover` / `Menu` | `GlassAlert`（支持可选 `content` 插槽）/ `GlassConfirmationDialog` / `GlassSheet` / `GlassPopover` / `GlassFullScreenCover` / `GlassIconMenu` / `GlassLayeredSurface`（`GlassDialog`、`GlassDropdownField` 已标 **`@Deprecated`**） | 统一的 AppleGlass 弹层体系；所有浮层均经 `GlassLayeredSurface` 先合成下层再供上层采样，避免未模糊背景穿透 |
 | 右键 / 长按上下文菜单 | `.contextMenu { ... }` | `GlassContextMenu` | 图标、快捷键提示、分割线、`destructive` 红色豁免反色 |
 | 悬浮提示气泡 | `.help(_:)` / Popover Hint | `GlassTooltip` / `GlassTooltipBox` | Desktop 悬停延迟 + Android 长按触发，文本自动反色 |
@@ -170,7 +170,7 @@ Text("Active")
 | `colorMode` | `ThemeController` (`Light`/`Dark`/`System`) | `.preferredColorScheme(...)` |
 | `accentColorHex` | 覆盖 `GlassTheme.colorScheme.primary`（标准浅色/深色主题均生效） | `theme.accentColor` + 全场景 `.tint(theme.accentColor)` |
 | `followSystemAccent` | 不提供：不读取系统壁纸或系统强调色，始终使用应用内 `accentColorHex` | 默认 **`false`**（严禁静默覆盖软件内强调色） |
-| `glassClarity` | `GlassUITheme(clarity)` → `LocalGlassClarity`（默认 `0.5`）；`0..1` 同时缩放模糊半径与遮罩 alpha | 同级全局外观状态；映射系统 Liquid Glass 外观档位 |
+| `glassClarity` | `GlassUITheme(clarity)` → `LocalGlassClarity`（Android 默认 `0.5`；Windows `ThemeConfig::default()` 为 `0.35`）；`0..1` 同时缩放模糊半径与遮罩 alpha | 同级全局外观状态；映射系统 Liquid Glass 外观档位 |
 | `glassBlurDp` / `glassTintAlpha` | `LiquidGlassTokens` / `LiquidGlass`（基准模糊与基准遮罩，最终值由 `glassClarity` 缩放） | 对应系统 `Glass.regular` / `Glass.clear` 档位映射 |
 | `reduceTransparency` | `GlassUITheme(reduceTransparency)` → `LocalReduceTransparency`；实体哑光降级 | 系统 Reduce Transparency 无障碍设置 |
 | `appearsActive` | `GlassUITheme(appearsActive)` → `LocalAppearsActive`；Android `MainActivity` 由 `onWindowFocusChanged` 真实驱动 | `@Environment(\.appearsActive)` |

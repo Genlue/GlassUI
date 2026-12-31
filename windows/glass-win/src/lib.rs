@@ -13,8 +13,9 @@ pub mod shaders;
 pub mod smooth_liquid;
 
 pub use backdrop::{BackdropPool, GpuTarget};
-pub use engine::GlassEngine;
+pub use engine::{D2dLayer, GlassEngine};
 pub use smooth_liquid::{
-    ensure_dispatcher_queue, LiquidGpu, PopupDrawFn, PopupOutcome, PopupPlacement, SmoothGlass,
-    SmoothGlassPopup, SMOOTH_POPUP_SCREEN_ID,
+    ensure_dispatcher_queue, shutdown_glass_runtime, LiquidGpu, PopupDrawFn, PopupOutcome,
+    PopupPlacement, SidebarFrameResult, SidebarLiquid, SmoothGlass, SmoothGlassPopup,
+    SMOOTH_POPUP_SCREEN_ID, SMOOTH_SIDEBAR_SCREEN_ID,
 };

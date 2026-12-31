@@ -1,0 +1,61 @@
+//! `glass-view` — declarative retained-view runtime for GlassUI on Windows.
+//!
+//! Describe `state -> UI` with an [`Element`] tree; the runtime owns reconciliation,
+//! layout, hit-testing, event dispatch, focus / text input, animation and the render
+//! bridge into `glass-ui` / `glass-win`. Applications never compute rects by hand and
+//! never call `layout()`, `hit_test`, `pointer_down`, `begin_d2d`, `present` or
+//! `GlassContext`.
+//!
+//! ```ignore
+//! use glass_view::prelude::*;
+//!
+//! fn main() {
+//!     glass_view::host::launch::<MyApp>(Default::default());
+//! }
+//! ```
+//!
+//! See `docs/GLASSUI_DECLARATIVE.md` for the full guide, SwiftUI 27 comparison and limits.
+
+mod editor;
+pub mod element;
+pub mod host;
+pub mod layout;
+pub mod render;
+pub mod runtime;
+pub mod state;
+mod tree;
+pub mod uia;
+
+pub use element::{
+    badge, button, card, divider, for_each, hstack, icon, icon_button, if_else, optional, panel,
+    rectangle, scroll_view, search_field, secure_field, segmented, slider, slider_range, spacer,
+    text, text_editor, text_field, toggle, vstack, zstack, ActionSheetOptions, AlertButton,
+    AlertButtonStyle, AlertOptions, DragPhase, Element, KeyEvent, MenuItem, PopoverPlacement,
+    SpringSpec, TextAlign,
+};
+pub use layout::{
+    layout_elements, Align, ApproxTextMeasure, ElementLayout, EngineTextMeasure, FakeTextMeasure,
+    Measured, TextMeasure, TextRequest,
+};
+pub use runtime::{
+    DragAxis, DragState, ActionCx, App, Cx, HitInfo, Runtime, RuntimeOptions, ToastKind,
+    ToastOptions, UiaNodeInfo, TOAST_DURATION, TOAST_FADE, TOAST_MAX_DURATION,
+    TOAST_MIN_DURATION, TOOLTIP_DELAY,
+};
+pub use state::{AppCx, Binding, State};
+
+// Re-export the value types declarative apps need (no `glass-ui` imports required).
+pub use glass_core::{ColorF, GlassSurfaceRole, Rect};
+pub use glass_ui::{FontWeight, GlassButtonStyle, Icon};
+
+/// Convenience imports: `use glass_view::prelude::*;`.
+pub mod prelude {
+    pub use crate::element::*;
+    pub use crate::layout::{
+        Align, ApproxTextMeasure, FakeTextMeasure, Measured, TextMeasure, TextRequest,
+    };
+    pub use crate::runtime::{ActionCx, App, Cx, Runtime, RuntimeOptions, ToastKind, ToastOptions};
+    pub use crate::state::{AppCx, Binding, State};
+    pub use glass_core::{ColorF, GlassSurfaceRole, Rect};
+    pub use glass_ui::{FontWeight, GlassButtonStyle, Icon};
+}

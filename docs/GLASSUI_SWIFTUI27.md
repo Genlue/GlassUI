@@ -4,6 +4,7 @@
 > - **Windows 原生**：`windows/`（`glass-core` + `glass-win` + `glass-ui`），纯 **Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL**（零 WebView2、零 Skia、零 JVM）
 > - **Android / KMP**：`android/`（`glassui-core` + `glassui-material` + `glassui-blur` + `glassui-glass` + `glassui-squircle` + `glassui-icons-symbol` 等），Android 渲染走 **AGSL + 原生 `RenderEffect.createBlurEffect`**（Skiko/Desktop 复用同一份 `commonMain`）
 > - **跨端契约参考**：[SWIFTUI27_MAPPING.md](../SWIFTUI27_MAPPING.md)  
+> - **Windows API 契约（签名 / 固有尺寸 / 状态机 / 阶段约束 / 最小示例）**：[GLASSUI_WINDOWS_API.md](GLASSUI_WINDOWS_API.md)  
 > - **光学唯一来源**：`AppleGlass-17`（高斯模糊替代汽化，所有非 `Identity` 玻璃强制叠加高光与两侧黑线）  
 > - **圆角与色彩唯一来源**：Windows `windows/` 源码（`glass-core/src/tokens.rs`、`theme.rs`、`glass-ui/src/*.rs`），Android token 由 `tools/sync_glass_tokens.py` 自动生成。
 
@@ -92,24 +93,16 @@ let mut popup = SmoothGlassPopup::new(dpi)?;
 
 ### 3.2 单帧渲染上下文 `GlassContext`
 
+> 新接入请优先使用 `GlassContext::from_engine(engine, &theme, is_dark, accent)`；它会完成 Chrome 角色 blur 并绑定三个 backdrop。浮层组件的 `draw` 已内置各自角色的 blur/backdrop，不再要求调用方先 `blur_pass(..., role_tmp)`。完整签名与阶段约束见 [GLASSUI_WINDOWS_API.md](GLASSUI_WINDOWS_API.md)。
+
 ```rust
 let is_dark = theme.is_dark(system_dark);
 let accent = theme.accent_color();
-let chrome_res = theme.resolve_role(GlassSurfaceRole::Chrome, is_dark);
 
-let ctx = GlassContext {
-    theme: &theme,
-    is_dark,
-    accent,
-    appears_active: theme.appears_active,
-    glass: theme.glass_for_role(GlassSurfaceRole::Chrome, is_dark),
-    overlay_glass: theme.glass_for_role(GlassSurfaceRole::Popover, is_dark),
-    tint: chrome_res.tint_color,
-    backdrop: &engine.pool.combined,       // 或 pool.blur_b
-    crisp_backdrop: &engine.pool.combined, // 自动反色采样源
-    overlay_backdrop: &engine.pool.role_tmp,
-};
+// 页面内容已录制并 blit 之后：自动完成 Chrome 角色 blur，并绑定 page / blur_b / role_tmp。
+let ctx = GlassContext::from_engine(&engine, &theme, is_dark, accent);
 
+// 浮层（如 GlassSheet::draw / GlassPopover::draw）内部自行解析 role 并 blur，无需调用方准备 role_tmp。
 // 绘制按钮（配合 PressFeedback 获得一致的深按压 + 最短停留 + 弹性回弹）
 GlassButton::draw(
     &engine,
@@ -122,6 +115,8 @@ GlassButton::draw(
     is_hovered,
 );
 ```
+
+> 进阶：`ctx.with_role(role)` 只切换材质/tint 不重新模糊；`ctx.overlay(&engine, role)` 会执行该 role 的 blur 并绑定 `role_tmp`。完整说明见 [GLASSUI_WINDOWS_API.md](GLASSUI_WINDOWS_API.md)。
 
 ### 3.3 必接的窗口消息规范
 
@@ -140,8 +135,8 @@ WM_ACTIVATE => {
 }
 ```
 
-3. **中文 IME 支持**：在 `WM_CHAR` / `WM_IME_STARTCOMPOSITION` / `WM_IME_COMPOSITION` / `WM_IME_ENDCOMPOSITION` 中调用 `glass_ui::{position_ime_candidate, read_ime_comp_str, read_ime_cursor, read_ime_result_str}` 并配合 `TextInputState`。
-4. **退出清理顺序**：若启用了 `smooth_liquid::glass_worker`，严格按 `stop_glass()` → 释放 `SmoothGlassPopup` / 侧栏透镜 → `LiquidGpu::close()` 顺序释放资源。
+3. **中文 IME 支持**：宿主把 `WM_CHAR` / `WM_KEYDOWN` / `WM_IME_STARTCOMPOSITION` / `WM_IME_COMPOSITION` / `WM_IME_ENDCOMPOSITION` 转发给 `glass_ui::InputSession`，并在控件绘制后调用 `session.sync_candidate(hwnd, &state)`；session 内部封装字符/按键/剪贴板、preedit/result 与候选窗定位。低层 `position_ime_candidate` / `read_ime_*` 仍可使用。完整签名见 [GLASSUI_WINDOWS_API.md](GLASSUI_WINDOWS_API.md)。
+4. **退出清理顺序**：使用 `glass_win::shutdown_glass_runtime(&mut engine, &mut sidebar_liquid, popup_opt)`，内部强制 `stop_glass()` → 释放 `SmoothGlassPopup` / 侧栏透镜 → `LiquidGpu::close()`；不要手工打乱顺序。
 
 ### 3.4 Android / Compose：最小接入示例
 
@@ -269,6 +264,8 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 ## 5. SwiftUI 27 ↔ Windows `glass-ui` ↔ Android `glassui-glass` 完整组件映射表
 
 > 约定：`—` 表示 Android 端按 SwiftUI 27 严格裁剪未保留；标注 **`@Deprecated`** 的组件仅保留兼容壳，新代码请使用推荐替代项。
+>
+> **Windows 端实际签名、固有尺寸、状态机、阶段约束与调用示例见 [GLASSUI_WINDOWS_API.md](GLASSUI_WINDOWS_API.md)**；本表只负责 SwiftUI ↔ 组件名映射，不再充当 API 契约。
 
 ### 5.1 按钮、工具栏与液态融合
 

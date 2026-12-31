@@ -12,7 +12,9 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_TEXT_ALIGNMENT_TRAILING,
 };
 
-use crate::primitives::{concentric_radius, draw_icon, draw_text, fill_rect, fill_rrect, GlassContext, Icon};
+use crate::primitives::{
+    concentric_radius, draw_icon, draw_text, fill_rect, fill_rrect, GlassContext, Icon,
+};
 
 #[derive(Debug, Clone, Copy)]
 pub struct GlassTabItem<'a> {
@@ -64,7 +66,17 @@ impl GlassTabView {
                 badge_dot: false,
             })
             .collect();
-        Self::draw_ext(engine, ctx, rect, &ext, selected_idx, lens_pos, lens_press, lens_stretch, out_rects);
+        Self::draw_ext(
+            engine,
+            ctx,
+            rect,
+            &ext,
+            selected_idx,
+            lens_pos,
+            lens_press,
+            lens_stretch,
+            out_rects,
+        );
     }
 
     /// SwiftUI 27 extended `TabView` supporting `Tab(role: .prominent)` and badge dots/counts.
@@ -85,7 +97,9 @@ impl GlassTabView {
         if items.is_empty() {
             return;
         }
-        let chrome_glass = ctx.theme.glass_for_role(GlassSurfaceRole::TabBar, ctx.is_dark);
+        let chrome_glass = ctx
+            .theme
+            .glass_for_role(GlassSurfaceRole::TabBar, ctx.is_dark);
         let rad = ctx.corner_radius(GlassSurfaceRole::TabBar, rect);
         engine.draw_glass_dp(
             ctx.backdrop,
@@ -105,7 +119,9 @@ impl GlassTabView {
         let max_pos = (items.len() as f32 - 1.0).max(0.0);
 
         // Unified lens geometry: resting pill (press = 0) -> swollen lens (press = 1, may overshoot).
-        let lens_res = ctx.theme.resolve_role(GlassSurfaceRole::ControlLens, ctx.is_dark);
+        let lens_res = ctx
+            .theme
+            .resolve_role(GlassSurfaceRole::ControlLens, ctx.is_dark);
         let press_raw = lens_press.clamp(0.0, 1.25);
         let press = lens_press.clamp(0.0, 1.0);
         let scale = 1.0 + (ctx.theme.lens_press_scale.clamp(1.0, 2.5) - 1.0) * press_raw;
@@ -130,22 +146,51 @@ impl GlassTabView {
                 ColorF::rgba(0.0, 0.0, 0.0, 0.088)
             };
             engine.begin_d2d(None, None);
-            fill_rrect(engine, lens, rest_rad, resting_fill.with_alpha(resting_fill.a * (1.0 - press)));
+            fill_rrect(
+                engine,
+                lens,
+                rest_rad,
+                resting_fill.with_alpha(resting_fill.a * (1.0 - press)),
+            );
             engine.end_d2d();
         }
 
         for (i, item) in items.iter().enumerate() {
-            let sr = Rect::new(rect.x + pad + i as f32 * slot_w, rect.y + pad, slot_w, rect.h - pad * 2.0);
+            let sr = Rect::new(
+                rect.x + pad + i as f32 * slot_w,
+                rect.y + pad,
+                slot_w,
+                rect.h - pad * 2.0,
+            );
             if i < out_rects.len() {
                 out_rects[i] = sr;
             }
             let sel = selected_idx == i;
             if item.prominent {
                 engine.begin_d2d(None, None);
-                let pr = Rect::new(sr.x + 2.0, sr.y + 2.0, (sr.w - 4.0).max(8.0), (sr.h - 4.0).max(8.0));
-                fill_rrect(engine, pr, concentric_radius(rad, pad + 2.0, pr), ctx.accent);
+                let pr = Rect::new(
+                    sr.x + 2.0,
+                    sr.y + 2.0,
+                    (sr.w - 4.0).max(8.0),
+                    (sr.h - 4.0).max(8.0),
+                );
+                fill_rrect(
+                    engine,
+                    pr,
+                    concentric_radius(rad, pad + 2.0, pr),
+                    ctx.accent,
+                );
                 if let Ok(wb) = engine.brush(ColorF::WHITE) {
-                    draw_icon(&engine.d2d_dc, &engine.d2d_factory, item.icon, pr.center_x(), pr.y + 13.0, 15.0, 1.9, &wb);
+                    draw_icon(
+                        &engine.d2d_dc,
+                        &engine.d2d_factory,
+                        item.icon,
+                        pr.center_x(),
+                        pr.y + 13.0,
+                        15.0,
+                        1.9,
+                        &wb,
+                    );
                 }
                 draw_text(
                     engine,
@@ -162,7 +207,16 @@ impl GlassTabView {
             } else if sel {
                 engine.begin_d2d(None, None);
                 if let Ok(ab) = engine.brush(ctx.accent) {
-                    draw_icon(&engine.d2d_dc, &engine.d2d_factory, item.icon, sr.center_x(), sr.y + 15.0, 15.5, 1.9, &ab);
+                    draw_icon(
+                        &engine.d2d_dc,
+                        &engine.d2d_factory,
+                        item.icon,
+                        sr.center_x(),
+                        sr.y + 15.0,
+                        15.5,
+                        1.9,
+                        &ab,
+                    );
                 }
                 draw_text(
                     engine,
@@ -179,7 +233,16 @@ impl GlassTabView {
             } else if ctx.theme.auto_contrast_foreground {
                 engine.begin_d2d(Some(&engine.pool.mask), Some([0.0, 0.0, 0.0, 0.0]));
                 if let Ok(wb) = engine.brush(ColorF::WHITE) {
-                    draw_icon(&engine.d2d_dc, &engine.d2d_factory, item.icon, sr.center_x(), sr.y + 15.0, 15.0, 1.65, &wb);
+                    draw_icon(
+                        &engine.d2d_dc,
+                        &engine.d2d_factory,
+                        item.icon,
+                        sr.center_x(),
+                        sr.y + 15.0,
+                        15.0,
+                        1.65,
+                        &wb,
+                    );
                 }
                 draw_text(
                     engine,
@@ -193,12 +256,28 @@ impl GlassTabView {
                     false,
                 );
                 engine.end_d2d();
-                engine.composite_auto_contrast_dp(ctx.crisp_backdrop, sr, chrome_glass.resolve_tint(ctx.is_dark), ctx.is_dark, 0.88, false);
+                engine.composite_auto_contrast_dp(
+                    ctx.crisp_backdrop,
+                    sr,
+                    chrome_glass.resolve_tint(ctx.is_dark),
+                    ctx.is_dark,
+                    0.88,
+                    false,
+                );
             } else {
                 engine.begin_d2d(None, None);
                 let fg = ctx.txt_primary();
                 if let Ok(pb) = engine.brush(fg) {
-                    draw_icon(&engine.d2d_dc, &engine.d2d_factory, item.icon, sr.center_x(), sr.y + 15.0, 15.0, 1.65, &pb);
+                    draw_icon(
+                        &engine.d2d_dc,
+                        &engine.d2d_factory,
+                        item.icon,
+                        sr.center_x(),
+                        sr.y + 15.0,
+                        15.0,
+                        1.65,
+                        &pb,
+                    );
                 }
                 draw_text(
                     engine,
@@ -217,13 +296,32 @@ impl GlassTabView {
             if item.badge_count.filter(|&c| c > 0).is_some() || item.badge_dot {
                 engine.begin_d2d(None, None);
                 if let Some(cnt) = item.badge_count.filter(|&c| c > 0) {
-                    let txt = if cnt > 99 { "99+".to_string() } else { cnt.to_string() };
+                    let txt = if cnt > 99 {
+                        "99+".to_string()
+                    } else {
+                        cnt.to_string()
+                    };
                     let bw = (txt.len() as f32 * 6.0 + 7.0).max(14.0);
                     let br = Rect::new(sr.center_x() + 5.0, sr.y + 3.0, bw, 14.0);
                     fill_rrect(engine, br, 7.0, ColorF::from_hex(0xEF4444));
-                    draw_text(engine, &txt, br, 8.5, DWRITE_FONT_WEIGHT_SEMI_BOLD, ColorF::WHITE, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+                    draw_text(
+                        engine,
+                        &txt,
+                        br,
+                        8.5,
+                        DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                        ColorF::WHITE,
+                        DWRITE_TEXT_ALIGNMENT_CENTER,
+                        DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                        false,
+                    );
                 } else {
-                    fill_rrect(engine, Rect::new(sr.center_x() + 8.0, sr.y + 6.0, 7.0, 7.0), 3.5, ColorF::from_hex(0xEF4444));
+                    fill_rrect(
+                        engine,
+                        Rect::new(sr.center_x() + 8.0, sr.y + 6.0, 7.0, 7.0),
+                        3.5,
+                        ColorF::from_hex(0xEF4444),
+                    );
                 }
                 engine.end_d2d();
             }
@@ -233,7 +331,9 @@ impl GlassTabView {
         if press > 0.001 {
             if let Some(bb) = engine.backbuffer_tex.as_ref() {
                 unsafe {
-                    engine.d3d_ctx.CopyResource(&engine.pool.combined.texture, bb);
+                    engine
+                        .d3d_ctx
+                        .CopyResource(&engine.pool.combined.texture, bb);
                 }
             }
             engine.blur_pass(
@@ -287,7 +387,9 @@ impl GlassBreadcrumbBar {
         if segments.is_empty() {
             return Vec::new();
         }
-        let chrome_glass = ctx.theme.glass_for_role(GlassSurfaceRole::Chrome, ctx.is_dark);
+        let chrome_glass = ctx
+            .theme
+            .glass_for_role(GlassSurfaceRole::Chrome, ctx.is_dark);
         engine.draw_glass_dp(
             ctx.backdrop,
             rect,
@@ -315,8 +417,18 @@ impl GlassBreadcrumbBar {
                 seg,
                 sr,
                 11.0,
-                if last { DWRITE_FONT_WEIGHT_SEMI_BOLD } else { DWRITE_FONT_WEIGHT_MEDIUM },
-                if last { ctx.txt_primary() } else if hovered_idx == Some(i) { ctx.accent } else { ctx.txt_secondary() },
+                if last {
+                    DWRITE_FONT_WEIGHT_SEMI_BOLD
+                } else {
+                    DWRITE_FONT_WEIGHT_MEDIUM
+                },
+                if last {
+                    ctx.txt_primary()
+                } else if hovered_idx == Some(i) {
+                    ctx.accent
+                } else {
+                    ctx.txt_secondary()
+                },
                 DWRITE_TEXT_ALIGNMENT_CENTER,
                 DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
                 false,
@@ -324,7 +436,16 @@ impl GlassBreadcrumbBar {
             x += est_w;
             if !last {
                 if let Ok(b) = engine.brush(ctx.txt_secondary().with_alpha(0.55)) {
-                    draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::ChevronRight, x + 4.0, rect.center_y(), 9.0, 1.5, &b);
+                    draw_icon(
+                        &engine.d2d_dc,
+                        &engine.d2d_factory,
+                        Icon::ChevronRight,
+                        x + 4.0,
+                        rect.center_y(),
+                        9.0,
+                        1.5,
+                        &b,
+                    );
                 }
                 x += 12.0;
             }
@@ -354,15 +475,34 @@ impl GlassListRow {
         divider_below: bool,
     ) {
         if selected {
-            fill_rrect(engine, rect, 9.0, ctx.accent.with_alpha(if ctx.is_dark { 0.22 } else { 0.11 }));
+            fill_rrect(
+                engine,
+                rect,
+                9.0,
+                ctx.accent.with_alpha(if ctx.is_dark { 0.22 } else { 0.11 }),
+            );
         } else if hovered {
             fill_rrect(engine, rect, 9.0, ctx.subtle_fill());
         }
 
         let badge = Rect::new(rect.x + 10.0, rect.center_y() - 12.0, 24.0, 24.0);
-        fill_rrect(engine, badge, 6.5, icon_tint.with_alpha(if ctx.is_dark { 0.22 } else { 0.13 }));
+        fill_rrect(
+            engine,
+            badge,
+            6.5,
+            icon_tint.with_alpha(if ctx.is_dark { 0.22 } else { 0.13 }),
+        );
         if let Ok(b) = engine.brush(icon_tint) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, icon, badge.center_x(), badge.center_y(), 13.0, 1.7, &b);
+            draw_icon(
+                &engine.d2d_dc,
+                &engine.d2d_factory,
+                icon,
+                badge.center_x(),
+                badge.center_y(),
+                13.0,
+                1.7,
+                &b,
+            );
         }
 
         let tx = badge.right() + 10.0;
@@ -374,10 +514,40 @@ impl GlassListRow {
         };
         let mid_w = (rect.w - (tx - rect.x) - trail_w - trail_pad - 6.0).max(40.0);
         if subtitle.is_empty() {
-            draw_text(engine, title, Rect::new(tx, rect.y, mid_w, rect.h), 12.0, DWRITE_FONT_WEIGHT_MEDIUM, ctx.txt_primary(), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+            draw_text(
+                engine,
+                title,
+                Rect::new(tx, rect.y, mid_w, rect.h),
+                12.0,
+                DWRITE_FONT_WEIGHT_MEDIUM,
+                ctx.txt_primary(),
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                false,
+            );
         } else {
-            draw_text(engine, title, Rect::new(tx, rect.y + 4.0, mid_w, 18.0), 11.5, DWRITE_FONT_WEIGHT_SEMI_BOLD, ctx.txt_primary(), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
-            draw_text(engine, subtitle, Rect::new(tx, rect.y + 21.0, mid_w, 15.0), 9.5, DWRITE_FONT_WEIGHT_NORMAL, ctx.txt_secondary(), DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+            draw_text(
+                engine,
+                title,
+                Rect::new(tx, rect.y + 4.0, mid_w, 18.0),
+                11.5,
+                DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                ctx.txt_primary(),
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                false,
+            );
+            draw_text(
+                engine,
+                subtitle,
+                Rect::new(tx, rect.y + 21.0, mid_w, 15.0),
+                9.5,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                ctx.txt_secondary(),
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                false,
+            );
         }
 
         if !trailing.is_empty() {
@@ -387,7 +557,11 @@ impl GlassListRow {
                 Rect::new(rect.right() - trail_w - trail_pad, rect.y, trail_w, rect.h),
                 10.5,
                 DWRITE_FONT_WEIGHT_MEDIUM,
-                if selected { ctx.accent } else { ctx.txt_secondary() },
+                if selected {
+                    ctx.accent
+                } else {
+                    ctx.txt_secondary()
+                },
                 DWRITE_TEXT_ALIGNMENT_TRAILING,
                 DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
                 false,
@@ -395,11 +569,24 @@ impl GlassListRow {
         }
         if show_chevron {
             if let Ok(cb) = engine.brush(ctx.txt_secondary().with_alpha(0.55)) {
-                draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::ChevronRight, rect.right() - 12.0, rect.center_y(), 10.0, 1.6, &cb);
+                draw_icon(
+                    &engine.d2d_dc,
+                    &engine.d2d_factory,
+                    Icon::ChevronRight,
+                    rect.right() - 12.0,
+                    rect.center_y(),
+                    10.0,
+                    1.6,
+                    &cb,
+                );
             }
         }
         if divider_below && !selected {
-            fill_rect(engine, Rect::new(tx, rect.bottom() - 0.5, rect.right() - tx - 10.0, 1.0), ctx.separator());
+            fill_rect(
+                engine,
+                Rect::new(tx, rect.bottom() - 0.5, rect.right() - tx - 10.0, 1.0),
+                ctx.separator(),
+            );
         }
     }
 }
@@ -446,15 +633,29 @@ impl GlassTable {
 
         for (ri, row) in rows.iter().enumerate() {
             // 4 dp vertical gap between rows so the rounded selection / zebra blocks never touch.
-            let rr = Rect::new(rect.x, rect.y + hdr_h + 4.0 + ri as f32 * row_h, rect.w, row_h - 4.0);
+            let rr = Rect::new(
+                rect.x,
+                rect.y + hdr_h + 4.0 + ri as f32 * row_h,
+                rect.w,
+                row_h - 4.0,
+            );
             if selected_row == Some(ri) {
-                fill_rrect(engine, rr, 7.0, ctx.accent.with_alpha(if ctx.is_dark { 0.20 } else { 0.10 }));
+                fill_rrect(
+                    engine,
+                    rr,
+                    7.0,
+                    ctx.accent.with_alpha(if ctx.is_dark { 0.20 } else { 0.10 }),
+                );
             } else if ri % 2 == 1 {
                 fill_rrect(
                     engine,
                     rr,
                     7.0,
-                    if ctx.is_dark { ColorF::rgba(1.0, 1.0, 1.0, 0.025) } else { ColorF::rgba(0.0, 0.0, 0.0, 0.02) },
+                    if ctx.is_dark {
+                        ColorF::rgba(1.0, 1.0, 1.0, 0.025)
+                    } else {
+                        ColorF::rgba(0.0, 0.0, 0.0, 0.02)
+                    },
                 );
             }
             let mut rx = rect.x;
@@ -472,7 +673,11 @@ impl GlassTable {
                     cell,
                     Rect::new(rx + 10.0, rr.y, (cw - 14.0).max(0.0), rr.h),
                     10.5,
-                    if ci == 0 { DWRITE_FONT_WEIGHT_MEDIUM } else { DWRITE_FONT_WEIGHT_NORMAL },
+                    if ci == 0 {
+                        DWRITE_FONT_WEIGHT_MEDIUM
+                    } else {
+                        DWRITE_FONT_WEIGHT_NORMAL
+                    },
                     col,
                     DWRITE_TEXT_ALIGNMENT_LEADING,
                     DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
@@ -521,20 +726,41 @@ impl GlassTable {
                 Rect::new(cx + 10.0, hdr_r.y, (cw - 24.0).max(0.0), hdr_h),
                 10.0,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
-                if is_sorted { ctx.accent } else { ctx.txt_secondary() },
+                if is_sorted {
+                    ctx.accent
+                } else {
+                    ctx.txt_secondary()
+                },
                 DWRITE_TEXT_ALIGNMENT_LEADING,
                 DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
                 false,
             );
             if let Some((_, asc)) = sort_state.filter(|(c, _)| *c == i) {
-                let ic = if asc { Icon::ChevronUp } else { Icon::ChevronDown };
+                let ic = if asc {
+                    Icon::ChevronUp
+                } else {
+                    Icon::ChevronDown
+                };
                 if let Ok(ab) = engine.brush(ctx.accent) {
-                    draw_icon(&engine.d2d_dc, &engine.d2d_factory, ic, cx + cw - 12.0, hdr_r.center_y(), 8.5, 1.8, &ab);
+                    draw_icon(
+                        &engine.d2d_dc,
+                        &engine.d2d_factory,
+                        ic,
+                        cx + cw - 12.0,
+                        hdr_r.center_y(),
+                        8.5,
+                        1.8,
+                        &ab,
+                    );
                 }
             }
             if i + 1 < headers.len() {
                 let div = Rect::new(cx + cw - 3.0, hdr_r.y + 6.0, 6.0, hdr_h - 12.0);
-                fill_rect(engine, Rect::new(cx + cw - 0.5, hdr_r.y + 7.0, 1.0, hdr_h - 14.0), ctx.separator());
+                fill_rect(
+                    engine,
+                    Rect::new(cx + cw - 0.5, hdr_r.y + 7.0, 1.0, hdr_h - 14.0),
+                    ctx.separator(),
+                );
                 divider_rects.push(div);
             }
             cx += cw;
@@ -542,30 +768,89 @@ impl GlassTable {
 
         let mut row_rects = Vec::with_capacity(rows.len());
         for (ri, row) in rows.iter().enumerate() {
-            let rr = Rect::new(rect.x, rect.y + hdr_h + 4.0 + ri as f32 * row_h, rect.w, row_h - 4.0);
+            let rr = Rect::new(
+                rect.x,
+                rect.y + hdr_h + 4.0 + ri as f32 * row_h,
+                rect.w,
+                row_h - 4.0,
+            );
             row_rects.push(rr);
             let sel = selected_rows.contains(&ri);
             if sel {
-                fill_rrect(engine, rr, 7.0, ctx.accent.with_alpha(if ctx.is_dark { 0.22 } else { 0.11 }));
+                fill_rrect(
+                    engine,
+                    rr,
+                    7.0,
+                    ctx.accent.with_alpha(if ctx.is_dark { 0.22 } else { 0.11 }),
+                );
             } else if ri % 2 == 1 {
-                fill_rrect(engine, rr, 7.0, if ctx.is_dark { ColorF::rgba(1.0, 1.0, 1.0, 0.025) } else { ColorF::rgba(0.0, 0.0, 0.0, 0.02) });
+                fill_rrect(
+                    engine,
+                    rr,
+                    7.0,
+                    if ctx.is_dark {
+                        ColorF::rgba(1.0, 1.0, 1.0, 0.025)
+                    } else {
+                        ColorF::rgba(0.0, 0.0, 0.0, 0.02)
+                    },
+                );
             }
             if show_checkboxes {
                 let bx = Rect::new(rr.x + 8.0, rr.center_y() - 6.0, 12.0, 12.0);
-                fill_rrect(engine, bx, 3.5, if sel { ctx.accent } else { ColorF::TRANSPARENT });
+                fill_rrect(
+                    engine,
+                    bx,
+                    3.5,
+                    if sel { ctx.accent } else { ColorF::TRANSPARENT },
+                );
                 if sel {
                     if let Ok(wb) = engine.brush(ColorF::WHITE) {
-                        draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Check, bx.center_x(), bx.center_y(), 8.0, 1.8, &wb);
+                        draw_icon(
+                            &engine.d2d_dc,
+                            &engine.d2d_factory,
+                            Icon::Check,
+                            bx.center_x(),
+                            bx.center_y(),
+                            8.0,
+                            1.8,
+                            &wb,
+                        );
                     }
                 } else {
-                    crate::primitives::stroke_rrect(engine, bx, 3.5, ctx.txt_secondary().with_alpha(0.45), 1.0);
+                    crate::primitives::stroke_rrect(
+                        engine,
+                        bx,
+                        3.5,
+                        ctx.txt_secondary().with_alpha(0.45),
+                        1.0,
+                    );
                 }
             }
             let mut rx = rect.x + check_w;
             for (ci, cell) in row.iter().enumerate() {
                 let cw = body_w * (col_weights.get(ci).copied().unwrap_or(1.0) / weight_sum);
-                let col = if sel && ci == 0 { ctx.accent } else if ci == 0 { ctx.txt_primary() } else { ctx.txt_secondary() };
-                draw_text(engine, cell, Rect::new(rx + 10.0, rr.y, (cw - 14.0).max(0.0), rr.h), 10.5, if ci == 0 { DWRITE_FONT_WEIGHT_MEDIUM } else { DWRITE_FONT_WEIGHT_NORMAL }, col, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+                let col = if sel && ci == 0 {
+                    ctx.accent
+                } else if ci == 0 {
+                    ctx.txt_primary()
+                } else {
+                    ctx.txt_secondary()
+                };
+                draw_text(
+                    engine,
+                    cell,
+                    Rect::new(rx + 10.0, rr.y, (cw - 14.0).max(0.0), rr.h),
+                    10.5,
+                    if ci == 0 {
+                        DWRITE_FONT_WEIGHT_MEDIUM
+                    } else {
+                        DWRITE_FONT_WEIGHT_NORMAL
+                    },
+                    col,
+                    DWRITE_TEXT_ALIGNMENT_LEADING,
+                    DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                    false,
+                );
                 rx += cw;
             }
         }
@@ -640,27 +925,71 @@ impl GlassTreeRow {
         hovered: bool,
     ) {
         if selected {
-            fill_rrect(engine, rect, 7.0, ctx.accent.with_alpha(if ctx.is_dark { 0.22 } else { 0.11 }));
+            fill_rrect(
+                engine,
+                rect,
+                7.0,
+                ctx.accent.with_alpha(if ctx.is_dark { 0.22 } else { 0.11 }),
+            );
         } else if hovered {
             fill_rrect(engine, rect, 7.0, ctx.subtle_fill());
         }
         let indent = rect.x + 8.0 + depth as f32 * 16.0;
         if has_children {
-            let ic = if expanded { Icon::ChevronDown } else { Icon::ChevronRight };
+            let ic = if expanded {
+                Icon::ChevronDown
+            } else {
+                Icon::ChevronRight
+            };
             if let Ok(b) = engine.brush(ctx.txt_secondary()) {
-                draw_icon(&engine.d2d_dc, &engine.d2d_factory, ic, indent + 5.0, rect.center_y(), 9.0, 1.6, &b);
+                draw_icon(
+                    &engine.d2d_dc,
+                    &engine.d2d_factory,
+                    ic,
+                    indent + 5.0,
+                    rect.center_y(),
+                    9.0,
+                    1.6,
+                    &b,
+                );
             }
         }
-        let fg = if selected { ctx.accent } else { ctx.txt_primary() };
-        if let Ok(b) = engine.brush(if selected { ctx.accent } else { ctx.txt_secondary() }) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, icon, indent + 20.0, rect.center_y(), 13.0, 1.6, &b);
+        let fg = if selected {
+            ctx.accent
+        } else {
+            ctx.txt_primary()
+        };
+        if let Ok(b) = engine.brush(if selected {
+            ctx.accent
+        } else {
+            ctx.txt_secondary()
+        }) {
+            draw_icon(
+                &engine.d2d_dc,
+                &engine.d2d_factory,
+                icon,
+                indent + 20.0,
+                rect.center_y(),
+                13.0,
+                1.6,
+                &b,
+            );
         }
         draw_text(
             engine,
             label,
-            Rect::new(indent + 32.0, rect.y, (rect.right() - indent - 38.0).max(20.0), rect.h),
+            Rect::new(
+                indent + 32.0,
+                rect.y,
+                (rect.right() - indent - 38.0).max(20.0),
+                rect.h,
+            ),
             11.5,
-            if selected { DWRITE_FONT_WEIGHT_SEMI_BOLD } else { DWRITE_FONT_WEIGHT_MEDIUM },
+            if selected {
+                DWRITE_FONT_WEIGHT_SEMI_BOLD
+            } else {
+                DWRITE_FONT_WEIGHT_MEDIUM
+            },
             fg,
             DWRITE_TEXT_ALIGNMENT_LEADING,
             DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
@@ -673,10 +1002,26 @@ pub struct GlassSplitHandle;
 
 impl GlassSplitHandle {
     /// SwiftUI `HSplitView` / `VSplitView` subtle divider handle that highlights on hover/drag.
-    pub fn draw_vertical(engine: &GlassEngine, ctx: &GlassContext, x: f32, y: f32, h: f32, active: bool) {
-        fill_rect(engine, Rect::new(x, y, 1.0, h), if active { ctx.accent } else { ctx.separator() });
+    pub fn draw_vertical(
+        engine: &GlassEngine,
+        ctx: &GlassContext,
+        x: f32,
+        y: f32,
+        h: f32,
+        active: bool,
+    ) {
+        fill_rect(
+            engine,
+            Rect::new(x, y, 1.0, h),
+            if active { ctx.accent } else { ctx.separator() },
+        );
         if active {
-            fill_rrect(engine, Rect::new(x - 1.5, y + h * 0.5 - 18.0, 4.0, 36.0), 2.0, ctx.accent);
+            fill_rrect(
+                engine,
+                Rect::new(x - 1.5, y + h * 0.5 - 18.0, 4.0, 36.0),
+                2.0,
+                ctx.accent,
+            );
         }
     }
 }

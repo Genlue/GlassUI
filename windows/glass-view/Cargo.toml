@@ -1,0 +1,17 @@
+[package]
+name = "glass-view"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Declarative retained-view runtime (state, layout, hit-testing, animation, render bridge, host) for GlassUI on Windows"
+
+[lib]
+name = "glass_view"
+path = "src/lib.rs"
+
+[dependencies]
+glass-core = { path = "../glass-core" }
+glass-win = { path = "../glass-win" }
+glass-ui = { path = "../glass-ui" }
+windows = { workspace = true }
+windows-core = "0.61.2"

@@ -75,7 +75,11 @@ impl ScrollbarState {
         }
         let want_vis = self.hovered || self.dragging || self.visible_timer > 0.0;
         self.opacity.target = if want_vis { 1.0 } else { 0.0 };
-        self.expand.target = if self.hovered || self.dragging { 1.0 } else { 0.0 };
+        self.expand.target = if self.hovered || self.dragging {
+            1.0
+        } else {
+            0.0
+        };
 
         let op_p = if want_vis {
             SpringParams::new(0.95, 0.14) // snappy fade in
@@ -150,7 +154,9 @@ impl GlassScrollbar {
         max_scroll: f32,
         content_height: f32,
     ) {
-        let Some((track, thumb)) = state.compute_geometry(viewport, scroll_y, max_scroll, content_height) else {
+        let Some((track, thumb)) =
+            state.compute_geometry(viewport, scroll_y, max_scroll, content_height)
+        else {
             return;
         };
         let op = state.opacity.value.clamp(0.0, 1.0);

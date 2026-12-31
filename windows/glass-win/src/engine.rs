@@ -1,22 +1,23 @@
 //! Native Windows D3D11 + Direct2D + DirectWrite + HLSL Liquid Glass engine.
 
+use std::cell::{Cell, RefCell};
 use std::ffi::CString;
 use std::path::Path;
 
 use glass_core::{
-    AppleGlassEdgeParams, AutoContrastCB, BloomStrokeCB, BlurCB, ColorF, GlassLensCB,
-    GlassUnionCB, LiquidGlass, LiquidGlassTokens, Rect, ShadowCB, TopPyramidCB,
+    AppleGlassEdgeParams, AutoContrastCB, BloomStrokeCB, BlurCB, ColorF, GlassLensCB, GlassUnionCB,
+    LiquidGlass, LiquidGlassTokens, Rect, ShadowCB, TopPyramidCB,
 };
 use windows::core::{Interface, Result, HSTRING};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
+    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_RECT_F,
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1CreateFactory, ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext, ID2D1Factory1,
-    ID2D1SolidColorBrush, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_TARGET,
-    D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+    ID2D1SolidColorBrush, D2D1_ANTIALIAS_MODE_ALIASED, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
 };
 use windows::Win32::Graphics::Direct3D::Fxc::{D3DCompile, D3DCOMPILE_OPTIMIZATION_LEVEL3};
 use windows::Win32::Graphics::Direct3D::{
@@ -28,26 +29,21 @@ use windows::Win32::Graphics::Direct3D11::{
     ID3D11PixelShader, ID3D11RasterizerState, ID3D11RenderTargetView, ID3D11SamplerState,
     ID3D11ShaderResourceView, ID3D11Texture2D, ID3D11VertexShader, D3D11_BIND_CONSTANT_BUFFER,
     D3D11_BLEND_DESC, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD,
-    D3D11_COLOR_WRITE_ENABLE_ALL, D3D11_COMPARISON_ALWAYS,
+    D3D11_BUFFER_DESC, D3D11_COLOR_WRITE_ENABLE_ALL, D3D11_COMPARISON_ALWAYS,
     D3D11_CPU_ACCESS_READ, D3D11_CPU_ACCESS_WRITE, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
     D3D11_CULL_NONE, D3D11_FILL_SOLID, D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_MAPPED_SUBRESOURCE,
-    D3D11_MAP_READ, D3D11_MAP_WRITE_DISCARD, D3D11_RASTERIZER_DESC,
-    D3D11_RENDER_TARGET_BLEND_DESC, D3D11_SAMPLER_DESC, D3D11_SDK_VERSION,
-    D3D11_TEXTURE2D_DESC, D3D11_TEXTURE_ADDRESS_CLAMP,
-    D3D11_USAGE_DYNAMIC, D3D11_USAGE_STAGING, D3D11_VIEWPORT, D3D11_BUFFER_DESC,
+    D3D11_MAP_READ, D3D11_MAP_WRITE_DISCARD, D3D11_RASTERIZER_DESC, D3D11_RENDER_TARGET_BLEND_DESC,
+    D3D11_SAMPLER_DESC, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_TEXTURE_ADDRESS_CLAMP,
+    D3D11_USAGE_DYNAMIC, D3D11_USAGE_STAGING, D3D11_VIEWPORT,
 };
 use windows::Win32::Graphics::Dxgi::{
-    IDXGIDevice, IDXGIFactory2, IDXGISurface, IDXGISwapChain1, DXGI_PRESENT,
-    DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG,
-    DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT,
+    IDXGIDevice, IDXGIFactory2, IDXGISurface, IDXGISwapChain1, DXGI_PRESENT, DXGI_SCALING_STRETCH,
+    DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_DISCARD,
+    DXGI_USAGE_RENDER_TARGET_OUTPUT,
 };
-use windows::Win32::System::WinRT::Composition::{
-    ICompositorDesktopInterop, ICompositorInterop,
-};
+use windows::Win32::System::WinRT::Composition::{ICompositorDesktopInterop, ICompositorInterop};
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
-use windows::UI::Composition::{
-    Compositor, CompositionStretch, ContainerVisual, SpriteVisual,
-};
+use windows::UI::Composition::{CompositionStretch, Compositor, ContainerVisual, SpriteVisual};
 use windows_numerics::{Vector2, Vector3};
 
 use crate::smooth_liquid::{
@@ -88,10 +84,7 @@ fn compile_shader(source: &str, entry: &str, target: &str) -> Result<ID3DBlob> {
     if let Err(e) = res {
         if let Some(err) = err_blob {
             let msg = unsafe {
-                std::slice::from_raw_parts(
-                    err.GetBufferPointer() as *const u8,
-                    err.GetBufferSize(),
-                )
+                std::slice::from_raw_parts(err.GetBufferPointer() as *const u8, err.GetBufferSize())
             };
             eprintln!(
                 "HLSL compile error ({target}): {}",
@@ -135,6 +128,161 @@ fn upload_cb<T: Copy>(ctx: &ID3D11DeviceContext, buf: &ID3D11Buffer, value: &T) 
     }
 }
 
+/// Which Direct2D target an active recording session owns.
+///
+/// Glass components are only allowed to paint their own text/icon layer on the
+/// swap-chain backbuffer. Page content is recorded into an offscreen target first.
+/// Keeping this distinction in the engine turns a previously silent visual bug
+/// (a control calling `begin_d2d(None, None)` while the page is being recorded)
+/// into an immediate, actionable panic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum D2dLayer {
+    /// Swap-chain backbuffer / glass compositing layer.
+    Backbuffer,
+    /// Any offscreen `GpuTarget` (for example `pool.page`, `pool.mask`).
+    Offscreen,
+}
+
+impl D2dLayer {
+    #[inline]
+    fn of(target: Option<&GpuTarget>) -> Self {
+        if target.is_some() {
+            Self::Offscreen
+        } else {
+            Self::Backbuffer
+        }
+    }
+}
+
+/// Pure state machine behind the render-phase guard (unit-testable without a GPU).
+#[derive(Debug, Default)]
+struct D2dPhaseState {
+    active: Cell<Option<D2dLayer>>,
+    depth: Cell<u32>,
+}
+
+impl D2dPhaseState {
+    /// Returns true when a real D2D session must be opened, false for a legal nested
+    /// backbuffer overlay (for example a child control drawn inside a clipped card/sheet).
+    fn begin(&self, requested: D2dLayer) -> std::result::Result<bool, String> {
+        match (self.active.get(), requested) {
+            (None, layer) => {
+                self.active.set(Some(layer));
+                self.depth.set(1);
+                Ok(true)
+            }
+            // Backbuffer nesting is reference-counted so controls can compose inside an
+            // enclosing clip / opacity / content-closure session.
+            (Some(D2dLayer::Backbuffer), D2dLayer::Backbuffer) => {
+                self.depth.set(self.depth.get().saturating_add(1));
+                Ok(false)
+            }
+            (Some(active), layer) => Err(format!(
+                "D2D render-phase violation: begin_d2d({layer:?}) while a {active:?} layer is still recording. \
+                 Offscreen page/mask recordings cannot be redirected or nested; finish the outer session with \
+                 end_d2d() first. Record page content, end_d2d(), blit/prepare the backdrop, then draw glass controls."
+            )),
+        }
+    }
+
+    /// Returns true when the real D2D session must be closed.
+    fn end(&self) -> std::result::Result<bool, String> {
+        match self.active.get() {
+            Some(_) => {
+                let depth = self.depth.get().max(1);
+                if depth > 1 {
+                    self.depth.set(depth - 1);
+                    Ok(false)
+                } else {
+                    self.active.set(None);
+                    self.depth.set(0);
+                    Ok(true)
+                }
+            }
+            None => Err(
+                "D2D render-phase violation: end_d2d() called without a matching begin_d2d()."
+                    .into(),
+            ),
+        }
+    }
+}
+
+/// Returns the panic message for a `blur_pass()` issued while `active` is still recording.
+/// `blur_pass` switches the D3D/D2D render target, so both backbuffer and offscreen
+/// recordings must be closed with `end_d2d()` first. Kept separate from the GPU call so the
+/// guard is unit-testable on machines without a Direct3D device.
+fn blur_phase_error(active: Option<D2dLayer>) -> Option<String> {
+    active.map(|layer| {
+        format!(
+            "blur_pass() called while a {layer:?} Direct2D recording is still active: call end_d2d() before blur_pass() \
+             (blur_pass switches the D3D/D2D render target and would silently discard the active layer)."
+        )
+    })
+}
+
+/// Intersects two optional dp-space clip rectangles.
+///
+/// A non-empty intersection is `Some(rect)`. An **empty** intersection is still
+/// `Some(empty)` (zero width / height) so "clipped to nothing" is never confused with
+/// "unclipped" (`None`); an empty clip must keep clipping everything away.
+fn clip_intersect(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            let x0 = a.x.max(b.x);
+            let y0 = a.y.max(b.y);
+            let x1 = a.right().min(b.right());
+            let y1 = a.bottom().min(b.bottom());
+            Some(Rect::new(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)))
+        }
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    }
+}
+
+/// Converts a dp-space backbuffer clip into a D3D11 scissor rectangle in physical pixels,
+/// clamped to the `width` × `height` backbuffer. An empty/degenerate clip yields an empty
+/// scissor rect (`left == right` or `top == bottom`), which discards every pixel.
+fn clip_to_scissor(clip: Rect, dpi_scale: f32, width: u32, height: u32) -> windows::Win32::Foundation::RECT {
+    let s = if dpi_scale.is_finite() && dpi_scale > 0.0 { dpi_scale } else { 1.0 };
+    let wf = width as f32;
+    let hf = height as f32;
+    let x0 = (clip.x * s).floor().clamp(0.0, wf);
+    let y0 = (clip.y * s).floor().clamp(0.0, hf);
+    let x1 = (clip.right() * s).ceil().clamp(0.0, wf);
+    let y1 = (clip.bottom() * s).ceil().clamp(0.0, hf);
+    let left = x0 as i32;
+    let top = y0 as i32;
+    let right = (x1 as i32).max(left);
+    let bottom = (y1 as i32).max(top);
+    windows::Win32::Foundation::RECT {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
+/// Converts a dp-space backbuffer clip into a Direct2D axis-aligned clip rect (DIPs == dp
+/// because the device context DPI equals the engine DPI), clamped to the backbuffer size
+/// (`width` / `height` in physical pixels). A degenerate clip collapses to a zero-area rect
+/// at the clamped origin, which Direct2D accepts and which clips all drawing away.
+fn clip_to_d2d(clip: Rect, dpi_scale: f32, width: u32, height: u32) -> D2D_RECT_F {
+    let s = if dpi_scale.is_finite() && dpi_scale > 0.0 { dpi_scale } else { 1.0 };
+    let vw = (width as f32) / s;
+    let vh = (height as f32) / s;
+    let left = clip.x.clamp(0.0, vw);
+    let top = clip.y.clamp(0.0, vh);
+    let right = clip.right().clamp(0.0, vw).max(left);
+    let bottom = clip.bottom().clamp(0.0, vh).max(top);
+    D2D_RECT_F {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
 /// Core hardware-accelerated Liquid Glass engine backed by D3D11 + Direct2D + DirectWrite.
 pub struct GlassEngine {
     pub d3d_device: ID3D11Device,
@@ -158,8 +306,6 @@ pub struct GlassEngine {
     /// Per-texture view cache for the flip-model swap chain's alternating back buffers
     /// (keyed by raw texture pointer so each buffer allocates its views only once).
     backbuffer_cache: Vec<(usize, ID3D11Texture2D, ID3D11RenderTargetView, ID2D1Bitmap1)>,
-    /// The buffer handed to the compositor by the most recent `Present` (source for `capture_png`).
-    last_presented_tex: Option<ID3D11Texture2D>,
 
     pub d2d_factory: ID2D1Factory1,
     pub d2d_device: ID2D1Device,
@@ -184,6 +330,9 @@ pub struct GlassEngine {
 
     sampler_linear: ID3D11SamplerState,
     rasterizer: ID3D11RasterizerState,
+    /// Scissor-enabled twin of `rasterizer`, bound by every backbuffer D3D draw while a clip
+    /// is active (`ScissorEnable: true`, same fill/cull as `rasterizer`).
+    rasterizer_scissor: ID3D11RasterizerState,
     blend_opaque: ID3D11BlendState,
     blend_premul: ID3D11BlendState,
     blend_additive: ID3D11BlendState,
@@ -208,6 +357,18 @@ pub struct GlassEngine {
     pub sidebar_frost_dp: f32,
     /// When `true` (default), all in-app glass uses Smooth-U's `meniscusDeflect` + `aberrateSample`.
     pub use_smooth_optics: bool,
+    /// Tracks the currently recording Direct2D target so components cannot silently
+    /// steal an in-progress page recording.
+    d2d_phase: D2dPhaseState,
+    /// Active backbuffer clip in logical dp (`None` = unclipped). Applies to every D3D draw
+    /// that targets the backbuffer (via the scissor rasterizer) and to every Direct2D
+    /// session opened on the backbuffer (via `PushAxisAlignedClip`). Offscreen targets
+    /// (`pool.page`, `pool.mask`, ...) are never clipped by it.
+    clip: Cell<Option<Rect>>,
+    /// Saved clips for nested [`GlassEngine::push_clip`] / [`GlassEngine::pop_clip`] pairs.
+    clip_stack: RefCell<Vec<Option<Rect>>>,
+    /// `true` while the active outermost Direct2D session pushed the clip onto `d2d_dc`.
+    d2d_clip_pushed: Cell<bool>,
 }
 
 impl GlassEngine {
@@ -245,7 +406,10 @@ impl GlassEngine {
             Height: height,
             Format: DXGI_FORMAT_B8G8R8A8_UNORM,
             Stereo: false.into(),
-            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
             BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
             BufferCount: 2,
             Scaling: DXGI_SCALING_STRETCH,
@@ -253,7 +417,8 @@ impl GlassEngine {
             AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
             Flags: 0,
         };
-        let swapchain = unsafe { factory.CreateSwapChainForComposition(&d3d_device, &sc_desc, None)? };
+        let swapchain =
+            unsafe { factory.CreateSwapChainForComposition(&d3d_device, &sc_desc, None)? };
 
         // Bind swapchain via Windows.UI.Composition verbatim like `Smooth-U`'s `Glass::Liquid`:
         // - Bottom layer: independent `SmoothGlass` (`GpuLens` + own `IDXGISwapChain1`, `Present(0, 0)`)
@@ -342,29 +507,77 @@ impl GlassEngine {
         };
 
         let mut vs_fullscreen = None;
-        unsafe { d3d_device.CreateVertexShader(blob_slice(&vs_blob), None, Some(&mut vs_fullscreen))? };
+        unsafe {
+            d3d_device.CreateVertexShader(blob_slice(&vs_blob), None, Some(&mut vs_fullscreen))?
+        };
         let mut ps_blur = None;
-        unsafe { d3d_device.CreatePixelShader(blob_slice(&ps_blur_blob), None, Some(&mut ps_blur))? };
+        unsafe {
+            d3d_device.CreatePixelShader(blob_slice(&ps_blur_blob), None, Some(&mut ps_blur))?
+        };
         let mut ps_copy = None;
-        unsafe { d3d_device.CreatePixelShader(blob_slice(&ps_copy_blob), None, Some(&mut ps_copy))? };
+        unsafe {
+            d3d_device.CreatePixelShader(blob_slice(&ps_copy_blob), None, Some(&mut ps_copy))?
+        };
         let mut ps_lens = None;
-        unsafe { d3d_device.CreatePixelShader(blob_slice(&ps_lens_blob), None, Some(&mut ps_lens))? };
+        unsafe {
+            d3d_device.CreatePixelShader(blob_slice(&ps_lens_blob), None, Some(&mut ps_lens))?
+        };
         let mut ps_stroke = None;
-        unsafe { d3d_device.CreatePixelShader(blob_slice(&ps_stroke_blob), None, Some(&mut ps_stroke))? };
+        unsafe {
+            d3d_device.CreatePixelShader(blob_slice(&ps_stroke_blob), None, Some(&mut ps_stroke))?
+        };
         let mut ps_shadow = None;
-        unsafe { d3d_device.CreatePixelShader(blob_slice(&ps_shadow_blob), None, Some(&mut ps_shadow))? };
+        unsafe {
+            d3d_device.CreatePixelShader(blob_slice(&ps_shadow_blob), None, Some(&mut ps_shadow))?
+        };
         let mut ps_auto_contrast = None;
-        unsafe { d3d_device.CreatePixelShader(blob_slice(&ps_ac_blob), None, Some(&mut ps_auto_contrast))? };
+        unsafe {
+            d3d_device.CreatePixelShader(
+                blob_slice(&ps_ac_blob),
+                None,
+                Some(&mut ps_auto_contrast),
+            )?
+        };
         let mut ps_top_pyramid = None;
-        unsafe { d3d_device.CreatePixelShader(blob_slice(&ps_pyr_blob), None, Some(&mut ps_top_pyramid))? };
+        unsafe {
+            d3d_device.CreatePixelShader(
+                blob_slice(&ps_pyr_blob),
+                None,
+                Some(&mut ps_top_pyramid),
+            )?
+        };
         let mut ps_sidebar_pyramid = None;
-        unsafe { d3d_device.CreatePixelShader(blob_slice(&ps_spyr_blob), None, Some(&mut ps_sidebar_pyramid))? };
+        unsafe {
+            d3d_device.CreatePixelShader(
+                blob_slice(&ps_spyr_blob),
+                None,
+                Some(&mut ps_sidebar_pyramid),
+            )?
+        };
         let mut ps_glass_union = None;
-        unsafe { d3d_device.CreatePixelShader(blob_slice(&ps_union_blob), None, Some(&mut ps_glass_union))? };
+        unsafe {
+            d3d_device.CreatePixelShader(
+                blob_slice(&ps_union_blob),
+                None,
+                Some(&mut ps_glass_union),
+            )?
+        };
         let mut ps_bloom_union = None;
-        unsafe { d3d_device.CreatePixelShader(blob_slice(&ps_bloom_union_blob), None, Some(&mut ps_bloom_union))? };
+        unsafe {
+            d3d_device.CreatePixelShader(
+                blob_slice(&ps_bloom_union_blob),
+                None,
+                Some(&mut ps_bloom_union),
+            )?
+        };
         let mut ps_shadow_union = None;
-        unsafe { d3d_device.CreatePixelShader(blob_slice(&ps_shadow_union_blob), None, Some(&mut ps_shadow_union))? };
+        unsafe {
+            d3d_device.CreatePixelShader(
+                blob_slice(&ps_shadow_union_blob),
+                None,
+                Some(&mut ps_shadow_union),
+            )?
+        };
 
         // Linear clamp sampler
         let samp_desc = D3D11_SAMPLER_DESC {
@@ -396,6 +609,15 @@ impl GlassEngine {
         };
         let mut rasterizer = None;
         unsafe { d3d_device.CreateRasterizerState(&rast_desc, Some(&mut rasterizer))? };
+        // Scissor-enabled twin used whenever a backbuffer clip is active.
+        let rast_desc_scissor = D3D11_RASTERIZER_DESC {
+            ScissorEnable: true.into(),
+            ..rast_desc
+        };
+        let mut rasterizer_scissor = None;
+        unsafe {
+            d3d_device.CreateRasterizerState(&rast_desc_scissor, Some(&mut rasterizer_scissor))?
+        };
 
         let make_blend = |enable: bool, src, dst, src_a, dst_a| -> Result<ID3D11BlendState> {
             let mut desc = D3D11_BLEND_DESC::default();
@@ -414,7 +636,13 @@ impl GlassEngine {
             Ok(bs.unwrap())
         };
 
-        let blend_opaque = make_blend(false, D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_ONE)?;
+        let blend_opaque = make_blend(
+            false,
+            D3D11_BLEND_ONE,
+            D3D11_BLEND_ONE,
+            D3D11_BLEND_ONE,
+            D3D11_BLEND_ONE,
+        )?;
         let blend_premul = make_blend(
             true,
             D3D11_BLEND_ONE,
@@ -457,7 +685,6 @@ impl GlassEngine {
             backbuffer_rtv: None,
             backbuffer_d2d: None,
             backbuffer_cache: Vec::new(),
-            last_presented_tex: None,
             d2d_factory,
             d2d_device,
             d2d_dc,
@@ -477,6 +704,7 @@ impl GlassEngine {
             ps_shadow_union: ps_shadow_union.unwrap(),
             sampler_linear: sampler_linear.unwrap(),
             rasterizer: rasterizer.unwrap(),
+            rasterizer_scissor: rasterizer_scissor.unwrap(),
             blend_opaque,
             blend_premul,
             blend_additive,
@@ -495,14 +723,24 @@ impl GlassEngine {
             smooth_liquid: crate::smooth_liquid::Liquid::default(),
             sidebar_frost_dp: LiquidGlassTokens::SIDEBAR_LOCKED_FROST_DP,
             use_smooth_optics: true,
+            d2d_phase: D2dPhaseState::default(),
+            clip: Cell::new(None),
+            clip_stack: RefCell::new(Vec::new()),
+            d2d_clip_pushed: Cell::new(false),
         };
         engine.create_backbuffer_views()?;
         Ok(engine)
     }
 
-    fn make_backbuffer_views(&self, tex: &ID3D11Texture2D) -> Result<(ID3D11RenderTargetView, ID2D1Bitmap1)> {
+    fn make_backbuffer_views(
+        &self,
+        tex: &ID3D11Texture2D,
+    ) -> Result<(ID3D11RenderTargetView, ID2D1Bitmap1)> {
         let mut rtv: Option<ID3D11RenderTargetView> = None;
-        unsafe { self.d3d_device.CreateRenderTargetView(tex, None, Some(&mut rtv))? };
+        unsafe {
+            self.d3d_device
+                .CreateRenderTargetView(tex, None, Some(&mut rtv))?
+        };
         let surface: IDXGISurface = tex.cast()?;
         let props = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
@@ -514,7 +752,10 @@ impl GlassEngine {
             bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
             colorContext: std::mem::ManuallyDrop::new(None),
         };
-        let d2d_bmp = unsafe { self.d2d_dc.CreateBitmapFromDxgiSurface(&surface, Some(&props))? };
+        let d2d_bmp = unsafe {
+            self.d2d_dc
+                .CreateBitmapFromDxgiSurface(&surface, Some(&props))?
+        };
         Ok((rtv.unwrap(), d2d_bmp))
     }
 
@@ -558,6 +799,10 @@ impl GlassEngine {
         if width == self.width && height == self.height && (dpi - self.dpi).abs() < 0.1 {
             return Ok(());
         }
+        assert!(
+            self.d2d_phase.active.get().is_none(),
+            "resize() called while a Direct2D layer is recording"
+        );
         unsafe {
             self.d2d_dc.SetTarget(None);
             self.d3d_ctx.OMSetRenderTargets(None, None);
@@ -567,10 +812,14 @@ impl GlassEngine {
         self.backbuffer_rtv = None;
         self.backbuffer_tex = None;
         self.backbuffer_cache.clear();
-        self.last_presented_tex = None;
         unsafe {
-            self.swapchain
-                .ResizeBuffers(2, width, height, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SWAP_CHAIN_FLAG(0))?;
+            self.swapchain.ResizeBuffers(
+                2,
+                width,
+                height,
+                DXGI_FORMAT_B8G8R8A8_UNORM,
+                DXGI_SWAP_CHAIN_FLAG(0),
+            )?;
         }
         self.width = width;
         self.height = height;
@@ -603,7 +852,13 @@ impl GlassEngine {
         unsafe { self.d3d_ctx.ClearRenderTargetView(rtv, &rgba) };
     }
 
-    fn bind_fullscreen_base(&self, target: &ID3D11RenderTargetView, w: u32, h: u32, blend: &ID3D11BlendState) {
+    fn bind_fullscreen_base(
+        &self,
+        target: &ID3D11RenderTargetView,
+        w: u32,
+        h: u32,
+        blend: &ID3D11BlendState,
+    ) {
         let vp = D3D11_VIEWPORT {
             TopLeftX: 0.0,
             TopLeftY: 0.0,
@@ -614,14 +869,50 @@ impl GlassEngine {
         };
         unsafe {
             self.d2d_dc.SetTarget(None);
-            self.d3d_ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            self.d3d_ctx
+                .IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             self.d3d_ctx.IASetInputLayout(None);
             self.d3d_ctx.VSSetShader(&self.vs_fullscreen, None);
-            self.d3d_ctx.RSSetState(&self.rasterizer);
+            // Backbuffer draws honor the active clip (scissor); offscreen passes and an
+            // unclipped backbuffer use the plain scissor-disabled rasterizer.
+            self.apply_rasterizer_for_target(target);
             self.d3d_ctx.RSSetViewports(Some(&[vp]));
-            self.d3d_ctx.PSSetSamplers(0, Some(&[Some(self.sampler_linear.clone())]));
+            self.d3d_ctx
+                .PSSetSamplers(0, Some(&[Some(self.sampler_linear.clone())]));
             self.d3d_ctx.OMSetBlendState(blend, None, 0xFFFF_FFFF);
-            self.d3d_ctx.OMSetRenderTargets(Some(&[Some(target.clone())]), None);
+            self.d3d_ctx
+                .OMSetRenderTargets(Some(&[Some(target.clone())]), None);
+        }
+    }
+
+    /// Returns `true` when `target` is the swap-chain backbuffer render target view.
+    fn is_backbuffer_target(&self, target: &ID3D11RenderTargetView) -> bool {
+        self.backbuffer_rtv
+            .as_ref()
+            .map(|rtv| rtv.as_raw() == target.as_raw())
+            .unwrap_or(false)
+    }
+
+    /// Binds the rasterizer state (and scissor rect) that matches the active clip for a draw
+    /// into `target`: scissor-enabled with the clip rect for backbuffer draws while clipped,
+    /// plain scissor-disabled otherwise. Call before every D3D draw to the backbuffer.
+    fn apply_rasterizer_for_target(&self, target: &ID3D11RenderTargetView) {
+        let scissor = if self.is_backbuffer_target(target) {
+            self.clip.get()
+        } else {
+            None
+        };
+        unsafe {
+            match scissor {
+                Some(clip) => {
+                    let sc = clip_to_scissor(clip, self.dpi_scale, self.width, self.height);
+                    self.d3d_ctx.RSSetState(&self.rasterizer_scissor);
+                    self.d3d_ctx.RSSetScissorRects(Some(&[sc]));
+                }
+                None => {
+                    self.d3d_ctx.RSSetState(&self.rasterizer);
+                }
+            }
         }
     }
 
@@ -630,8 +921,78 @@ impl GlassEngine {
         unsafe { self.d3d_ctx.PSSetShaderResources(0, Some(&nulls)) };
     }
 
+    // ------------------------------------------------------------------ clip stack
+
+    /// Current backbuffer clip in logical dp (`None` = unclipped).
+    ///
+    /// While a clip is set, every D3D draw that targets the swap-chain backbuffer is
+    /// rasterized through a scissor rect, and every Direct2D session opened on the
+    /// backbuffer (`begin_d2d(None, ..)`) gets a matching `PushAxisAlignedClip` so raw
+    /// text / icons / shapes are clipped too. Offscreen targets (`pool.page`, `pool.mask`,
+    /// blur intermediates) are never affected.
+    #[inline]
+    pub fn clip(&self) -> Option<Rect> {
+        self.clip.get()
+    }
+
+    /// Replaces the backbuffer clip (`None` clears it). Nested scopes should prefer
+    /// [`Self::with_clip`] / [`Self::push_clip`] so the previous clip is restored.
+    pub fn set_clip(&self, clip: Option<Rect>) {
+        self.clip.set(clip);
+    }
+
+    /// Pushes `clip` intersected with the current clip (an empty intersection stays
+    /// clipped-to-nothing, never unclipped). Pair with [`Self::pop_clip`].
+    pub fn push_clip(&self, clip: Option<Rect>) {
+        let current = self.clip.get();
+        self.clip_stack.borrow_mut().push(current);
+        self.clip.set(clip_intersect(current, clip));
+    }
+
+    /// Restores the clip saved by the matching [`Self::push_clip`]. Extra pops are ignored.
+    pub fn pop_clip(&self) {
+        if let Some(prev) = self.clip_stack.borrow_mut().pop() {
+            self.clip.set(prev);
+        }
+    }
+
+    /// Runs `f` with `clip` intersected into the current clip and restores the previous
+    /// clip afterwards (also when `f` unwinds).
+    pub fn with_clip<R>(&self, clip: Option<Rect>, f: impl FnOnce() -> R) -> R {
+        struct ClipGuard<'a>(&'a GlassEngine);
+        impl Drop for ClipGuard<'_> {
+            fn drop(&mut self) {
+                self.0.pop_clip();
+            }
+        }
+        self.push_clip(clip);
+        let _guard = ClipGuard(self);
+        f()
+    }
+
+    /// Drops every saved clip and clears the active clip (call at frame boundaries).
+    pub fn clear_clips(&self) {
+        self.clip_stack.borrow_mut().clear();
+        self.clip.set(None);
+    }
+
     /// Begins a Direct2D drawing session on an offscreen `GpuTarget` (or backbuffer if `None`).
+    ///
+    /// # Panics
+    /// Panics when another layer is still recording, or when `end_d2d()` is mismatched.
+    /// This is intentional: silently switching targets while a page layer is being
+    /// recorded corrupts the whole layer and was the root cause of misplaced content.
+    #[track_caller]
     pub fn begin_d2d(&self, target: Option<&GpuTarget>, clear: Option<[f32; 4]>) {
+        let layer = D2dLayer::of(target);
+        let opens_session = match self.d2d_phase.begin(layer) {
+            Ok(opens_session) => opens_session,
+            Err(message) => panic!("{message}"),
+        };
+        if !opens_session {
+            // Nested backbuffer overlay: the outer session already owns the target and clip.
+            return;
+        }
         unsafe {
             self.unbind_srvs();
             self.d3d_ctx.OMSetRenderTargets(None, None);
@@ -649,14 +1010,55 @@ impl GlassEngine {
                     a: rgba[3],
                 }));
             }
+            // Backbuffer recordings inherit the active clip as a Direct2D axis-aligned
+            // clip, so raw primitives *and* component-internal text/icons are clipped to
+            // the same rectangle as the D3D scissor used by the glass passes. Offscreen
+            // targets (page / mask / blur) are never clipped.
+            self.d2d_clip_pushed.set(false);
+            if target.is_none() {
+                if let Some(clip) = self.clip.get() {
+                    let rc = clip_to_d2d(clip, self.dpi_scale, self.width, self.height);
+                    self.d2d_dc
+                        .PushAxisAlignedClip(&rc, D2D1_ANTIALIAS_MODE_ALIASED);
+                    self.d2d_clip_pushed.set(true);
+                }
+            }
         }
     }
 
+    /// Ends the current Direct2D session. Panics when no matching session is active.
+    #[track_caller]
     pub fn end_d2d(&self) {
+        // A nested backbuffer begin/end pair only adjusts the depth; the outermost pair
+        // owns the real D2D BeginDraw/EndDraw and target teardown.
+        let closes_session = match self.d2d_phase.end() {
+            Ok(closes_session) => closes_session,
+            Err(message) => panic!("{message}"),
+        };
+        if !closes_session {
+            return;
+        }
         unsafe {
+            // Pop the clip pushed by `begin_d2d` *before* EndDraw (clip/layer state must be
+            // balanced inside the BeginDraw/EndDraw pair).
+            if self.d2d_clip_pushed.replace(false) {
+                self.d2d_dc.PopAxisAlignedClip();
+            }
             let _ = self.d2d_dc.EndDraw(None, None);
             self.d2d_dc.SetTarget(None);
         }
+    }
+
+    /// Returns the layer currently being recorded, if any.
+    #[inline]
+    pub fn active_d2d_layer(&self) -> Option<D2dLayer> {
+        self.d2d_phase.active.get()
+    }
+
+    /// Returns `true` while an offscreen (page/mask/blur) layer is recording.
+    #[inline]
+    pub fn is_offscreen_recording(&self) -> bool {
+        self.d2d_phase.active.get() == Some(D2dLayer::Offscreen)
     }
 
     /// Pushes a hardware-accelerated Direct2D opacity layer (`0.0..=1.0`) for true
@@ -679,7 +1081,8 @@ impl GlassEngine {
                     bottom: f32::INFINITY,
                 },
                 geometricMask: std::mem::ManuallyDrop::new(None),
-                maskAntialiasMode: windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                maskAntialiasMode:
+                    windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
                 maskTransform: windows_numerics::Matrix3x2::identity(),
                 opacity: op,
                 opacityBrush: std::mem::ManuallyDrop::new(None),
@@ -700,6 +1103,13 @@ impl GlassEngine {
 
     /// Runs separable Gaussian blur + optional vibrancy saturation boost from `src` into `dst`.
     /// Uses `scratch` for the horizontal intermediate pass.
+    ///
+    /// # Panics
+    /// Panics when any Direct2D recording is still active (`active_d2d_layer().is_some()`),
+    /// whether it targets the backbuffer or an offscreen layer. `blur_pass` switches the D3D
+    /// render target and unbinds D2D, so an open recording would be silently corrupted.
+    /// Finish the recording with `end_d2d()` before calling this.
+    #[track_caller]
     pub fn blur_pass(
         &self,
         src: &GpuTarget,
@@ -708,6 +1118,11 @@ impl GlassEngine {
         radius_px: f32,
         saturation: f32,
     ) {
+        assert!(
+            self.active_d2d_layer().is_none(),
+            "{}",
+            blur_phase_error(self.active_d2d_layer()).unwrap_or_default()
+        );
         let sigma = (radius_px * 0.65).max(0.0);
         // Scale tap stride smoothly for wide blurs so ANY radius (0..40+ dp) stays continuous
         // on full-res targets without tap clamping or discrete half-res switching jumps.
@@ -729,8 +1144,10 @@ impl GlassEngine {
             self.bind_fullscreen_base(&dst.rtv, dst.width, dst.height, &self.blend_opaque);
             unsafe {
                 self.d3d_ctx.PSSetShader(&self.ps_copy, None);
-                self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
-                self.d3d_ctx.PSSetShaderResources(0, Some(&[Some(src.srv.clone())]));
+                self.d3d_ctx
+                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
+                self.d3d_ctx
+                    .PSSetShaderResources(0, Some(&[Some(src.srv.clone())]));
                 self.d3d_ctx.Draw(3, 0);
             }
             self.unbind_srvs();
@@ -744,11 +1161,18 @@ impl GlassEngine {
         };
         upload_cb(&self.d3d_ctx, &self.cb_blur, &cb_h);
         self.unbind_srvs();
-        self.bind_fullscreen_base(&scratch.rtv, scratch.width, scratch.height, &self.blend_opaque);
+        self.bind_fullscreen_base(
+            &scratch.rtv,
+            scratch.width,
+            scratch.height,
+            &self.blend_opaque,
+        );
         unsafe {
             self.d3d_ctx.PSSetShader(&self.ps_blur, None);
-            self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
-            self.d3d_ctx.PSSetShaderResources(0, Some(&[Some(src.srv.clone())]));
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
+            self.d3d_ctx
+                .PSSetShaderResources(0, Some(&[Some(src.srv.clone())]));
             self.d3d_ctx.Draw(3, 0);
         }
 
@@ -762,8 +1186,10 @@ impl GlassEngine {
         self.bind_fullscreen_base(&dst.rtv, dst.width, dst.height, &self.blend_opaque);
         unsafe {
             self.d3d_ctx.PSSetShader(&self.ps_blur, None);
-            self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
-            self.d3d_ctx.PSSetShaderResources(0, Some(&[Some(scratch.srv.clone())]));
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
+            self.d3d_ctx
+                .PSSetShaderResources(0, Some(&[Some(scratch.srv.clone())]));
             self.d3d_ctx.Draw(3, 0);
         }
         self.unbind_srvs();
@@ -785,7 +1211,11 @@ impl GlassEngine {
             return;
         }
         let fill = if dark { 28u8 } else { 236u8 };
-        let wall = SmoothBitmap::new(mw as u32, mh as u32, vec![fill; mw as usize * mh as usize * 4]);
+        let wall = SmoothBitmap::new(
+            mw as u32,
+            mh as u32,
+            vec![fill; mw as usize * mh as usize * 4],
+        );
         self.sidebar_mon_origin = mon_origin;
         self.sidebar_mon_size = (mw, mh);
         self.sidebar_wall = Some(wall.clone());
@@ -804,11 +1234,7 @@ impl GlassEngine {
 
     /// Patches the sidebar's full-monitor GPU texture incrementally verbatim via `LiquidGpu::patch`
     /// and updates **ONLY** the independent `GpuLens` swapchain (zero main-window redraw!).
-    pub fn patch_sidebar_liquid(
-        &mut self,
-        area: (i32, i32, i32, i32),
-        bgra: &[u8],
-    ) -> bool {
+    pub fn patch_sidebar_liquid(&mut self, area: (i32, i32, i32, i32), bgra: &[u8]) -> bool {
         let Some(wall) = self.sidebar_wall.as_ref() else {
             return false;
         };
@@ -930,13 +1356,19 @@ impl GlassEngine {
         };
         upload_cb(&self.d3d_ctx, &self.cb_blur, &cb);
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
-        let blend = if premul_blend { &self.blend_premul } else { &self.blend_opaque };
+        let blend = if premul_blend {
+            &self.blend_premul
+        } else {
+            &self.blend_opaque
+        };
         self.unbind_srvs();
         self.bind_fullscreen_base(rtv, self.width, self.height, blend);
         unsafe {
             self.d3d_ctx.PSSetShader(&self.ps_copy, None);
-            self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
-            self.d3d_ctx.PSSetShaderResources(0, Some(&[Some(src.srv.clone())]));
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
+            self.d3d_ctx
+                .PSSetShaderResources(0, Some(&[Some(src.srv.clone())]));
             self.d3d_ctx.Draw(3, 0);
         }
         self.unbind_srvs();
@@ -947,11 +1379,35 @@ impl GlassEngine {
         let k = radius_scale.clamp(0.25, 3.0);
         let s = self.dpi_scale;
         // Downsample page into half-res levels for crisp, fast 18 & 32 dp wide blurs.
-        self.blur_pass(&self.pool.page, &self.pool.pyr_tmp_a, &self.pool.pyr_18, 18.0 * s * 0.5 * k, 1.12);
-        self.blur_pass(&self.pool.pyr_18, &self.pool.pyr_tmp_a, &self.pool.pyr_32, 24.0 * s * 0.5 * k, 1.0);
+        self.blur_pass(
+            &self.pool.page,
+            &self.pool.pyr_tmp_a,
+            &self.pool.pyr_18,
+            18.0 * s * 0.5 * k,
+            1.12,
+        );
+        self.blur_pass(
+            &self.pool.pyr_18,
+            &self.pool.pyr_tmp_a,
+            &self.pool.pyr_32,
+            24.0 * s * 0.5 * k,
+            1.0,
+        );
         // Full-res crisp 8 dp & 2 dp levels.
-        self.blur_pass(&self.pool.page, &self.pool.blur_a, &self.pool.pyr_8, 8.0 * s * k, 1.15);
-        self.blur_pass(&self.pool.page, &self.pool.blur_a, &self.pool.pyr_2, 2.0 * s * k, 1.1);
+        self.blur_pass(
+            &self.pool.page,
+            &self.pool.blur_a,
+            &self.pool.pyr_8,
+            8.0 * s * k,
+            1.15,
+        );
+        self.blur_pass(
+            &self.pool.page,
+            &self.pool.blur_a,
+            &self.pool.pyr_2,
+            2.0 * s * k,
+            1.1,
+        );
     }
 
     /// Composites the top progressive blur pyramid onto the backbuffer clipped strictly to `region_dp`.
@@ -967,7 +1423,12 @@ impl GlassEngine {
         }
         let s = self.dpi_scale;
         let cb = TopPyramidCB {
-            params: [veil_height_dp * s, self.width as f32, self.height as f32, scroll_strength],
+            params: [
+                veil_height_dp * s,
+                self.width as f32,
+                self.height as f32,
+                scroll_strength,
+            ],
             flags: tint.to_array(),
         };
         upload_cb(&self.d3d_ctx, &self.cb_top_pyramid, &cb);
@@ -989,13 +1450,16 @@ impl GlassEngine {
         };
         let mut rs_state = None;
         unsafe {
-            let _ = self.d3d_device.CreateRasterizerState(&mut sc_rast as *const _, Some(&mut rs_state));
+            let _ = self
+                .d3d_device
+                .CreateRasterizerState(&mut sc_rast as *const _, Some(&mut rs_state));
             if let Some(rs) = rs_state.as_ref() {
                 self.d3d_ctx.RSSetState(rs);
             }
             self.d3d_ctx.RSSetScissorRects(Some(&[sc]));
             self.d3d_ctx.PSSetShader(&self.ps_top_pyramid, None);
-            self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_top_pyramid.clone())]));
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_top_pyramid.clone())]));
             self.d3d_ctx.PSSetShaderResources(
                 0,
                 Some(&[
@@ -1007,7 +1471,8 @@ impl GlassEngine {
                 ]),
             );
             self.d3d_ctx.Draw(3, 0);
-            self.d3d_ctx.RSSetState(&self.rasterizer);
+            // Restore the clip-aware state (plain rasterizer when unclipped).
+            self.apply_rasterizer_for_target(rtv);
         }
         self.unbind_srvs();
     }
@@ -1025,7 +1490,12 @@ impl GlassEngine {
         }
         let s = self.dpi_scale;
         let cb = TopPyramidCB {
-            params: [veil_height_dp * s, self.width as f32, self.height as f32, scroll_strength],
+            params: [
+                veil_height_dp * s,
+                self.width as f32,
+                self.height as f32,
+                scroll_strength,
+            ],
             flags: tint.to_array(),
         };
         upload_cb(&self.d3d_ctx, &self.cb_top_pyramid, &cb);
@@ -1047,13 +1517,16 @@ impl GlassEngine {
         };
         let mut rs_state = None;
         unsafe {
-            let _ = self.d3d_device.CreateRasterizerState(&mut sc_rast as *const _, Some(&mut rs_state));
+            let _ = self
+                .d3d_device
+                .CreateRasterizerState(&mut sc_rast as *const _, Some(&mut rs_state));
             if let Some(rs) = rs_state.as_ref() {
                 self.d3d_ctx.RSSetState(rs);
             }
             self.d3d_ctx.RSSetScissorRects(Some(&[sc]));
             self.d3d_ctx.PSSetShader(&self.ps_sidebar_pyramid, None);
-            self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_top_pyramid.clone())]));
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_top_pyramid.clone())]));
             self.d3d_ctx.PSSetShaderResources(
                 0,
                 Some(&[
@@ -1065,7 +1538,8 @@ impl GlassEngine {
                 ]),
             );
             self.d3d_ctx.Draw(3, 0);
-            self.d3d_ctx.RSSetState(&self.rasterizer);
+            // Restore the clip-aware state (plain rasterizer when unclipped).
+            self.apply_rasterizer_for_target(rtv);
         }
         self.unbind_srvs();
     }
@@ -1076,7 +1550,12 @@ impl GlassEngine {
             return;
         }
         let cb = TopPyramidCB {
-            params: [veil_height_dp * self.dpi_scale, self.width as f32, self.height as f32, scroll_strength],
+            params: [
+                veil_height_dp * self.dpi_scale,
+                self.width as f32,
+                self.height as f32,
+                scroll_strength,
+            ],
             flags: tint.to_array(),
         };
         upload_cb(&self.d3d_ctx, &self.cb_top_pyramid, &cb);
@@ -1085,7 +1564,8 @@ impl GlassEngine {
         self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
         unsafe {
             self.d3d_ctx.PSSetShader(&self.ps_top_pyramid, None);
-            self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_top_pyramid.clone())]));
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_top_pyramid.clone())]));
             self.d3d_ctx.PSSetShaderResources(
                 0,
                 Some(&[
@@ -1120,7 +1600,12 @@ impl GlassEngine {
             rect: r_px.to_array(),
             corner_radii: [rad; 4],
             shadow: [blur_dp * s, 0.0, offset_y_dp * s, alpha.clamp(0.0, 1.0)],
-            viewport: [self.width as f32, self.height as f32, LiquidGlassTokens::CORNER_SMOOTHING, 0.0],
+            viewport: [
+                self.width as f32,
+                self.height as f32,
+                LiquidGlassTokens::CORNER_SMOOTHING,
+                0.0,
+            ],
         };
         upload_cb(&self.d3d_ctx, &self.cb_shadow, &cb);
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
@@ -1128,7 +1613,8 @@ impl GlassEngine {
         self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
         unsafe {
             self.d3d_ctx.PSSetShader(&self.ps_shadow, None);
-            self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_shadow.clone())]));
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_shadow.clone())]));
             self.d3d_ctx.Draw(3, 0);
         }
     }
@@ -1219,17 +1705,15 @@ impl GlassEngine {
             let refr_amp = (liq.refraction / 100.0) * depth_px * 1.45;
             (depth_px, -refr_amp)
         } else {
-            (glass.refraction_height_dp * s, -(glass.refraction_amount_dp * s))
+            (
+                glass.refraction_height_dp * s,
+                -(glass.refraction_amount_dp * s),
+            )
         };
         let cb = GlassUnionCB {
             rects,
             radii,
-            meta: [
-                count as f32,
-                (smooth_k_dp * s).max(0.0),
-                meta_h,
-                meta_a,
-            ],
+            meta: [count as f32, (smooth_k_dp * s).max(0.0), meta_h, meta_a],
             tex_info: [
                 self.width as f32,
                 self.height as f32,
@@ -1277,7 +1761,8 @@ impl GlassEngine {
             self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
             unsafe {
                 self.d3d_ctx.PSSetShader(&self.ps_shadow_union, None);
-                self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
+                self.d3d_ctx
+                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
                 self.d3d_ctx.Draw(3, 0);
             }
         }
@@ -1286,8 +1771,10 @@ impl GlassEngine {
         self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
         unsafe {
             self.d3d_ctx.PSSetShader(&self.ps_glass_union, None);
-            self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
-            self.d3d_ctx.PSSetShaderResources(0, Some(&[Some(backdrop.srv.clone())]));
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
+            self.d3d_ctx
+                .PSSetShaderResources(0, Some(&[Some(backdrop.srv.clone())]));
             self.d3d_ctx.Draw(3, 0);
         }
         self.unbind_srvs();
@@ -1296,7 +1783,8 @@ impl GlassEngine {
             self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_additive);
             unsafe {
                 self.d3d_ctx.PSSetShader(&self.ps_bloom_union, None);
-                self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
+                self.d3d_ctx
+                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
                 self.d3d_ctx.Draw(3, 0);
             }
         }
@@ -1403,12 +1891,7 @@ impl GlassEngine {
                 1.0 / self.height as f32,
             ],
             corner_radii: [rad; 4],
-            params: [
-                p_h,
-                p_a,
-                if glass.depth_effect { 1.0 } else { 0.0 },
-                p_disp,
-            ],
+            params: [p_h, p_a, if glass.depth_effect { 1.0 } else { 0.0 }, p_disp],
             tint: tint.to_array(),
             apple_edge0: [
                 s,
@@ -1437,8 +1920,10 @@ impl GlassEngine {
         self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
         unsafe {
             self.d3d_ctx.PSSetShader(&self.ps_lens, None);
-            self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_lens.clone())]));
-            self.d3d_ctx.PSSetShaderResources(0, Some(&[Some(backdrop.srv.clone())]));
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_lens.clone())]));
+            self.d3d_ctx
+                .PSSetShaderResources(0, Some(&[Some(backdrop.srv.clone())]));
             self.d3d_ctx.Draw(3, 0);
         }
         self.unbind_srvs();
@@ -1459,7 +1944,8 @@ impl GlassEngine {
             self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_additive);
             unsafe {
                 self.d3d_ctx.PSSetShader(&self.ps_stroke, None);
-                self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_stroke.clone())]));
+                self.d3d_ctx
+                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_stroke.clone())]));
                 self.d3d_ctx.Draw(3, 0);
             }
         }
@@ -1501,7 +1987,8 @@ impl GlassEngine {
         self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
         unsafe {
             self.d3d_ctx.PSSetShader(&self.ps_auto_contrast, None);
-            self.d3d_ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb_auto_contrast.clone())]));
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_auto_contrast.clone())]));
             self.d3d_ctx.PSSetShaderResources(
                 0,
                 Some(&[Some(backdrop.srv.clone()), Some(self.pool.mask.srv.clone())]),
@@ -1511,52 +1998,127 @@ impl GlassEngine {
         self.unbind_srvs();
     }
 
-    /// Presents the swapchain frame (non-VSync flip present) and re-binds the new back buffer.
+    /// Presents the swapchain frame and re-binds the new back buffer.
+    ///
+    /// `vsync` selects `Present(1, 0)` (wait for vblank); `false` uses the non-blocking
+    /// `Present(0, 0)` used by the demo's 120 Hz+ loop.
+    ///
+    /// Flip-model note: this swap chain uses `DXGI_SWAP_EFFECT_FLIP_DISCARD` with two buffers.
+    /// `Present` hands the current buffer to the compositor and recycles the other one as the new
+    /// backbuffer. `GetBuffer(0)` keeps the same COM identity while its backing slot rotates, so
+    /// the frame just presented is no longer readable through `backbuffer_tex` from this point
+    /// on. Capture a frame with [`Self::capture_png`] *before* calling `present`, or let
+    /// [`Self::capture_after_present`] stage the frame and present it in one call.
     pub fn present(&mut self, vsync: bool) {
         unsafe {
-            let _ = self.swapchain.Present(if vsync { 1 } else { 0 }, DXGI_PRESENT(0));
+            let _ = self
+                .swapchain
+                .Present(if vsync { 1 } else { 0 }, DXGI_PRESENT(0));
         }
-        self.last_presented_tex = self.backbuffer_tex.clone();
         self.rebind_backbuffer();
     }
 
-    /// Copies the current backbuffer into a staging texture and saves a PNG for art review.
-    pub fn capture_png(&self, path: impl AsRef<Path>) -> Result<()> {
-        let src = self
-            .last_presented_tex
-            .as_ref()
-            .or(self.backbuffer_tex.as_ref())
-            .unwrap();
+    /// Creates a CPU-readable staging texture matching the swap-chain backbuffer.
+    fn create_capture_staging(&self) -> Result<ID3D11Texture2D> {
         let desc = D3D11_TEXTURE2D_DESC {
             Width: self.width,
             Height: self.height,
             MipLevels: 1,
             ArraySize: 1,
             Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
             Usage: D3D11_USAGE_STAGING,
             BindFlags: 0,
             CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
             MiscFlags: 0,
         };
         let mut staging: Option<ID3D11Texture2D> = None;
-        unsafe { self.d3d_device.CreateTexture2D(&desc, None, Some(&mut staging))? };
-        let staging = staging.unwrap();
         unsafe {
-            self.d3d_ctx.CopyResource(&staging, src);
+            self.d3d_device
+                .CreateTexture2D(&desc, None, Some(&mut staging))?
+        };
+        Ok(staging.unwrap())
+    }
+
+    /// Maps a staged backbuffer copy and writes it to `path` as a BGRA PNG.
+    fn write_staged_png(&self, staging: &ID3D11Texture2D, path: impl AsRef<Path>) -> Result<()> {
+        unsafe {
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
             self.d3d_ctx
-                .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+                .Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
             let row_pitch = mapped.RowPitch as usize;
             let data = std::slice::from_raw_parts(
                 mapped.pData as *const u8,
                 row_pitch * self.height as usize,
             );
             let res = write_bgra_png(path, self.width, self.height, row_pitch, data);
-            self.d3d_ctx.Unmap(&staging, 0);
+            self.d3d_ctx.Unmap(staging, 0);
             res.map_err(|_| windows::core::Error::from_win32())?;
         }
         Ok(())
+    }
+
+    /// Captures must not run while Direct2D still owns the backbuffer: D2D batches its
+    /// drawing until `EndDraw`, so the copied texture would miss the active layer.
+    #[track_caller]
+    fn assert_capture_allowed(&self, method: &str) {
+        assert!(
+            self.active_d2d_layer().is_none(),
+            "{method}() called while a {:?} Direct2D recording is still active: call end_d2d() \
+             before capturing the backbuffer.",
+            self.active_d2d_layer().unwrap()
+        );
+    }
+
+    /// Copies the current backbuffer into a staging texture and saves a PNG for art review.
+    ///
+    /// Call this after drawing the frame (and after `end_d2d()`), ideally **before**
+    /// [`Self::present`]. The swap chain uses `DXGI_SWAP_EFFECT_FLIP_DISCARD`: `Present`
+    /// recycles the drawn buffer into the next backbuffer and the just-presented frame is no
+    /// longer readable through `GetBuffer(0)` afterwards. `capture_png` therefore always reads
+    /// the current backbuffer (what was drawn since the last present). Calling it after
+    /// `present` copies the recycled backbuffer (typically the previous frame; its contents are
+    /// undefined after a flip-discard present), not the frame just presented. Hosts whose render
+    /// function must end with `present` should use [`Self::capture_after_present`] instead.
+    ///
+    /// # Panics
+    /// Panics when a Direct2D recording is still active; finish it with `end_d2d()` first.
+    #[track_caller]
+    pub fn capture_png(&self, path: impl AsRef<Path>) -> Result<()> {
+        self.assert_capture_allowed("capture_png");
+        // Never cache the presented texture: `backbuffer_tex` keeps its COM identity across
+        // `Present` while the underlying slot swaps, so the freshest readable frame is the
+        // current backbuffer, and only before it is handed to `Present`.
+        let src = self.backbuffer_tex.as_ref().unwrap();
+        let staging = self.create_capture_staging()?;
+        unsafe { self.d3d_ctx.CopyResource(&staging, src) };
+        self.write_staged_png(&staging, path)
+    }
+
+    /// Stages the current backbuffer, presents it with `present(vsync)` and saves that exact
+    /// frame to `path`.
+    ///
+    /// This is the reliable "render → present → screenshot" call for the flip-model swap chain:
+    /// the GPU copy into the staging texture is queued before `Present` recycles the buffer, so
+    /// the PNG shows the frame that was just presented even after a single frame. The frame is
+    /// always presented before the file is written; if writing fails the error is returned but
+    /// the presentation has already happened.
+    ///
+    /// # Panics
+    /// Panics when a Direct2D recording is still active; finish it with `end_d2d()` first.
+    #[track_caller]
+    pub fn capture_after_present(&mut self, path: impl AsRef<Path>, vsync: bool) -> Result<()> {
+        self.assert_capture_allowed("capture_after_present");
+        let staging = self.create_capture_staging()?;
+        {
+            let src = self.backbuffer_tex.as_ref().unwrap();
+            unsafe { self.d3d_ctx.CopyResource(&staging, src) };
+        }
+        self.present(vsync);
+        self.write_staged_png(&staging, path)
     }
 
     /// Helper to create a DirectWrite `IDWriteTextFormat` with Windows 11 native font stack.
@@ -1594,6 +2156,307 @@ impl GlassEngine {
         unsafe {
             self.dwrite
                 .CreateTextLayout(&utf16, &fmt, max_w.max(1.0), max_h.max(1.0))
+        }
+    }
+}
+
+#[cfg(test)]
+mod phase_tests {
+    use super::{blur_phase_error, D2dLayer, D2dPhaseState};
+
+    #[test]
+    fn offscreen_recording_rejects_nested_backbuffer_switch() {
+        let state = D2dPhaseState::default();
+        assert!(state.begin(D2dLayer::Offscreen).unwrap());
+        let err = state.begin(D2dLayer::Backbuffer).unwrap_err();
+        assert!(err.contains("render-phase violation"));
+        assert!(err.contains("Offscreen"));
+        // The failed switch must not corrupt the outer session.
+        assert_eq!(state.active.get(), Some(D2dLayer::Offscreen));
+        assert!(state.end().unwrap());
+        assert_eq!(state.active.get(), None);
+        assert!(state.begin(D2dLayer::Backbuffer).unwrap());
+        assert!(state.end().unwrap());
+    }
+
+    #[test]
+    fn unpaired_end_is_reported_and_nested_backbuffer_is_reference_counted() {
+        let state = D2dPhaseState::default();
+        assert!(state.end().is_err());
+        assert!(state.begin(D2dLayer::Backbuffer).unwrap());
+        // A nested glass child opens/closes its own D2D block without ending the outer one.
+        assert!(!state.begin(D2dLayer::Backbuffer).unwrap());
+        assert!(!state.end().unwrap());
+        assert_eq!(state.active.get(), Some(D2dLayer::Backbuffer));
+        // Auto-contrast masks cannot steal an in-progress backbuffer or page session.
+        assert!(state.begin(D2dLayer::Offscreen).is_err());
+        assert!(state.end().unwrap());
+        assert_eq!(state.active.get(), None);
+    }
+
+    #[test]
+    fn blur_pass_is_rejected_while_any_d2d_layer_is_recording() {
+        assert!(blur_phase_error(None).is_none());
+
+        let state = D2dPhaseState::default();
+        assert!(state.begin(D2dLayer::Backbuffer).unwrap());
+        let msg = blur_phase_error(state.active.get()).expect("active backbuffer must block blur");
+        assert!(msg.contains("Backbuffer"));
+        assert!(msg.contains("end_d2d() before blur_pass()"));
+        // A rejected blur must not end or otherwise disturb the outer recording.
+        assert_eq!(state.active.get(), Some(D2dLayer::Backbuffer));
+        assert!(state.end().unwrap());
+
+        assert!(state.begin(D2dLayer::Offscreen).unwrap());
+        let msg =
+            blur_phase_error(state.active.get()).expect("active offscreen layer must block blur");
+        assert!(msg.contains("Offscreen"));
+        assert!(msg.contains("end_d2d() before blur_pass()"));
+        assert!(state.end().unwrap());
+        assert!(blur_phase_error(state.active.get()).is_none());
+    }
+}
+
+/// Pure clip-rect math behind [`GlassEngine::with_clip`] (no GPU needed).
+#[cfg(test)]
+mod clip_tests {
+    use super::{clip_intersect, clip_to_d2d, clip_to_scissor};
+    use glass_core::Rect;
+
+    fn r(x: f32, y: f32, w: f32, h: f32) -> Rect {
+        Rect::new(x, y, w, h)
+    }
+
+    #[test]
+    fn intersect_none_keeps_the_other_side_and_empty_stays_clipped() {
+        assert_eq!(clip_intersect(None, None), None);
+        assert_eq!(clip_intersect(Some(r(1.0, 2.0, 3.0, 4.0)), None), Some(r(1.0, 2.0, 3.0, 4.0)));
+        assert_eq!(clip_intersect(None, Some(r(5.0, 6.0, 7.0, 8.0))), Some(r(5.0, 6.0, 7.0, 8.0)));
+        // overlapping rects intersect
+        assert_eq!(
+            clip_intersect(Some(r(0.0, 0.0, 100.0, 100.0)), Some(r(50.0, 20.0, 100.0, 40.0))),
+            Some(r(50.0, 20.0, 50.0, 40.0))
+        );
+        // fully disjoint -> Some(zero-area), never None ("clipped to nothing" != unclipped)
+        let empty = clip_intersect(Some(r(0.0, 0.0, 10.0, 10.0)), Some(r(50.0, 50.0, 10.0, 10.0)));
+        let empty = empty.expect("empty intersection must stay Some");
+        assert_eq!((empty.w, empty.h), (0.0, 0.0));
+        // once empty, further intersections stay empty (cannot become unclipped)
+        let still = clip_intersect(Some(empty), Some(r(-100.0, -100.0, 500.0, 500.0))).unwrap();
+        assert_eq!((still.w, still.h), (0.0, 0.0));
+        // partially overlapping edges clamp to zero size, not negative
+        let neg = clip_intersect(Some(r(0.0, 0.0, 10.0, 10.0)), Some(r(20.0, 0.0, 5.0, 10.0))).unwrap();
+        assert_eq!((neg.w, neg.h), (0.0, 10.0));
+    }
+
+    #[test]
+    fn scissor_rounds_outward_clamps_to_backbuffer_and_scales_by_dpi() {
+        // 100% DPI, in-bounds rect: floor origin, ceil far edge.
+        let s = clip_to_scissor(r(10.4, 20.6, 30.2, 9.4), 1.0, 200, 100);
+        assert_eq!((s.left, s.top, s.right, s.bottom), (10, 20, 41, 30));
+        // 150% DPI scales dp -> px.
+        let s = clip_to_scissor(r(10.0, 10.0, 20.0, 10.0), 1.5, 800, 600);
+        assert_eq!((s.left, s.top, s.right, s.bottom), (15, 15, 45, 30));
+        // Negative origin clamps to 0; overflow clamps to the backbuffer size.
+        let s = clip_to_scissor(r(-20.0, -5.0, 500.0, 500.0), 1.0, 200, 100);
+        assert_eq!((s.left, s.top, s.right, s.bottom), (0, 0, 200, 100));
+        // Zero-area clip -> zero-area scissor (draws nothing, still valid).
+        let s = clip_to_scissor(r(50.0, 50.0, 0.0, 0.0), 1.0, 200, 100);
+        assert_eq!((s.left, s.top, s.right, s.bottom), (50, 50, 50, 50));
+        // Invalid DPI falls back to 1:1 instead of producing NaN/garbage.
+        let s = clip_to_scissor(r(5.0, 5.0, 5.0, 5.0), 0.0, 100, 100);
+        assert_eq!((s.left, s.top, s.right, s.bottom), (5, 5, 10, 10));
+    }
+
+    #[test]
+    fn d2d_clip_is_dp_clamped_to_the_backbuffer_in_dips() {
+        // 150% DPI, 300x150 px backbuffer == 200x100 dp.
+        let c = clip_to_d2d(r(10.0, 20.0, 30.0, 40.0), 1.5, 300, 150);
+        assert_eq!((c.left, c.top, c.right, c.bottom), (10.0, 20.0, 40.0, 60.0));
+        // Rect spilling past the window clamps to the 200x100 dp viewport.
+        let c = clip_to_d2d(r(150.0, 80.0, 100.0, 100.0), 1.5, 300, 150);
+        assert_eq!((c.left, c.top, c.right, c.bottom), (150.0, 80.0, 200.0, 100.0));
+        // Fully outside -> zero-area rect at the clamped edge (valid, clips everything).
+        let c = clip_to_d2d(r(-50.0, -50.0, 10.0, 10.0), 1.0, 100, 100);
+        assert_eq!((c.left, c.top, c.right, c.bottom), (0.0, 0.0, 0.0, 0.0));
+        // right/bottom never fall below left/top (no inverted rect for Direct2D).
+        let c = clip_to_d2d(r(300.0, 300.0, 10.0, 10.0), 1.0, 100, 100);
+        assert_eq!((c.left, c.top, c.right, c.bottom), (100.0, 100.0, 100.0, 100.0));
+    }
+}
+
+#[cfg(test)]
+mod gpu_capture_probe {
+    use super::*;
+    use windows::core::{w, Interface};
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, WS_EX_NOREDIRECTIONBITMAP, WS_POPUP,
+    };
+
+    fn read_center_pixel(engine: &GlassEngine, tex: &ID3D11Texture2D) -> [u8; 4] {
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: 1,
+            Height: 1,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Usage: D3D11_USAGE_STAGING,
+            BindFlags: 0,
+            CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+            MiscFlags: 0,
+        };
+        let mut staging: Option<ID3D11Texture2D> = None;
+        unsafe {
+            engine
+                .d3d_device
+                .CreateTexture2D(&desc, None, Some(&mut staging))
+                .unwrap()
+        };
+        let staging = staging.unwrap();
+        let cx = engine.width / 2;
+        let cy = engine.height / 2;
+        let bx = windows::Win32::Graphics::Direct3D11::D3D11_BOX {
+            left: cx,
+            top: cy,
+            front: 0,
+            right: cx + 1,
+            bottom: cy + 1,
+            back: 1,
+        };
+        unsafe {
+            engine
+                .d3d_ctx
+                .CopySubresourceRegion(&staging, 0, 0, 0, 0, tex, 0, Some(&bx));
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+            engine
+                .d3d_ctx
+                .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
+                .unwrap();
+            let p = mapped.pData as *const u8;
+            let out = [*p, *p.add(1), *p.add(2), *p.add(3)];
+            engine.d3d_ctx.Unmap(&staging, 0);
+            out
+        }
+    }
+
+    /// Decodes the dimensions and center RGBA pixel of the PNGs written by `png.rs`, whose
+    /// zlib stream consists of uncompressed DEFLATE stored blocks.
+    fn png_center_pixel(path: &std::path::Path) -> (u32, u32, [u8; 4]) {
+        let bytes = std::fs::read(path).unwrap();
+        assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+        let (mut width, mut height) = (0u32, 0u32);
+        let mut idat: Vec<u8> = Vec::new();
+        let mut pos = 8usize;
+        while pos + 8 <= bytes.len() {
+            let len =
+                u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
+                    as usize;
+            let ctype = &bytes[pos + 4..pos + 8];
+            let data = &bytes[pos + 8..pos + 8 + len];
+            match ctype {
+                b"IHDR" => {
+                    width = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
+                    height = u32::from_be_bytes([data[4], data[5], data[6], data[7]]);
+                }
+                b"IDAT" => idat.extend_from_slice(data),
+                _ => {}
+            }
+            pos += 12 + len;
+        }
+        let mut raw: Vec<u8> = Vec::new();
+        let mut i = 2usize; // skip the zlib CMF/FLG header
+        loop {
+            let is_final = idat[i] & 1;
+            let len = u16::from_le_bytes([idat[i + 1], idat[i + 2]]) as usize;
+            raw.extend_from_slice(&idat[i + 5..i + 5 + len]);
+            i += 5 + len;
+            if is_final == 1 {
+                break;
+            }
+        }
+        let stride = 1 + width as usize * 4;
+        let cx = width as usize / 2;
+        let cy = height as usize / 2;
+        let o = cy * stride + 1 + cx * 4;
+        (width, height, [raw[o], raw[o + 1], raw[o + 2], raw[o + 3]])
+    }
+
+    /// GPU/desktop probe of flip-model buffer rotation and both capture entry points.
+    /// Ignored by default; run with
+    /// `cargo test -p glass-win --lib gpu_capture_probe -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "requires a Direct3D 11 device and a desktop window"]
+    fn flip_model_capture_reads_the_just_drawn_frame() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let hwnd = unsafe {
+            let hinstance = GetModuleHandleW(None).unwrap();
+            CreateWindowExW(
+                WS_EX_NOREDIRECTIONBITMAP,
+                w!("STATIC"),
+                w!("glass-win capture probe"),
+                WS_POPUP,
+                0,
+                0,
+                96,
+                96,
+                None,
+                None,
+                Some(hinstance.into()),
+                None,
+            )
+            .unwrap()
+        };
+        let mut engine = GlassEngine::new(hwnd, 64, 64, 96.0).unwrap();
+        let p0 = engine.backbuffer_tex.as_ref().unwrap().as_raw() as usize;
+        let path =
+            std::env::temp_dir().join(format!("glass_capture_probe_{}.png", std::process::id()));
+
+        // 1) Draw red WITHOUT presenting: capture_png must read the current backbuffer.
+        engine.clear_backbuffer([1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(
+            read_center_pixel(&engine, engine.backbuffer_tex.as_ref().unwrap()),
+            [0, 0, 255, 255]
+        );
+        engine.capture_png(&path).unwrap();
+        assert_eq!(png_center_pixel(&path), (64, 64, [255, 0, 0, 255]));
+
+        // 2) Present red. Buffer 0 keeps its COM identity (rebind is a no-op); the swap chain's
+        //    flip-discard rotation means the buffer reachable after Present is not guaranteed
+        //    to hold the frame just presented, so capture code must not cache it.
+        engine.present(false);
+        assert_eq!(
+            engine.backbuffer_tex.as_ref().unwrap().as_raw() as usize,
+            p0
+        );
+        let recycled = read_center_pixel(&engine, engine.backbuffer_tex.as_ref().unwrap());
+        println!("red present -> buffer 0 pixel read immediately = {recycled:?} (undefined/stale)");
+
+        // 3) Draw green, capture BEFORE present: capture_png yields green, never the older frame.
+        engine.clear_backbuffer([0.0, 1.0, 0.0, 1.0]);
+        engine.capture_png(&path).unwrap();
+        assert_eq!(png_center_pixel(&path), (64, 64, [0, 255, 0, 255]));
+
+        // 4) A single blue frame drawn after a state change, staged + presented + captured in
+        //    one call: the PNG must be blue (old last-presented caching needed two frames here).
+        engine.clear_backbuffer([0.0, 0.0, 1.0, 1.0]);
+        engine.capture_after_present(&path, false).unwrap();
+        assert_eq!(png_center_pixel(&path), (64, 64, [0, 0, 255, 255]));
+
+        // 5) Repeat the one-call path with a yellow frame to show it is not a one-off.
+        engine.clear_backbuffer([1.0, 1.0, 0.0, 1.0]);
+        engine.capture_after_present(&path, false).unwrap();
+        assert_eq!(png_center_pixel(&path), (64, 64, [255, 255, 0, 255]));
+
+        let _ = std::fs::remove_file(&path);
+        drop(engine);
+        unsafe {
+            let _ = DestroyWindow(hwnd);
         }
     }
 }

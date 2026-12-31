@@ -1,10 +1,11 @@
 //! Application state, hit-testing, and Q弹 spring physics for the 4-page `glass-ui` showcase.
 
 use glass_core::{
-    AppleGlassEdgeParams, ColorF, ColorMode, GlassSurfaceRole, LiquidGlassTokens, MaskTarget,
-    PressFeedback, Rect, SplitViewLayout, SpringParams, SpringValue, ThemeConfig, ACCENT_PRESETS,
+    AppleGlassEdgeParams, ChromeMetrics, ColorF, ColorMode, GlassSurfaceRole, LiquidGlassTokens,
+    MaskTarget, PressFeedback, Rect, SplitViewLayout, SpringParams, SpringValue, ThemeConfig,
+    ACCENT_PRESETS,
 };
-use glass_ui::{smooth_liquid::Liquid, ScrollbarState, TextInputState};
+use glass_ui::{smooth_liquid::Liquid, DisclosureState, ScrollbarState, TextInputState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SidebarPage {
@@ -68,7 +69,7 @@ pub enum HitTarget {
     ShowcaseIconBtn(usize),
     ShowcaseToolbarItem(usize),
     ShowcaseSlider,
-    TextField(usize),       // 0 = text, 1 = search, 2 = secure
+    TextField(usize), // 0 = text, 1 = search, 2 = secure
     SearchClear,
     SecureReveal,
     StepperMinus,
@@ -265,13 +266,12 @@ pub struct AppState {
     pub selected_list_row: usize,
     pub editor_input: TextInputState,
     pub text_inputs: [TextInputState; 3], // 0 = GlassTextField, 1 = GlassSearchField, 2 = GlassSecureField
-    pub focused_input: Option<usize>, // 0..2 = text_inputs, 3 = editor_input
+    pub focused_input: Option<usize>,     // 0..2 = text_inputs, 3 = editor_input
     pub stepper_value: i32,
     pub picker_open: bool,
     pub picker_selected: usize,
     pub picker_anim: SpringValue,
-    pub disclosure_open: bool,
-    pub disclosure_anim: SpringValue,
+    pub disclosure: DisclosureState,
     pub show_popover: bool,
     pub popover_anim: SpringValue,
     pub popover_rect: Rect,
@@ -510,7 +510,11 @@ impl AppState {
             sidebar_pill_top: SpringValue::new(108.0),
             sidebar_pill_bot: SpringValue::new(144.0),
             seg_thumb_x: SpringValue::new(0.0),
-            demo_switch_anim: [SpringValue::new(1.0), SpringValue::new(0.0), SpringValue::new(1.0)],
+            demo_switch_anim: [
+                SpringValue::new(1.0),
+                SpringValue::new(0.0),
+                SpringValue::new(1.0),
+            ],
             demo_switch_press_anim: [SpringValue::new(0.0); 3],
             demo_switch_press_hold: [0.0; 3],
             showcase_slider_val: 0.62,
@@ -533,7 +537,11 @@ impl AppState {
 
             demo_switches: [true, false, true],
             checkbox_states: [true, false, true],
-            checkbox_anim: [SpringValue::new(1.0), SpringValue::new(0.0), SpringValue::new(1.0)],
+            checkbox_anim: [
+                SpringValue::new(1.0),
+                SpringValue::new(0.0),
+                SpringValue::new(1.0),
+            ],
             radio_selected: 1,
             chip_active: 0,
             demo_tab_selected: 0,
@@ -545,7 +553,9 @@ impl AppState {
             demo_tab_stretch: 0.0,
             demo_tab_bar_rect: Rect::default(),
             selected_list_row: 0,
-            editor_input: TextInputState::new("统一通透度滑块调节全应用玻璃。\n桌面组件 0% 时无模糊，右键菜单仍保留 6dp 模糊。"),
+            editor_input: TextInputState::new(
+                "统一通透度滑块调节全应用玻璃。\n桌面组件 0% 时无模糊，右键菜单仍保留 6dp 模糊。",
+            ),
             text_inputs: [
                 TextInputState::new("液态玻璃 · Liquid Glass"),
                 TextInputState::new(""),
@@ -556,8 +566,7 @@ impl AppState {
             picker_open: false,
             picker_selected: 0,
             picker_anim: SpringValue::new(0.0),
-            disclosure_open: true,
-            disclosure_anim: SpringValue::new(1.0),
+            disclosure: DisclosureState::new(true),
             show_popover: false,
             popover_anim: SpringValue::new(0.0),
             popover_rect: Rect::default(),
@@ -895,68 +904,50 @@ impl AppState {
             LiquidGlassTokens::INSPECTOR_WIDTH_DP,
         );
 
-        let header_cy = 26.0_f32;
-        let cap_h = 34.0_f32;
-
-        // Pixel-accurate macOS 27 Traffic Lights (measured 2x Retina: 28px->14dp diam, 46px->23dp pitch, 32px->16dp left margin)
-        let d = 14.0_f32;
-        let pitch = 23.0_f32;
-        let first_cx = 16.0 + d * 0.5;
-        for i in 0..3 {
-            let cx = first_cx + i as f32 * pitch;
-            self.traffic_rects[i] = Rect::new(cx - d * 0.5, header_cy - d * 0.5, d, d);
-        }
-        let lights_right = self.traffic_rects[2].right();
-        self.traffic_group_rect = Rect::new(
-            self.traffic_rects[0].x - 6.0,
-            header_cy - 12.0,
-            lights_right - self.traffic_rects[0].x + 12.0,
-            24.0,
-        );
-
-        // Unified edge margin aligned to the sidebar toggle capsule's right margin (14 dp).
-        let chrome_edge_margin = 14.0_f32;
-
-        // Sidebar toggle glass capsule glides strictly linearly between traffic lights & sidebar top-right.
-        let toggle_w = 34.0_f32;
-        let toggle_collapsed_x = lights_right + chrome_edge_margin;
-        let toggle_expanded_x = LiquidGlassTokens::SIDEBAR_WIDTH_DP - chrome_edge_margin - toggle_w;
-        let toggle_x = toggle_collapsed_x + (toggle_expanded_x - toggle_collapsed_x) * sb_frac;
-        self.sidebar_toggle_rect = Rect::new(toggle_x, header_cy - cap_h * 0.5, toggle_w, cap_h);
-
-        // Back / Forward (`< | >`) capsule glides strictly linearly between constant endpoints (zero quadratic bow).
-        let nav_w = 66.0_f32;
-        let nav_collapsed_x = toggle_collapsed_x + toggle_w + 10.0;
-        let nav_expanded_x = LiquidGlassTokens::SIDEBAR_WIDTH_DP + chrome_edge_margin;
-        let nav_x = nav_collapsed_x + (nav_expanded_x - nav_collapsed_x) * sb_frac;
-        self.history_nav_rect = Rect::new(nav_x, header_cy - cap_h * 0.5, nav_w, cap_h);
-
-        self.header_title_x = self.history_nav_rect.right() + 14.0;
-
-        // Right-aligned chrome capsules glide smoothly with `split.content.right()` (zero snap at 120 dp!).
-        let tb_w = 114.0;
-        let right_margin = chrome_edge_margin;
-        let min_tb_x = self.header_title_x + 84.0;
-        let tb_x = (self.split.content.right() - tb_w - right_margin).max(min_tb_x);
-        self.toolbar_rect = Rect::new(tb_x, header_cy - cap_h * 0.5, tb_w, cap_h);
-        let theme_w = cap_h;
-        self.theme_toggle_rect = Rect::new(tb_x - 10.0 - theme_w, header_cy - cap_h * 0.5, theme_w, cap_h);
+        // All macOS 27 chrome geometry comes from the shared, tested `ChromeMetrics`.
+        let chrome = ChromeMetrics::for_window(w, LiquidGlassTokens::SIDEBAR_WIDTH_DP, sb_frac)
+            .with_content_right(self.split.content.right());
+        self.traffic_rects = chrome.traffic_lights();
+        self.traffic_group_rect = chrome.traffic_group();
+        self.sidebar_toggle_rect = chrome.sidebar_toggle();
+        self.history_nav_rect = chrome.history_nav();
+        self.header_title_x = chrome.header_title_x();
+        self.toolbar_rect = chrome.toolbar();
+        self.theme_toggle_rect = chrome.theme_toggle();
 
         let pw = 468.0_f32.min(w - 80.0);
         let ph = 312.0;
-        self.palette_rect = Rect::new(self.split.content.center_x() - pw * 0.5, (h - ph) * 0.34, pw, ph);
+        self.palette_rect = Rect::new(
+            self.split.content.center_x() - pw * 0.5,
+            (h - ph) * 0.34,
+            pw,
+            ph,
+        );
 
         let tw = 440.0_f32.min(self.split.content.w - 40.0).max(260.0);
         let th = 42.0;
-        self.toast_rect = Rect::new(self.split.content.center_x() - tw * 0.5, h - th - 22.0, tw, th);
-        self.toast_action_rect = Rect::new(self.toast_rect.right() - 74.0, self.toast_rect.y + 7.0, 64.0, 28.0);
+        self.toast_rect = Rect::new(
+            self.split.content.center_x() - tw * 0.5,
+            h - th - 22.0,
+            tw,
+            th,
+        );
+        self.toast_action_rect = Rect::new(
+            self.toast_rect.right() - 74.0,
+            self.toast_rect.y + 7.0,
+            64.0,
+            28.0,
+        );
 
         let mw = 216.0;
         let mh = 228.0;
         let min_mx = self.split.content.x + 12.0;
         let max_mx = (self.split.content.right() - mw - 12.0).max(min_mx);
         let mx = self.context_menu_pos.0.clamp(min_mx, max_mx);
-        let my = self.context_menu_pos.1.clamp(56.0, (h - mh - 20.0).max(56.0));
+        let my = self
+            .context_menu_pos
+            .1
+            .clamp(56.0, (h - mh - 20.0).max(56.0));
         self.menu_rect = Rect::new(mx, my, mw, mh);
 
         let sx = self.split.sidebar.x + 12.0;
@@ -966,7 +957,6 @@ impl AppState {
             self.sidebar_rects[i] = Rect::new(sx, sy, sw, 36.0);
             sy += 40.0;
         }
-
     }
 
     pub fn select_tab(&mut self, index: usize) {
@@ -1104,7 +1094,14 @@ impl AppState {
     pub fn open_mask_picker(&mut self, target: MaskTarget, dark: bool) {
         let hex = self.theme.mask_rgb(target, dark);
         let (h, s, v) = ColorF::from_hex(hex).to_hsv();
-        self.mask_picker = Some(MaskColorPicker { target, dark, h, s, v, eyedropper: false });
+        self.mask_picker = Some(MaskColorPicker {
+            target,
+            dark,
+            h,
+            s,
+            v,
+            eyedropper: false,
+        });
     }
 
     /// Writes the picker's current HSV back into its target (light or dark row).
@@ -1166,7 +1163,8 @@ impl AppState {
 
     /// Nearest tab slot for the lens's current position (used when releasing a press/drag).
     pub fn demo_tab_nearest(&self) -> usize {
-        (self.demo_tab_lens.value.round().max(0.0) as usize).min(self.demo_tab_rects.len().saturating_sub(1))
+        (self.demo_tab_lens.value.round().max(0.0) as usize)
+            .min(self.demo_tab_rects.len().saturating_sub(1))
     }
 
     /// Release commits the clicked slot (or the slot nearest the pointer after a drag); the lens
@@ -1178,11 +1176,14 @@ impl AppState {
 
     /// Currently edited role in the `参数调节` panel.
     pub fn selected_role(&self) -> GlassSurfaceRole {
-        GlassSurfaceRole::ALL[self.selected_tuning_role.min(GlassSurfaceRole::ALL.len() - 1)]
+        GlassSurfaceRole::ALL[self
+            .selected_tuning_role
+            .min(GlassSurfaceRole::ALL.len() - 1)]
     }
 
     pub fn role_slider_value(&self, role_idx: usize, slider_idx: usize) -> f32 {
-        let r = self.theme.role_specs[GlassSurfaceRole::ALL[role_idx.min(GlassSurfaceRole::COUNT - 1)] as usize];
+        let r = self.theme.role_specs
+            [GlassSurfaceRole::ALL[role_idx.min(GlassSurfaceRole::COUNT - 1)] as usize];
         match slider_idx {
             0 => (r.blur_min_dp / ROLE_BLUR_MAX_DP).clamp(0.0, 1.0),
             1 => (r.blur_max_dp / ROLE_BLUR_MAX_DP).clamp(0.0, 1.0),
@@ -1192,8 +1193,10 @@ impl AppState {
             5 => (self.theme.lens_press_scale - 1.0).clamp(0.0, 1.0),
             6 => (self.theme.lens_bounce / LENS_BOUNCE_MAX).clamp(0.0, 1.0),
             7 => self.theme.lens_squash.clamp(0.0, 1.0),
-            8 => ((self.theme.lens_refraction_height_dp - LENS_DEPTH_MIN_DP) / LENS_DEPTH_SPAN_DP).clamp(0.0, 1.0),
-            9 => ((self.theme.lens_refraction_amount_dp - LENS_REFR_MIN_DP) / LENS_REFR_SPAN_DP).clamp(0.0, 1.0),
+            8 => ((self.theme.lens_refraction_height_dp - LENS_DEPTH_MIN_DP) / LENS_DEPTH_SPAN_DP)
+                .clamp(0.0, 1.0),
+            9 => ((self.theme.lens_refraction_amount_dp - LENS_REFR_MIN_DP) / LENS_REFR_SPAN_DP)
+                .clamp(0.0, 1.0),
             10 => self.theme.pill_chromatic_aberration.clamp(0.0, 1.0),
             _ => 0.0,
         }
@@ -1201,7 +1204,13 @@ impl AppState {
 
     /// Maps a slider position to the selected role's spec. Light & dark tint endpoints move
     /// together, so the slider value is exactly what both appearances resolve to.
-    pub fn set_role_slider_from_x(&mut self, role_idx: usize, slider_idx: usize, rect: Rect, px: f32) {
+    pub fn set_role_slider_from_x(
+        &mut self,
+        role_idx: usize,
+        slider_idx: usize,
+        rect: Rect,
+        px: f32,
+    ) {
         let t = ((px - rect.x) / rect.w.max(1.0)).clamp(0.0, 1.0);
         let role = GlassSurfaceRole::ALL[role_idx.min(GlassSurfaceRole::COUNT - 1)];
         let r = &mut self.theme.role_specs[role as usize];
@@ -1225,7 +1234,9 @@ impl AppState {
             4 if role != GlassSurfaceRole::Sidebar => r.corner_radius_dp = t * ROLE_RADIUS_MAX_DP,
             // Press-lens params only apply to the `ControlLens` role.
             5 if role == GlassSurfaceRole::ControlLens => self.theme.lens_press_scale = 1.0 + t,
-            6 if role == GlassSurfaceRole::ControlLens => self.theme.lens_bounce = t * LENS_BOUNCE_MAX,
+            6 if role == GlassSurfaceRole::ControlLens => {
+                self.theme.lens_bounce = t * LENS_BOUNCE_MAX
+            }
             7 if role == GlassSurfaceRole::ControlLens => self.theme.lens_squash = t,
             8 if role == GlassSurfaceRole::ControlLens => {
                 self.theme.lens_refraction_height_dp = LENS_DEPTH_MIN_DP + t * LENS_DEPTH_SPAN_DP;
@@ -1372,7 +1383,11 @@ impl AppState {
         anim |= self.seg_thumb_x.step(dt, SpringParams::SEGMENT_SLIDE);
 
         // Metaball liquid glass fusion spring
-        self.fusion_anim.target = if self.fusion_merged { self.fusion_strength.max(0.55) } else { 0.0 };
+        self.fusion_anim.target = if self.fusion_merged {
+            self.fusion_strength.max(0.55)
+        } else {
+            0.0
+        };
         anim |= self.fusion_anim.step(dt, SpringParams::GLASS_MORPH);
 
         let toggle_p = SpringParams::TOGGLE_SWITCH;
@@ -1386,7 +1401,8 @@ impl AppState {
         let lens_bounce = self.theme.lens_bounce.clamp(0.0, 0.75);
         let lens_spring = SpringParams::swiftui(0.34, lens_bounce);
         let press_spring = SpringParams::swiftui(0.30, lens_bounce);
-        let tab_dragging = self.pointer_down && matches!(self.active_drag, HitTarget::DemoTabItem(_));
+        let tab_dragging =
+            self.pointer_down && matches!(self.active_drag, HitTarget::DemoTabItem(_));
         if tab_dragging {
             if self.demo_tab_pointer_moved {
                 // Pointer-driven: value is written by mouse moves; derive velocity for fling inertia.
@@ -1402,12 +1418,17 @@ impl AppState {
         }
         self.demo_tab_lens_prev = self.demo_tab_lens.value;
         self.demo_tab_press.target =
-            if self.pointer_down && matches!(self.pressed_target, HitTarget::DemoTabItem(_)) { 1.0 } else { 0.0 };
+            if self.pointer_down && matches!(self.pressed_target, HitTarget::DemoTabItem(_)) {
+                1.0
+            } else {
+                0.0
+            };
         anim |= self.demo_tab_press.step(dt, press_spring);
         // Jelly squash / stretch from the lens's own linear + swell velocity.
         let squash = self.theme.lens_squash.clamp(0.0, 1.0);
         self.demo_tab_stretch =
-            ((self.demo_tab_lens.velocity * 0.05 + self.demo_tab_press.velocity * 0.045) * squash).clamp(-0.28, 0.28);
+            ((self.demo_tab_lens.velocity * 0.05 + self.demo_tab_press.velocity * 0.045) * squash)
+                .clamp(-0.28, 0.28);
 
         let grab_p = SpringParams::PILL_PRESS;
         let active_tuning = if self.pointer_down {
@@ -1489,46 +1510,162 @@ impl AppState {
         }
 
         self.menu_anim.target = if self.show_context_menu { 1.0 } else { 0.0 };
-        anim |= self.menu_anim.step(dt, if self.show_context_menu { SpringParams::MENU_ENTER } else { SpringParams::MENU_EXIT });
+        anim |= self.menu_anim.step(
+            dt,
+            if self.show_context_menu {
+                SpringParams::MENU_ENTER
+            } else {
+                SpringParams::MENU_EXIT
+            },
+        );
         self.palette_anim.target = if self.show_command_palette { 1.0 } else { 0.0 };
-        anim |= self.palette_anim.step(dt, if self.show_command_palette { SpringParams::PALETTE_ENTER } else { SpringParams::PALETTE_EXIT });
+        anim |= self.palette_anim.step(
+            dt,
+            if self.show_command_palette {
+                SpringParams::PALETTE_ENTER
+            } else {
+                SpringParams::PALETTE_EXIT
+            },
+        );
 
         if self.toast_timer > 0.0 {
             self.toast_timer = (self.toast_timer - dt).max(0.0);
             anim = true;
         }
         self.toast_anim.target = if self.toast_timer > 0.0 { 1.0 } else { 0.0 };
-        anim |= self.toast_anim.step(dt, if self.toast_timer > 0.0 { SpringParams::TOAST_ENTER } else { SpringParams::TOAST_EXIT });
+        anim |= self.toast_anim.step(
+            dt,
+            if self.toast_timer > 0.0 {
+                SpringParams::TOAST_ENTER
+            } else {
+                SpringParams::TOAST_EXIT
+            },
+        );
 
         self.picker_anim.target = if self.picker_open { 1.0 } else { 0.0 };
-        anim |= self.picker_anim.step(dt, if self.picker_open { SpringParams::MENU_ENTER } else { SpringParams::MENU_EXIT });
-        self.disclosure_anim.target = if self.disclosure_open { 1.0 } else { 0.0 };
-        anim |= self.disclosure_anim.step(dt, SpringParams::DISCLOSURE);
+        anim |= self.picker_anim.step(
+            dt,
+            if self.picker_open {
+                SpringParams::MENU_ENTER
+            } else {
+                SpringParams::MENU_EXIT
+            },
+        );
+        anim |= self.disclosure.step(dt);
         self.popover_anim.target = if self.show_popover { 1.0 } else { 0.0 };
-        anim |= self.popover_anim.step(dt, if self.show_popover { SpringParams::POPUP_ENTER } else { SpringParams::POPUP_EXIT });
+        anim |= self.popover_anim.step(
+            dt,
+            if self.show_popover {
+                SpringParams::POPUP_ENTER
+            } else {
+                SpringParams::POPUP_EXIT
+            },
+        );
         self.sheet_anim.target = if self.show_sheet { 1.0 } else { 0.0 };
-        anim |= self.sheet_anim.step(dt, if self.show_sheet { SpringParams::SHEET_ENTER } else { SpringParams::SHEET_EXIT });
+        anim |= self.sheet_anim.step(
+            dt,
+            if self.show_sheet {
+                SpringParams::SHEET_ENTER
+            } else {
+                SpringParams::SHEET_EXIT
+            },
+        );
         self.alert_anim.target = if self.show_alert { 1.0 } else { 0.0 };
-        anim |= self.alert_anim.step(dt, if self.show_alert { SpringParams::ALERT_ENTER } else { SpringParams::ALERT_EXIT });
+        anim |= self.alert_anim.step(
+            dt,
+            if self.show_alert {
+                SpringParams::ALERT_ENTER
+            } else {
+                SpringParams::ALERT_EXIT
+            },
+        );
         self.confirm_anim.target = if self.show_confirm_dialog { 1.0 } else { 0.0 };
-        anim |= self.confirm_anim.step(dt, if self.show_confirm_dialog { SpringParams::SHEET_ENTER } else { SpringParams::SHEET_EXIT });
+        anim |= self.confirm_anim.step(
+            dt,
+            if self.show_confirm_dialog {
+                SpringParams::SHEET_ENTER
+            } else {
+                SpringParams::SHEET_EXIT
+            },
+        );
         self.calendar_anim.target = if self.show_calendar { 1.0 } else { 0.0 };
-        anim |= self.calendar_anim.step(dt, if self.show_calendar { SpringParams::MENU_ENTER } else { SpringParams::MENU_EXIT });
+        anim |= self.calendar_anim.step(
+            dt,
+            if self.show_calendar {
+                SpringParams::MENU_ENTER
+            } else {
+                SpringParams::MENU_EXIT
+            },
+        );
         self.ext_time_anim.target = if self.ext_time_open { 1.0 } else { 0.0 };
-        anim |= self.ext_time_anim.step(dt, if self.ext_time_open { SpringParams::MENU_ENTER } else { SpringParams::MENU_EXIT });
+        anim |= self.ext_time_anim.step(
+            dt,
+            if self.ext_time_open {
+                SpringParams::MENU_ENTER
+            } else {
+                SpringParams::MENU_EXIT
+            },
+        );
         self.ext_overflow_anim.target = if self.ext_overflow_open { 1.0 } else { 0.0 };
-        anim |= self.ext_overflow_anim.step(dt, if self.ext_overflow_open { SpringParams::MENU_ENTER } else { SpringParams::MENU_EXIT });
+        anim |= self.ext_overflow_anim.step(
+            dt,
+            if self.ext_overflow_open {
+                SpringParams::MENU_ENTER
+            } else {
+                SpringParams::MENU_EXIT
+            },
+        );
         self.ext_combo_anim.target = if self.ext_combo_open { 1.0 } else { 0.0 };
-        anim |= self.ext_combo_anim.step(dt, if self.ext_combo_open { SpringParams::MENU_ENTER } else { SpringParams::MENU_EXIT });
+        anim |= self.ext_combo_anim.step(
+            dt,
+            if self.ext_combo_open {
+                SpringParams::MENU_ENTER
+            } else {
+                SpringParams::MENU_EXIT
+            },
+        );
         self.ext_menubar_anim.target = if self.ext_menubar_open { 1.0 } else { 0.0 };
-        anim |= self.ext_menubar_anim.step(dt, if self.ext_menubar_open { SpringParams::MENU_ENTER } else { SpringParams::MENU_EXIT });
+        anim |= self.ext_menubar_anim.step(
+            dt,
+            if self.ext_menubar_open {
+                SpringParams::MENU_ENTER
+            } else {
+                SpringParams::MENU_EXIT
+            },
+        );
         self.menu_btn_anim.target = if self.menu_btn_open { 1.0 } else { 0.0 };
-        anim |= self.menu_btn_anim.step(dt, if self.menu_btn_open { SpringParams::MENU_ENTER } else { SpringParams::MENU_EXIT });
+        anim |= self.menu_btn_anim.step(
+            dt,
+            if self.menu_btn_open {
+                SpringParams::MENU_ENTER
+            } else {
+                SpringParams::MENU_EXIT
+            },
+        );
         self.ext_swipe_anim.target = if self.ext_swipe_open { 1.0 } else { 0.0 };
         anim |= self.ext_swipe_anim.step(dt, SpringParams::PANEL_TOGGLE);
-        self.ext_range_lo_grab.target = if self.pointer_down && self.active_drag == HitTarget::ExtRangeSlider && self.ext_range_active_thumb == 0 { 1.0 } else { 0.0 };
-        self.ext_range_hi_grab.target = if self.pointer_down && self.active_drag == HitTarget::ExtRangeSlider && self.ext_range_active_thumb == 1 { 1.0 } else { 0.0 };
-        self.ext_tick_grab.target = if self.pointer_down && self.active_drag == HitTarget::ExtTickSlider { 1.0 } else { 0.0 };
+        self.ext_range_lo_grab.target = if self.pointer_down
+            && self.active_drag == HitTarget::ExtRangeSlider
+            && self.ext_range_active_thumb == 0
+        {
+            1.0
+        } else {
+            0.0
+        };
+        self.ext_range_hi_grab.target = if self.pointer_down
+            && self.active_drag == HitTarget::ExtRangeSlider
+            && self.ext_range_active_thumb == 1
+        {
+            1.0
+        } else {
+            0.0
+        };
+        self.ext_tick_grab.target =
+            if self.pointer_down && self.active_drag == HitTarget::ExtTickSlider {
+                1.0
+            } else {
+                0.0
+            };
         anim |= self.ext_range_lo_grab.step(dt, grab_p);
         anim |= self.ext_range_hi_grab.step(dt, grab_p);
         anim |= self.ext_tick_grab.step(dt, grab_p);
@@ -1547,7 +1684,11 @@ impl AppState {
             anim |= self.ext_rating_scales[i].step(dt, SpringParams::BOUNCY);
         }
         for i in 0..2 {
-            self.ext_accordion_anims[i].target = if self.ext_accordion_open == Some(i) { 1.0 } else { 0.0 };
+            self.ext_accordion_anims[i].target = if self.ext_accordion_open == Some(i) {
+                1.0
+            } else {
+                0.0
+            };
             anim |= self.ext_accordion_anims[i].step(dt, SpringParams::DISCLOSURE);
         }
 
@@ -1625,7 +1766,12 @@ impl AppState {
         if self.show_command_palette {
             if self.palette_rect.contains(px, py) {
                 for i in 0..5 {
-                    let row = Rect::new(self.palette_rect.x + 12.0, self.palette_rect.y + 58.0 + i as f32 * 44.0, self.palette_rect.w - 24.0, 38.0);
+                    let row = Rect::new(
+                        self.palette_rect.x + 12.0,
+                        self.palette_rect.y + 58.0 + i as f32 * 44.0,
+                        self.palette_rect.w - 24.0,
+                        38.0,
+                    );
                     if row.contains(px, py) {
                         return HitTarget::CommandItem(i);
                     }
@@ -1637,7 +1783,9 @@ impl AppState {
         if self.show_context_menu && self.menu_rect.contains(px, py) {
             let mut y = self.menu_rect.y + 10.0;
             for i in 0..5 {
-                if i == 3 { y += 10.0; }
+                if i == 3 {
+                    y += 10.0;
+                }
                 let row = Rect::new(self.menu_rect.x + 8.0, y, self.menu_rect.w - 16.0, 36.0);
                 if row.contains(px, py) {
                     return HitTarget::ContextMenuItem(i);
@@ -1651,7 +1799,14 @@ impl AppState {
             return HitTarget::ToastAction;
         }
 
-        for (i, target) in [HitTarget::TrafficClose, HitTarget::TrafficMin, HitTarget::TrafficZoom].iter().enumerate() {
+        for (i, target) in [
+            HitTarget::TrafficClose,
+            HitTarget::TrafficMin,
+            HitTarget::TrafficZoom,
+        ]
+        .iter()
+        .enumerate()
+        {
             let r = self.traffic_rects[i];
             if Rect::new(r.x - 3.0, r.y - 3.0, r.w + 6.0, r.h + 6.0).contains(px, py) {
                 return *target;
@@ -1693,7 +1848,11 @@ impl AppState {
         if self.sidebar_scrollbar.last_track_rect.contains(px, py) {
             return HitTarget::SidebarScrollbar;
         }
-        if self.split.show_sidebar && self.split.sidebar.w > 80.0 && py >= 50.0 && py < self.split.sidebar.h - 68.0 {
+        if self.split.show_sidebar
+            && self.split.sidebar.w > 80.0
+            && py >= 50.0
+            && py < self.split.sidebar.h - 68.0
+        {
             for (i, r) in self.sidebar_rects.iter().enumerate() {
                 let sr = Rect::new(r.x, r.y - self.sidebar_scroll_y, r.w, r.h);
                 if sr.contains(px, py) {
@@ -1914,10 +2073,18 @@ impl AppState {
             }
         }
         if self.ext_time_open {
-            if self.ext_time_frame.hour_up.contains(px, py) { return HitTarget::ExtTimeHourUp; }
-            if self.ext_time_frame.hour_dn.contains(px, py) { return HitTarget::ExtTimeHourDn; }
-            if self.ext_time_frame.min_up.contains(px, py) { return HitTarget::ExtTimeMinUp; }
-            if self.ext_time_frame.min_dn.contains(px, py) { return HitTarget::ExtTimeMinDn; }
+            if self.ext_time_frame.hour_up.contains(px, py) {
+                return HitTarget::ExtTimeHourUp;
+            }
+            if self.ext_time_frame.hour_dn.contains(px, py) {
+                return HitTarget::ExtTimeHourDn;
+            }
+            if self.ext_time_frame.min_up.contains(px, py) {
+                return HitTarget::ExtTimeMinUp;
+            }
+            if self.ext_time_frame.min_dn.contains(px, py) {
+                return HitTarget::ExtTimeMinDn;
+            }
         }
         if self.inspector_open && self.ext_inspector_close_rect.contains(px, py) {
             return HitTarget::ExtInspectorClose;

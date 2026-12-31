@@ -1,0 +1,848 @@
+//! Default Win32 host for declarative apps: borderless DComp window, DWM rounded corners,
+//! DPI, 8 ms frame timer, mouse / wheel / keyboard / IME forwarding, and trustworthy
+//! single-frame `--shot` capture.
+//!
+//! One-line entry point:
+//! ```ignore
+//! glass_view::host::launch::<MyApp>(Default::default());
+//! ```
+//! CLI: `--shot <png>`, `--dark`, `--size WxH` (dp), and scripted input steps replayed in
+//! command-line order: `--click x,y` (dp), `--type <text>`, `--key <combo>` (`Esc`, `Tab`,
+//! `Shift+Tab`, `Enter`, `Ctrl+Enter`, `Ctrl+A`, `Backspace`, ...), `--wheel x,y,delta`.
+//! Springs are settled before and after every step, so a step can target a node that a
+//! previous step just revealed (e.g. open a menu, then click an item). `GLASS_VIEW_DUMP=1`
+//! prints keyed node rects for computing `--click` coordinates.
+
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::time::Instant;
+
+use glass_ui::{shutdown_glass_runtime, SidebarLiquid};
+use glass_win::GlassEngine;
+use windows::core::{w, Result};
+use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{
+    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_NONE, DWMWA_SYSTEMBACKDROP_TYPE,
+    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+};
+use windows::Win32::Graphics::Gdi::{
+    ClientToScreen, GetMonitorInfoW, MonitorFromWindow, ScreenToClient, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST,
+};
+use windows::Win32::UI::Controls::MARGINS;
+use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_SHIFT,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetMessageW, GetWindowRect,
+    IsZoomed, KillTimer, LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassW, SetTimer,
+    ShowWindow, TranslateMessage, CS_DBLCLKS, CS_HREDRAW, CS_VREDRAW, HTBOTTOM, HTBOTTOMLEFT,
+    HTBOTTOMRIGHT, HTCAPTION, HTCLIENT, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, IDC_ARROW,
+    MINMAXINFO, MSG, NCCALCSIZE_PARAMS, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SW_SHOW, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DPICHANGED,     WM_GETMINMAXINFO,
+    WM_GETOBJECT, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION,
+    WM_KEYDOWN, WM_LBUTTONDBLCLK,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCALCSIZE, WM_NCHITTEST, WM_SIZE,
+    WM_TIMER,
+    WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
+    WS_THICKFRAME,
+};
+
+use crate::runtime::{App, Runtime, RuntimeOptions};
+use crate::uia::UiaChild;
+
+const TIMER_ID: usize = 1;
+const FRAME_TIMER_MS: u32 = 8;
+const WM_APP_WAKE: u32 = 0x8000 + 1;
+/// Height (dp) of the draggable caption strip at the top of the borderless window.
+const CAPTION_DRAG_H: f32 = 44.0;
+
+/// Host options for [`launch`] / [`run`].
+#[derive(Debug, Clone)]
+pub struct AppOptions {
+    /// Window title.
+    pub title: String,
+    /// Initial client size in dp.
+    pub width: f32,
+    /// Initial client height in dp.
+    pub height: f32,
+    /// Minimum client width in dp.
+    pub min_width: f32,
+    /// Minimum client height in dp.
+    pub min_height: f32,
+    /// Start in dark appearance (`--dark` also forces this).
+    pub dark: bool,
+}
+
+impl Default for AppOptions {
+    fn default() -> Self {
+        Self {
+            title: "GlassUI Declarative".to_string(),
+            width: 960.0,
+            height: 640.0,
+            min_width: 520.0,
+            min_height: 380.0,
+            dark: false,
+        }
+    }
+}
+
+/// One scripted input step (`--click / --type / --key / --wheel`), replayed in CLI order
+/// with the springs settled between steps before the final `--shot` capture.
+#[derive(Debug, Clone)]
+enum ScriptStep {
+    Click(f32, f32),
+    /// Double-click at `(x, y)` (`--dblclick x,y`).
+    DblClick(f32, f32),
+    /// Press at `(x1, y1)`, drag through `(x2, y2)` in steps, release (`--drag x1,y1,x2,y2`).
+    Drag(f32, f32, f32, f32),
+    Type(String),
+    Key(u16, bool, bool),
+    Wheel(f32, f32, f32),
+}
+
+#[derive(Default)]
+struct Cli {
+    shot: Option<String>,
+    dark: bool,
+    size: Option<(f32, f32)>,
+    steps: Vec<ScriptStep>,
+}
+
+/// Parses `--key` combos such as `Esc`, `Tab`, `Shift+Tab`, `Enter`, `Ctrl+Enter`,
+/// `Ctrl+A`, `Backspace`, `Delete`, `Up/Down/Left/Right`, `Home/End`, `Space`, `F1..F12`
+/// and single letters / digits. Modifiers: `Ctrl` / `Control`, `Shift` (any order).
+fn parse_key_combo(spec: &str) -> Option<(u16, bool, bool)> {
+    let mut ctrl = false;
+    let mut shift = false;
+    let parts: Vec<&str> = spec.split('+').map(|p| p.trim()).filter(|p| !p.is_empty()).collect();
+    let key = parts.last()?;
+    for m in &parts[..parts.len() - 1] {
+        match m.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => ctrl = true,
+            "shift" => shift = true,
+            _ => {}
+        }
+    }
+    let lower = key.to_ascii_lowercase();
+    let vk: u16 = match lower.as_str() {
+        "esc" | "escape" => 0x1B,
+        "tab" => 0x09,
+        "enter" | "return" => 0x0D,
+        "space" => 0x20,
+        "backspace" | "back" => 0x08,
+        "delete" | "del" => 0x2E,
+        "up" => 0x26,
+        "down" => 0x28,
+        "left" => 0x25,
+        "right" => 0x27,
+        "home" => 0x24,
+        "end" => 0x23,
+        _ => {
+            if key.chars().count() == 1 {
+                let c = key.chars().next().unwrap().to_ascii_uppercase();
+                if c.is_ascii_alphabetic() || c.is_ascii_digit() {
+                    c as u16
+                } else {
+                    return None;
+                }
+            } else if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u16>().ok()) {
+                if (1..=12).contains(&n) {
+                    0x70 + (n - 1)
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        }
+    };
+    Some((vk, ctrl, shift))
+}
+
+fn parse_cli(args: &[String]) -> Cli {
+    let mut cli = Cli::default();
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--shot" if i + 1 < args.len() => {
+                cli.shot = Some(args[i + 1].clone());
+                i += 1;
+            }
+            "--dark" => cli.dark = true,
+            "--size" if i + 1 < args.len() => {
+                if let Some((w, h)) = args[i + 1].split_once('x') {
+                    if let (Ok(w), Ok(h)) = (w.parse::<f32>(), h.parse::<f32>()) {
+                        cli.size = Some((w, h));
+                    }
+                }
+                i += 1;
+            }
+            "--click" if i + 1 < args.len() => {
+                if let Some((x, y)) = args[i + 1].split_once(',') {
+                    if let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) {
+                        cli.steps.push(ScriptStep::Click(x, y));
+                    }
+                }
+                i += 1;
+            }
+            "--dblclick" if i + 1 < args.len() => {
+                if let Some((x, y)) = args[i + 1].split_once(',') {
+                    if let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) {
+                        cli.steps.push(ScriptStep::DblClick(x, y));
+                    }
+                }
+                i += 1;
+            }
+            "--drag" if i + 1 < args.len() => {
+                let parts: Vec<&str> = args[i + 1].split(',').collect();
+                if parts.len() == 4 {
+                    if let (Ok(a), Ok(b), Ok(c), Ok(d)) = (
+                        parts[0].trim().parse::<f32>(),
+                        parts[1].trim().parse::<f32>(),
+                        parts[2].trim().parse::<f32>(),
+                        parts[3].trim().parse::<f32>(),
+                    ) {
+                        cli.steps.push(ScriptStep::Drag(a, b, c, d));
+                    }
+                }
+                i += 1;
+            }
+            "--type" if i + 1 < args.len() => {
+                cli.steps.push(ScriptStep::Type(args[i + 1].clone()));
+                i += 1;
+            }
+            "--key" if i + 1 < args.len() => {
+                if let Some((vk, ctrl, shift)) = parse_key_combo(&args[i + 1]) {
+                    cli.steps.push(ScriptStep::Key(vk, ctrl, shift));
+                } else {
+                    eprintln!("glass-view host: unknown --key combo {:?}", args[i + 1]);
+                }
+                i += 1;
+            }
+            "--wheel" if i + 1 < args.len() => {
+                let parts: Vec<&str> = args[i + 1].split(',').collect();
+                if parts.len() == 3 {
+                    if let (Ok(x), Ok(y), Ok(d)) = (
+                        parts[0].trim().parse::<f32>(),
+                        parts[1].trim().parse::<f32>(),
+                        parts[2].trim().parse::<f32>(),
+                    ) {
+                        cli.steps.push(ScriptStep::Wheel(x, y, d));
+                    }
+                }
+                i += 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    cli
+}
+
+struct Host {
+    engine: GlassEngine,
+    runtime: Runtime,
+    hwnd: HWND,
+    last_frame: Instant,
+    min_size: (f32, f32),
+}
+
+static HOST: AtomicIsize = AtomicIsize::new(0);
+
+fn install_host(host: &mut Host) {
+    HOST.store(host as *mut Host as isize, Ordering::Release);
+}
+
+fn uninstall_host() {
+    HOST.store(0, Ordering::Release);
+}
+
+fn host<'a>() -> Option<&'a mut Host> {
+    let ptr = HOST.load(Ordering::Acquire) as *mut Host;
+    if ptr.is_null() {
+        None
+    } else {
+        Some(unsafe { &mut *ptr })
+    }
+}
+
+fn loword(l: isize) -> i16 {
+    (l & 0xFFFF) as i16
+}
+fn hiword(l: isize) -> i16 {
+    ((l >> 16) & 0xFFFF) as i16
+}
+
+fn client_dp(h: &Host, lparam: LPARAM) -> (f32, f32) {
+    let s = h.engine.dpi_scale;
+    (loword(lparam.0) as f32 / s, hiword(lparam.0) as f32 / s)
+}
+
+/// Runs the app in a real window until closed.
+pub fn launch<A: App>(options: AppOptions) {
+    if let Err(e) = run::<A>(options) {
+        eprintln!("glass-view host error: {e:?}");
+        std::process::exit(1);
+    }
+}
+
+/// Runs the app; returns `Ok(())` after the window closes (or after `--shot` completes).
+pub fn run<A: App>(options: AppOptions) -> Result<()> {
+    unsafe {
+        let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
+            windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        );
+        let _ = windows::Win32::System::Com::CoInitializeEx(
+            None,
+            windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+        );
+    }
+    let args: Vec<String> = std::env::args().collect();
+    let cli = parse_cli(&args);
+    let dark = options.dark || cli.dark;
+    let (win_w, win_h) = cli.size.unwrap_or((options.width, options.height));
+    let mut opts = options.clone();
+    opts.width = win_w;
+    opts.height = win_h;
+
+    let hinstance = unsafe { windows::Win32::System::LibraryLoader::GetModuleHandleW(None)? };
+    let hwnd = create_window(hinstance, &opts, dark)?;
+    let dpi = unsafe { GetDpiForWindow(hwnd) as f32 }.max(96.0);
+    let mut rc = RECT::default();
+    unsafe {
+        let _ = GetClientRect(hwnd, &mut rc);
+    }
+    let (cw, ch) = (
+        (rc.right - rc.left).max(1) as u32,
+        (rc.bottom - rc.top).max(1) as u32,
+    );
+    let engine = GlassEngine::new(hwnd, cw, ch, dpi)?;
+    let viewport = (cw as f32 / engine.dpi_scale, ch as f32 / engine.dpi_scale);
+    let mut runtime = Runtime::mount::<A>(RuntimeOptions {
+        viewport,
+        dark,
+        args: args.clone(),
+        theme: glass_core::ThemeConfig::default(),
+        ..RuntimeOptions::default()
+    });
+    runtime.set_hwnd(hwnd);
+    crate::uia::install(hwnd);
+    runtime.set_wake_host(move || unsafe {
+        let _ = PostMessageW(Some(hwnd), WM_APP_WAKE, WPARAM(0), LPARAM(0));
+    });
+
+    let mut host_box = Box::new(Host {
+        engine,
+        runtime,
+        hwnd,
+        last_frame: Instant::now(),
+        min_size: (options.min_width, options.min_height),
+    });
+    install_host(&mut host_box);
+
+    if let Some(path) = cli.shot.clone() {
+        // Screenshot mode: warm frame, scripted input steps (`--click / --type / --key /
+        // --wheel`, replayed in CLI order with springs settled between steps), then render
+        // the final frame without presenting and capture it via present+staging.
+        render_now(&mut host_box);
+        {
+            let h = &mut *host_box;
+            h.runtime.use_engine_measure(&h.engine);
+            h.runtime.settle_animations();
+        }
+        for step in &cli.steps {
+            {
+                let h = &mut *host_box;
+                h.runtime.use_engine_measure(&h.engine);
+                match step {
+                    ScriptStep::Click(x, y) => h.runtime.click(*x, *y),
+                    ScriptStep::DblClick(x, y) => {
+                        h.runtime.click(*x, *y);
+                        h.runtime.double_click(*x, *y);
+                    }
+                    ScriptStep::Drag(x1, y1, x2, y2) => {
+                        let Host {
+                            engine, runtime, ..
+                        } = h;
+                        runtime.pointer_move_with_engine(engine, *x1, *y1);
+                        runtime.pointer_down_with_engine(engine, *x1, *y1);
+                        for i in 1..=8 {
+                            let t = i as f32 / 8.0;
+                            runtime.pointer_move_with_engine(
+                                engine,
+                                x1 + (x2 - x1) * t,
+                                y1 + (y2 - y1) * t,
+                            );
+                        }
+                        runtime.pointer_up_with_engine(engine, *x2, *y2);
+                    }
+                    ScriptStep::Type(text) => {
+                        for ch in text.chars() {
+                            h.runtime.char(ch);
+                        }
+                    }
+                    ScriptStep::Key(vk, ctrl, shift) => {
+                        h.runtime.key_down(*vk, *ctrl, *shift);
+                    }
+                    ScriptStep::Wheel(x, y, delta) => h.runtime.wheel(*x, *y, *delta),
+                }
+                h.runtime.use_engine_measure(&h.engine);
+                // Let transitions / springs / newly opened overlays settle before the next
+                // step, so a scripted click can target a node that just appeared.
+                h.runtime.settle_animations();
+            }
+            render_now(&mut host_box);
+        }
+        if std::env::var("GLASS_VIEW_DUMP").is_ok() {
+            for (k, r) in host_box.runtime.key_rects() {
+                println!("{k}: x={:.1} y={:.1} w={:.1} h={:.1}", r.x, r.y, r.w, r.h);
+            }
+            if let Some(v) = host_box.runtime.focused_text_value() {
+                println!("focused_text: {v:?}");
+            }
+            for (k, v, sel, focused) in host_box.runtime.key_text_states() {
+                println!("text {k}: value={v:?} selection={sel:?} focused={focused}");
+            }
+        }
+        render_without_present(&mut host_box);
+        let capture = host_box.engine.capture_after_present(&path, false);
+        if capture.is_ok() {
+            println!("Saved screenshot to {path}");
+        }
+        uninstall_host();
+        crate::uia::uninstall(hwnd);
+        let Host {
+            ref mut engine,
+            ref mut runtime,
+            ..
+        } = *host_box;
+        let _ = runtime;
+        shutdown_glass_runtime(engine, &mut SidebarLiquid::new(), None);
+        drop(host_box);
+        capture?;
+        return Ok(());
+    }
+
+    unsafe {
+        let _ = ShowWindow(hwnd, SW_SHOW);
+    }
+    render_now(&mut host_box);
+    run_message_loop(hwnd);
+    uninstall_host();
+    crate::uia::uninstall(hwnd);
+    let Host {
+        ref mut engine,
+        ref mut runtime,
+        ..
+    } = *host_box;
+    let _ = runtime;
+    shutdown_glass_runtime(engine, &mut SidebarLiquid::new(), None);
+    drop(host_box);
+    Ok(())
+}
+
+fn create_window(hinstance: HMODULE, opts: &AppOptions, dark: bool) -> Result<HWND> {
+    let class_name = w!("GlassUIViewHost");
+    let wc = WNDCLASSW {
+        style: CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS,
+        lpfnWndProc: Some(wnd_proc),
+        hInstance: hinstance.into(),
+        hCursor: unsafe { LoadCursorW(None, IDC_ARROW)? },
+        lpszClassName: class_name,
+        ..Default::default()
+    };
+    unsafe {
+        RegisterClassW(&wc);
+    }
+    let scale = unsafe { GetDpiForSystem() as f32 }.max(96.0) / 96.0;
+    let width = (opts.width * scale).round().max(1.0) as i32;
+    let height = (opts.height * scale).round().max(1.0) as i32;
+    let title = windows::core::HSTRING::from(opts.title.as_str());
+    let hwnd = unsafe {
+        CreateWindowExW(
+            WS_EX_NOREDIRECTIONBITMAP,
+            class_name,
+            &title,
+            WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU,
+            100,
+            60,
+            width,
+            height,
+            None,
+            None,
+            Some(hinstance.into()),
+            None,
+        )?
+    };
+    apply_dwm_attributes(hwnd, dark);
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+        );
+    }
+    Ok(hwnd)
+}
+
+/// DWM rounded corners + immersive dark title + system backdrop off (we paint our own glass).
+pub fn apply_dwm_attributes(hwnd: HWND, is_dark: bool) {
+    unsafe {
+        let margins = MARGINS {
+            cxLeftWidth: 0,
+            cxRightWidth: 0,
+            cyTopHeight: 0,
+            cyBottomHeight: 1,
+        };
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
+        let dark_val: i32 = if is_dark { 1 } else { 0 };
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            &dark_val as *const _ as *const _,
+            std::mem::size_of::<i32>() as u32,
+        );
+        let corner = DWMWCP_ROUND;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &corner as *const _ as *const _,
+            std::mem::size_of_val(&corner) as u32,
+        );
+        let backdrop = DWMSBT_NONE;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_SYSTEMBACKDROP_TYPE,
+            &backdrop as *const _ as *const _,
+            std::mem::size_of_val(&backdrop) as u32,
+        );
+    }
+}
+
+fn sync_ime(h: &mut Host) {
+    if h.runtime.has_text_focus() {
+        let hwnd = h.hwnd;
+        h.runtime.sync_ime_candidate(hwnd);
+    }
+}
+
+fn render_now(h: &mut Host) {
+    h.runtime.render(&mut h.engine, true);
+    sync_ime(h);
+    sync_uia(h);
+}
+
+fn render_without_present(h: &mut Host) {
+    h.runtime.render_without_present(&mut h.engine);
+    sync_ime(h);
+    sync_uia(h);
+}
+
+/// Publishes the runtime's keyed / focusable nodes to the UIA provider as child fragments
+/// (logical dp rects → screen pixels using the client origin and DPI scale).
+fn sync_uia(h: &mut Host) {
+    let scale = h.engine.dpi_scale as f64;
+    let mut origin = POINT::default();
+    unsafe {
+        let _ = ClientToScreen(h.hwnd, &mut origin);
+    }
+    let children: Vec<UiaChild> = h
+        .runtime
+        .uia_nodes()
+        .into_iter()
+        .map(|n| UiaChild {
+            name: n.name,
+            control_type: n.control_type,
+            rect: (
+                origin.x as f64 + n.rect.x as f64 * scale,
+                origin.y as f64 + n.rect.y as f64 * scale,
+                n.rect.w as f64 * scale,
+                n.rect.h as f64 * scale,
+            ),
+            focusable: n.focusable,
+            enabled: n.enabled,
+            focused: n.focused,
+        })
+        .collect();
+    crate::uia::set_children(h.hwnd, children);
+}
+
+fn sync_engine_size(h: &mut Host, hwnd: HWND, explicit_dpi: Option<f32>) {
+    let mut rc = RECT::default();
+    unsafe {
+        let _ = GetClientRect(hwnd, &mut rc);
+    }
+    let w = (rc.right - rc.left).max(1) as u32;
+    let hh = (rc.bottom - rc.top).max(1) as u32;
+    let dpi = explicit_dpi
+        .unwrap_or_else(|| unsafe { GetDpiForWindow(hwnd) as f32 })
+        .max(96.0);
+    if let Err(e) = h.engine.resize(w, hh, dpi) {
+        eprintln!("GlassEngine::resize failed: {e:?}");
+    }
+    h.runtime.use_engine_measure(&h.engine);
+    h.runtime.set_viewport(
+        w as f32 / h.engine.dpi_scale,
+        hh as f32 / h.engine.dpi_scale,
+    );
+    h.runtime.mark_dirty();
+}
+
+fn tick(h: &mut Host) {
+    let now = Instant::now();
+    let dt = (now - h.last_frame).as_secs_f32().clamp(0.0005, 0.05);
+    h.last_frame = now;
+    h.runtime.use_engine_measure(&h.engine);
+    if h.runtime.tick(dt) {
+        render_now(h);
+    }
+}
+
+/// Message loop driven by an 8 ms frame timer.
+pub fn run_message_loop(hwnd: HWND) {
+    let mut msg = MSG::default();
+    unsafe {
+        let _ = SetTimer(Some(hwnd), TIMER_ID, FRAME_TIMER_MS, None);
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        let _ = KillTimer(Some(hwnd), TIMER_ID);
+    }
+}
+
+fn key_down(vk: u16) -> bool {
+    unsafe { (GetKeyState(vk as i32) & -32768i16) != 0 }
+}
+
+extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    match msg {
+        WM_NCCALCSIZE => {
+            if wparam.0 != 0 && unsafe { IsZoomed(hwnd).as_bool() } {
+                unsafe {
+                    let params = &mut *(lparam.0 as *mut NCCALCSIZE_PARAMS);
+                    let hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                    let mut mi = MONITORINFO {
+                        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                        ..Default::default()
+                    };
+                    if GetMonitorInfoW(hmon, &mut mi).as_bool() {
+                        params.rgrc[0] = mi.rcWork;
+                    }
+                }
+            }
+            LRESULT(0)
+        }
+        WM_GETMINMAXINFO => {
+            if let Some(h) = host() {
+                unsafe {
+                    let mmi = &mut *(lparam.0 as *mut MINMAXINFO);
+                    let scale = GetDpiForWindow(hwnd) as f32 / 96.0;
+                    let (min_w, min_h) = h.min_size;
+                    mmi.ptMinTrackSize.x = (min_w * scale).round() as i32;
+                    mmi.ptMinTrackSize.y = (min_h * scale).round() as i32;
+                }
+            }
+            LRESULT(0)
+        }
+        WM_NCHITTEST => {
+            let mut pt = POINT {
+                x: loword(lparam.0) as i32,
+                y: hiword(lparam.0) as i32,
+            };
+            let mut wr = RECT::default();
+            unsafe {
+                let _ = GetWindowRect(hwnd, &mut wr);
+            }
+            let border = 7;
+            let (left, right) = (pt.x < wr.left + border, pt.x >= wr.right - border);
+            let (top, bottom) = (pt.y < wr.top + border, pt.y >= wr.bottom - border);
+            if top && left {
+                return LRESULT(HTTOPLEFT as isize);
+            }
+            if top && right {
+                return LRESULT(HTTOPRIGHT as isize);
+            }
+            if bottom && left {
+                return LRESULT(HTBOTTOMLEFT as isize);
+            }
+            if bottom && right {
+                return LRESULT(HTBOTTOMRIGHT as isize);
+            }
+            if left {
+                return LRESULT(HTLEFT as isize);
+            }
+            if right {
+                return LRESULT(HTRIGHT as isize);
+            }
+            if top {
+                return LRESULT(HTTOP as isize);
+            }
+            if bottom {
+                return LRESULT(HTBOTTOM as isize);
+            }
+            unsafe {
+                let _ = ScreenToClient(hwnd, &mut pt);
+            }
+            if let Some(h) = host() {
+                let s = h.engine.dpi_scale;
+                let (dx, dy) = (pt.x as f32 / s, pt.y as f32 / s);
+                if dy < CAPTION_DRAG_H && h.runtime.hit_test(dx, dy).is_none() {
+                    return LRESULT(HTCAPTION as isize);
+                }
+            }
+            LRESULT(HTCLIENT as isize)
+        }
+        WM_SIZE => {
+            if let Some(h) = host() {
+                sync_engine_size(h, hwnd, None);
+            }
+            LRESULT(0)
+        }
+        WM_DPICHANGED => {
+            if let Some(h) = host() {
+                let dpi = (wparam.0 & 0xFFFF) as f32;
+                sync_engine_size(h, hwnd, Some(dpi));
+            }
+            LRESULT(0)
+        }
+        WM_ACTIVATE => LRESULT(0),
+        WM_LBUTTONDOWN => {
+            if let Some(h) = host() {
+                let (x, y) = client_dp(h, lparam);
+                let Host { engine, runtime, .. } = h;
+                runtime.pointer_down_with_engine(engine, x, y);
+                unsafe {
+                    let _ = SetCapture(hwnd);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONDBLCLK => {
+            // Second click of a double-click: word selection in text fields / editors and
+            // `.on_double_click` callbacks.
+            if let Some(h) = host() {
+                let (x, y) = client_dp(h, lparam);
+                h.runtime.use_engine_measure(&h.engine);
+                h.runtime.double_click(x, y);
+            }
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            if let Some(h) = host() {
+                let (x, y) = client_dp(h, lparam);
+                let Host { engine, runtime, .. } = h;
+                runtime.pointer_move_with_engine(engine, x, y);
+            }
+            LRESULT(0)
+        }
+        WM_MOUSEWHEEL => {
+            if let Some(h) = host() {
+                let delta = ((wparam.0 >> 16) as i16) as f32 / 120.0;
+                let mut pt = POINT {
+                    x: loword(lparam.0) as i32,
+                    y: hiword(lparam.0) as i32,
+                };
+                unsafe {
+                    let _ = ScreenToClient(hwnd, &mut pt);
+                }
+                let s = h.engine.dpi_scale;
+                let (x, y) = (pt.x as f32 / s, pt.y as f32 / s);
+                // Shift + wheel scrolls a `scroll_view(..).horizontal(true)` horizontally.
+                if key_down(VK_SHIFT.0) {
+                    h.runtime.use_engine_measure(&h.engine);
+                    h.runtime.wheel_xy(x, y, delta, 0.0);
+                } else {
+                    h.runtime.use_engine_measure(&h.engine);
+                    h.runtime.wheel_xy(x, y, 0.0, delta);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            if let Some(h) = host() {
+                let (x, y) = client_dp(h, lparam);
+                let Host { engine, runtime, .. } = h;
+                runtime.pointer_up_with_engine(engine, x, y);
+            }
+            unsafe {
+                let _ = ReleaseCapture();
+            }
+            LRESULT(0)
+        }
+        WM_TIMER => {
+            if let Some(h) = host() {
+                tick(h);
+            }
+            LRESULT(0)
+        }
+        WM_APP_WAKE => {
+            if let Some(h) = host() {
+                tick(h);
+            }
+            LRESULT(0)
+        }
+        WM_CHAR => {
+            if let Some(h) = host() {
+                if let Some(ch) = char::from_u32(wparam.0 as u32) {
+                    h.runtime.char(ch);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_KEYDOWN => {
+            if let Some(h) = host() {
+                let key = wparam.0 as u16;
+                let ctrl = key_down(VK_CONTROL.0);
+                let shift = key_down(VK_SHIFT.0);
+                h.runtime.use_engine_measure(&h.engine);
+                h.runtime.key_down(key, ctrl, shift);
+            }
+            LRESULT(0)
+        }
+        WM_IME_STARTCOMPOSITION => {
+            if let Some(h) = host() {
+                h.runtime.ime_start(hwnd);
+            }
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+        WM_IME_COMPOSITION => {
+            if let Some(h) = host() {
+                h.runtime.ime_composition(hwnd, lparam.0 as u32);
+            }
+            LRESULT(0)
+        }
+        WM_IME_ENDCOMPOSITION => {
+            if let Some(h) = host() {
+                h.runtime.ime_end();
+            }
+            LRESULT(0)
+        }
+        WM_GETOBJECT => {
+            // UI Automation root: hand out our raw element provider for UiaRootObjectId.
+            if let Some(res) = crate::uia::handle_wm_getobject(hwnd, wparam, lparam) {
+                return res;
+            }
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+        WM_CLOSE => {
+            unsafe {
+                let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(hwnd);
+            }
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            crate::uia::uninstall(hwnd);
+            unsafe {
+                PostQuitMessage(0);
+            }
+            LRESULT(0)
+        }
+        _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}

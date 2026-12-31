@@ -57,6 +57,27 @@ impl ColorF {
         Self { a: alpha, ..self }
     }
 
+    /// Multiplies the existing alpha channel by `factor`, leaving RGB untouched.
+    ///
+    /// Unlike [`Self::with_alpha`] (which *replaces* alpha), this composes opacity:
+    /// a `25%` color passed through `multiply_alpha(0.5)` becomes `12.5%` alpha. The raw
+    /// product is kept as-is (no clamping), so callers that need `0.0..=1.0` should clamp
+    /// `factor` themselves. On an opaque color both methods yield the same alpha.
+    #[inline]
+    pub const fn multiply_alpha(self, factor: f32) -> Self {
+        Self {
+            a: self.a * factor,
+            ..self
+        }
+    }
+
+    /// Multiplicative alias of [`Self::multiply_alpha`] (`opacity` is a factor, not an
+    /// absolute alpha). Use [`Self::with_alpha`] when you want to set the alpha directly.
+    #[inline]
+    pub const fn with_opacity(self, opacity: f32) -> Self {
+        self.multiply_alpha(opacity)
+    }
+
     #[inline]
     pub const fn to_array(self) -> [f32; 4] {
         [self.r, self.g, self.b, self.a]
@@ -79,6 +100,90 @@ impl ColorF {
         let g = (self.g.clamp(0.0, 1.0) * 255.0).round() as u32;
         let b = (self.b.clamp(0.0, 1.0) * 255.0).round() as u32;
         (r << 16) | (g << 8) | b
+    }
+
+    /// Parses a CSS-style hexadecimal color: `#RGB`, `#RRGGBB`, or `#RRGGBBAA`.
+    ///
+    /// The leading `#` is optional, surrounding whitespace is ignored, and hex digits may
+    /// be upper- or lower-case. Shorthand `RGB` expands each nibble (`#f80` == `#ff8800`).
+    /// For the 8-digit form the byte order is **RRGGBBAA** (CSS Color 4), not ARGB: the last
+    /// byte is alpha (`#3482FF80` is opaque-ish blue at ~50% alpha). Returns `None` for any
+    /// other length or for any non-hex character.
+    pub fn parse_css(input: &str) -> Option<Self> {
+        let trimmed = input.trim();
+        let hex = trimmed.strip_prefix('#').unwrap_or(trimmed);
+        let nibble = |c: u8| -> Option<u8> {
+            match c {
+                b'0'..=b'9' => Some(c - b'0'),
+                b'a'..=b'f' => Some(c - b'a' + 10),
+                b'A'..=b'F' => Some(c - b'A' + 10),
+                _ => None,
+            }
+        };
+        let pair = |hi: u8, lo: u8| -> Option<u8> { Some(nibble(hi)? * 16 + nibble(lo)?) };
+        let short = |c: u8| -> Option<u8> { Some(nibble(c)? * 17) };
+        let bytes = hex.as_bytes();
+        let (r, g, b, a) = match bytes.len() {
+            3 => (short(bytes[0])?, short(bytes[1])?, short(bytes[2])?, 255),
+            6 => (
+                pair(bytes[0], bytes[1])?,
+                pair(bytes[2], bytes[3])?,
+                pair(bytes[4], bytes[5])?,
+                255,
+            ),
+            8 => (
+                pair(bytes[0], bytes[1])?,
+                pair(bytes[2], bytes[3])?,
+                pair(bytes[4], bytes[5])?,
+                pair(bytes[6], bytes[7])?,
+            ),
+            _ => return None,
+        };
+        Some(Self::rgba(
+            r as f32 / 255.0,
+            g as f32 / 255.0,
+            b as f32 / 255.0,
+            a as f32 / 255.0,
+        ))
+    }
+
+    /// Formats the RGB channels as an uppercase `#RRGGBB` string; alpha is omitted.
+    #[inline]
+    pub fn to_hex_string(&self) -> String {
+        format!("#{:06X}", self.to_hex())
+    }
+
+    /// Linearly interpolates every channel (including alpha) toward `other`; `t` is clamped
+    /// to `0.0..=1.0`. `t = 0` returns `self`, `t = 1` returns `other`.
+    #[inline]
+    pub fn mix(self, other: Self, t: f32) -> Self {
+        let t = t.clamp(0.0, 1.0);
+        if t <= 0.0 {
+            return self;
+        }
+        if t >= 1.0 {
+            return other;
+        }
+        Self {
+            r: self.r + (other.r - self.r) * t,
+            g: self.g + (other.g - self.g) * t,
+            b: self.b + (other.b - self.b) * t,
+            a: self.a + (other.a - self.a) * t,
+        }
+    }
+
+    /// Blends the RGB channels toward white by `amount` (clamped to `0.0..=1.0`), keeping
+    /// the original alpha channel. Implemented through [`Self::mix`].
+    #[inline]
+    pub fn lighten(self, amount: f32) -> Self {
+        self.mix(Self::WHITE.with_alpha(self.a), amount)
+    }
+
+    /// Blends the RGB channels toward black by `amount` (clamped to `0.0..=1.0`), keeping
+    /// the original alpha channel. Implemented through [`Self::mix`].
+    #[inline]
+    pub fn darken(self, amount: f32) -> Self {
+        self.mix(Self::BLACK.with_alpha(self.a), amount)
     }
 
     /// Converts HSV (`h` in degrees `0..360`, `s`/`v` in `0..1`) to opaque sRGB.
@@ -495,5 +600,178 @@ impl ThemeConfig {
             self.sidebar_veil_alpha,
             self.auto_contrast_foreground,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ColorF;
+
+    #[test]
+    fn multiply_alpha_scales_raw_alpha_and_preserves_rgb() {
+        let base = ColorF::rgba(0.25, 0.5, 0.75, 0.5);
+        let half = base.multiply_alpha(0.5);
+        assert_eq!(half.r, 0.25);
+        assert_eq!(half.g, 0.5);
+        assert_eq!(half.b, 0.75);
+        assert_eq!(half.a, 0.25);
+        assert_ne!(half, base);
+    }
+
+    #[test]
+    fn multiply_alpha_keeps_zero_and_raw_unclamped_products() {
+        let base = ColorF::rgba(0.1, 0.2, 0.3, 0.4);
+        assert_eq!(base.multiply_alpha(0.0), ColorF::rgba(0.1, 0.2, 0.3, 0.0));
+        // Raw product: 0.4 * 3.0 = 1.2 (not clamped to 1.0).
+        let boosted = base.multiply_alpha(3.0);
+        assert_eq!(boosted.a, 0.4 * 3.0);
+        assert_eq!((boosted.r, boosted.g, boosted.b), (0.1, 0.2, 0.3));
+        // RGB survives even when the resulting alpha is fully transparent.
+        let clear = base.multiply_alpha(0.0);
+        assert_eq!((clear.r, clear.g, clear.b), (0.1, 0.2, 0.3));
+    }
+
+    #[test]
+    fn with_alpha_keeps_replace_semantics_and_with_opacity_is_multiplicative() {
+        let base = ColorF::rgba(0.2, 0.4, 0.6, 0.25);
+        // Legacy setter: absolute alpha, independent of the previous alpha.
+        let replaced = base.with_alpha(0.8);
+        assert_eq!(replaced.a, 0.8);
+        assert_eq!((replaced.r, replaced.g, replaced.b), (0.2, 0.4, 0.6));
+        // New alias: multiplicative factor over the existing 0.25 alpha.
+        let multiplied = base.with_opacity(0.5);
+        assert_eq!(multiplied, base.multiply_alpha(0.5));
+        assert_eq!(multiplied.a, 0.125);
+        assert_ne!(multiplied.a, base.with_alpha(0.5).a);
+    }
+
+    #[test]
+    fn multiply_alpha_and_with_opacity_are_const_usable() {
+        const BASE: ColorF = ColorF::rgba(0.5, 0.25, 0.125, 0.5);
+        const MULTIPLIED: ColorF = BASE.multiply_alpha(0.5);
+        const OPACITY: ColorF = BASE.with_opacity(0.25);
+        assert_eq!(MULTIPLIED.a, 0.25);
+        assert_eq!(OPACITY.a, 0.125);
+    }
+
+    #[test]
+    fn opaque_colors_stay_opaque_under_unit_factor() {
+        let white = ColorF::WHITE.multiply_alpha(1.0);
+        assert_eq!(white, ColorF::WHITE);
+        assert_eq!(ColorF::BLACK.with_opacity(1.0), ColorF::BLACK);
+        assert_eq!(ColorF::TRANSPARENT.multiply_alpha(0.5), ColorF::TRANSPARENT);
+    }
+
+    fn assert_channels(actual: ColorF, expected: [f32; 4]) {
+        let got = [actual.r, actual.g, actual.b, actual.a];
+        for (i, (a, e)) in got.iter().zip(expected.iter()).enumerate() {
+            assert!(
+                (a - e).abs() < 1e-5,
+                "channel {i}: got {a}, expected {e} (color {actual:?})"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_css_accepts_optional_hash_whitespace_and_both_cases() {
+        assert_eq!(ColorF::parse_css("#fff"), Some(ColorF::WHITE));
+        assert_eq!(ColorF::parse_css("FFF"), Some(ColorF::WHITE));
+        assert_eq!(ColorF::parse_css("  \t#fFf\n"), Some(ColorF::WHITE));
+        assert_eq!(ColorF::parse_css("#000"), Some(ColorF::BLACK));
+
+        let short = ColorF::parse_css("f80").unwrap();
+        assert_eq!(short, ColorF::from_hex(0xFF8800));
+        assert_eq!(short.a, 1.0);
+        // Shorthand expands each nibble by 17: 0xf -> 0xff, 0x8 -> 0x88, 0x0 -> 0x00.
+        assert_eq!(ColorF::parse_css("#F80"), Some(ColorF::from_hex(0xFF8800)));
+
+        let six = ColorF::parse_css(" #3482ff ").unwrap();
+        assert_eq!(six, ColorF::from_hex(0x3482FF));
+        assert_eq!(ColorF::parse_css("3482FF"), Some(six));
+        assert_eq!(six.a, 1.0);
+    }
+
+    #[test]
+    fn parse_css_eight_digits_are_rrggbbaa() {
+        let c = ColorF::parse_css("#3482FF80").unwrap();
+        // RRGGBBAA: alpha is the LAST byte (0x80), not the first (0x34).
+        assert_channels(
+            c,
+            [
+                0x34 as f32 / 255.0,
+                0x82 as f32 / 255.0,
+                0xFF as f32 / 255.0,
+                0x80 as f32 / 255.0,
+            ],
+        );
+        assert_eq!(ColorF::parse_css("3482ff80"), Some(c));
+        assert_eq!(c.to_hex_string(), "#3482FF");
+        // Compare against the ARGB reader to pin down the byte order difference.
+        assert_ne!(c, ColorF::from_argb(0x3482FF80));
+        assert_ne!(c.a, ColorF::from_argb(0xFF3482FF).a);
+        // Fully transparent alpha is supported; RGB is preserved.
+        let clear = ColorF::parse_css("#FFFFFF00").unwrap();
+        assert_eq!(clear, ColorF::rgba(1.0, 1.0, 1.0, 0.0));
+        assert_eq!(ColorF::parse_css("#00000000"), Some(ColorF::TRANSPARENT));
+    }
+
+    #[test]
+    fn parse_css_rejects_bad_lengths_and_non_hex_characters() {
+        for bad in [
+            "", "   ", "#", "#f", "#ff", "#ffff", "#fffff", "#fffffff", "#fffffffff",
+            "#ggg", "#12345g", "#1234567z", "##fff", "0xFF0000", "12 34 56",
+            "#fff #fff", "#ééé", "rgb(255,0,0)", "#+12345", "#-12345",
+        ] {
+            assert_eq!(ColorF::parse_css(bad), None, "input {bad:?}");
+        }
+    }
+
+    #[test]
+    fn to_hex_string_formats_uppercase_rrggbb_and_ignores_alpha() {
+        assert_eq!(ColorF::from_hex(0x3482FF).to_hex_string(), "#3482FF");
+        assert_eq!(ColorF::WHITE.to_hex_string(), "#FFFFFF");
+        assert_eq!(ColorF::BLACK.to_hex_string(), "#000000");
+        assert_eq!(ColorF::from_hex(0x00ABCD).to_hex_string(), "#00ABCD");
+        assert_eq!(ColorF::rgba(1.0, 0.0, 0.0, 0.25).to_hex_string(), "#FF0000");
+        // Out-of-range channels clamp like `to_hex`.
+        assert_eq!(ColorF::rgba(-1.0, 2.0, 0.5, 0.5).to_hex_string(), "#00FF80");
+        // Round-trips through parse_css.
+        assert_eq!(ColorF::parse_css(&ColorF::from_hex(0x7C4DFF).to_hex_string()), Some(ColorF::from_hex(0x7C4DFF)));
+    }
+
+    #[test]
+    fn mix_interpolates_rgba_and_clamps_t() {
+        let a = ColorF::rgba(0.1, 0.2, 0.3, 0.4);
+        let b = ColorF::rgba(0.5, 0.6, 0.7, 0.8);
+        assert_channels(a.mix(b, 0.25), [0.2, 0.3, 0.4, 0.5]);
+        assert_channels(a.mix(b, 0.5), [0.3, 0.4, 0.5, 0.6]);
+        assert_channels(a.mix(b, 0.75), [0.4, 0.5, 0.6, 0.7]);
+        assert_channels(a.mix(b, 0.0), [0.1, 0.2, 0.3, 0.4]);
+        assert_channels(a.mix(b, 1.0), [0.5, 0.6, 0.7, 0.8]);
+        // `t` clamps outside 0..1.
+        assert_channels(a.mix(b, -2.0), [0.1, 0.2, 0.3, 0.4]);
+        assert_channels(a.mix(b, 2.0), [0.5, 0.6, 0.7, 0.8]);
+        // Mixing a color with itself is a no-op.
+        assert_eq!(a.mix(a, 0.37), a);
+    }
+
+    #[test]
+    fn lighten_and_darken_blend_toward_white_and_black_and_keep_alpha() {
+        let base = ColorF::rgba(0.2, 0.4, 0.6, 0.5);
+        assert_channels(base.lighten(0.5), [0.6, 0.7, 0.8, 0.5]);
+        assert_channels(base.darken(0.25), [0.15, 0.3, 0.45, 0.5]);
+        assert_eq!(base.lighten(0.0), base);
+        assert_eq!(base.darken(0.0), base);
+        // Full lighten/darken reach white/black RGB while preserving alpha 0.5.
+        assert_channels(base.lighten(1.0), [1.0, 1.0, 1.0, 0.5]);
+        assert_channels(base.darken(1.0), [0.0, 0.0, 0.0, 0.5]);
+        // Amount clamps to 0..1.
+        assert_eq!(base.lighten(5.0), base.lighten(1.0));
+        assert_eq!(base.darken(-1.0), base.darken(0.0));
+        assert_eq!(ColorF::BLACK.lighten(1.0), ColorF::WHITE);
+        assert_eq!(ColorF::WHITE.darken(1.0), ColorF::BLACK);
+        // Matches mix toward white/black with the alpha held fixed.
+        assert_eq!(base.lighten(0.3), base.mix(ColorF::WHITE.with_alpha(base.a), 0.3));
+        assert_eq!(base.darken(0.7), base.mix(ColorF::BLACK.with_alpha(base.a), 0.7));
     }
 }

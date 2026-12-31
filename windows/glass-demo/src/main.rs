@@ -19,8 +19,7 @@ use glass_core::{ColorMode, MaskTarget, ACCENT_PRESETS};
 use glass_ui::{
     position_ime_candidate, read_ime_comp_str, read_ime_cursor, read_ime_result_str,
     smooth_liquid::{
-        self, clear_glass_slot, drain_glass_frames, glass_frame_done, glass_worker, stop_glass,
-        upsert_glass_slot, LiquidGpu, SmoothGlassPopup, SMOOTH_POPUP_SCREEN_ID,
+        self, glass_worker, shutdown_glass_runtime, SidebarLiquid, SmoothGlassPopup,
         WM_SMOOTH_GLASS_FRAME,
     },
     ContextMenuItem, GlassColorPickerPanel, GlassComboBox, GlassContextMenu, GlassDatePicker,
@@ -31,9 +30,8 @@ use glass_win::GlassEngine;
 use windows::core::{w, Result};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_NONE,
-    DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
-    DWMWCP_ROUND,
+    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_NONE, DWMWA_SYSTEMBACKDROP_TYPE,
+    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
 };
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, EnumDisplaySettingsW, GetDC, GetMonitorInfoW, GetPixel, MonitorFromWindow,
@@ -61,7 +59,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW,
     WH_MOUSE_LL, WM_ACTIVATE, WM_APP, WM_CHAR, WM_DESTROY, WM_DPICHANGED, WM_IME_COMPOSITION,
     WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCALCSIZE, WM_NCHITTEST, WM_MOVE,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MOVE, WM_NCCALCSIZE, WM_NCHITTEST,
     WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SIZE, WM_TIMER, WNDCLASSW,
     WS_EX_NOREDIRECTIONBITMAP, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
@@ -87,11 +85,41 @@ fn query_target_hz() -> u32 {
 }
 
 const MENU_ITEMS: [ContextMenuItem<'static>; 5] = [
-    ContextMenuItem { icon: Icon::Copy, label: "复制主题 JSON", shortcut: "Ctrl+C", destructive: false, divider_before: false },
-    ContextMenuItem { icon: Icon::Palette, label: "切换强调色", shortcut: "Ctrl+P", destructive: false, divider_before: false },
-    ContextMenuItem { icon: Icon::Sliders, label: "打开参数调节", shortcut: "Ctrl+I", destructive: false, divider_before: false },
-    ContextMenuItem { icon: Icon::Columns, label: "折叠侧边栏", shortcut: "Ctrl+B", destructive: false, divider_before: true },
-    ContextMenuItem { icon: Icon::Trash, label: "重置默认参数", shortcut: "Del", destructive: true, divider_before: false },
+    ContextMenuItem {
+        icon: Icon::Copy,
+        label: "复制主题 JSON",
+        shortcut: "Ctrl+C",
+        destructive: false,
+        divider_before: false,
+    },
+    ContextMenuItem {
+        icon: Icon::Palette,
+        label: "切换强调色",
+        shortcut: "Ctrl+P",
+        destructive: false,
+        divider_before: false,
+    },
+    ContextMenuItem {
+        icon: Icon::Sliders,
+        label: "打开参数调节",
+        shortcut: "Ctrl+I",
+        destructive: false,
+        divider_before: false,
+    },
+    ContextMenuItem {
+        icon: Icon::SidebarLeft,
+        label: "折叠侧边栏",
+        shortcut: "Ctrl+B",
+        destructive: false,
+        divider_before: true,
+    },
+    ContextMenuItem {
+        icon: Icon::Trash,
+        label: "重置默认参数",
+        shortcut: "Del",
+        destructive: true,
+        divider_before: false,
+    },
 ];
 
 const PICKER_OPTIONS: [&str; 4] = [
@@ -123,8 +151,6 @@ enum ActivePopup {
     Tooltip,
 }
 
-const SMOOTH_SIDEBAR_SCREEN_ID: isize = 0x55_0002;
-
 struct RuntimeHost {
     engine: GlassEngine,
     state: AppState,
@@ -136,31 +162,37 @@ struct RuntimeHost {
     color_picker_drag_slider: Option<usize>,
     last_popup_dismiss: Option<(ActivePopup, Instant)>,
     main_hwnd: HWND,
-    sidebar_mon_rect: Option<(i32, i32, i32, i32)>,
+    sidebar_liquid: SidebarLiquid,
 }
 
 fn menu_btn_items(picker_selected: usize) -> [RichMenuItem<'static>; 4] {
     [
         RichMenuItem::item(Icon::Sparkle, "标准玻璃", "⌘1").checked(picker_selected == 0),
         RichMenuItem::item(Icon::Palette, "切换强调色", "⌘P"),
-        RichMenuItem::item(Icon::Columns, "折叠侧边栏", "⌘B").divider_before(true),
+        RichMenuItem::item(Icon::SidebarLeft, "折叠侧边栏", "⌘B").divider_before(true),
         RichMenuItem::item(Icon::Trash, "重置默认", "").destructive(true),
     ]
 }
 
-fn menubar_items(mi: usize, sidebar_open: bool, inspector_open: bool) -> Vec<RichMenuItem<'static>> {
+fn menubar_items(
+    mi: usize,
+    sidebar_open: bool,
+    inspector_open: bool,
+) -> Vec<RichMenuItem<'static>> {
     match mi {
         0 => vec![
             RichMenuItem::item(Icon::Plus, "新建窗口", "⌘N"),
             RichMenuItem::item(Icon::Copy, "导出参数 JSON", "⌘E"),
-            RichMenuItem::item(Icon::Trash, "清空缓存", "").divider_before(true).destructive(true),
+            RichMenuItem::item(Icon::Trash, "清空缓存", "")
+                .divider_before(true)
+                .destructive(true),
         ],
         1 => vec![
             RichMenuItem::item(Icon::Copy, "复制", "⌘C"),
             RichMenuItem::item(Icon::Search, "全局搜索", "⌘K"),
         ],
         2 => vec![
-            RichMenuItem::item(Icon::Columns, "切换侧边栏", "⌘B").checked(sidebar_open),
+            RichMenuItem::item(Icon::SidebarLeft, "切换侧边栏", "⌘B").checked(sidebar_open),
             RichMenuItem::item(Icon::Sliders, "切换检视面板", "⌘I").checked(inspector_open),
         ],
         _ => vec![
@@ -172,10 +204,38 @@ fn menubar_items(mi: usize, sidebar_open: bool, inspector_open: bool) -> Vec<Ric
 
 fn overflow_items() -> [ResponsiveToolbarItem<'static>; 4] {
     [
-        ResponsiveToolbarItem { icon: Icon::Search, label: "搜索", active: false, press_scale: 1.0, visibility_priority: 30, pinned_trailing: false },
-        ResponsiveToolbarItem { icon: Icon::Share, label: "分享", active: false, press_scale: 1.0, visibility_priority: 10, pinned_trailing: false },
-        ResponsiveToolbarItem { icon: Icon::Bookmark, label: "收藏", active: false, press_scale: 1.0, visibility_priority: 5, pinned_trailing: false },
-        ResponsiveToolbarItem { icon: Icon::Plus, label: "新建", active: true, press_scale: 1.0, visibility_priority: 100, pinned_trailing: true },
+        ResponsiveToolbarItem {
+            icon: Icon::Search,
+            label: "搜索",
+            active: false,
+            press_scale: 1.0,
+            visibility_priority: 30,
+            pinned_trailing: false,
+        },
+        ResponsiveToolbarItem {
+            icon: Icon::Share,
+            label: "分享",
+            active: false,
+            press_scale: 1.0,
+            visibility_priority: 10,
+            pinned_trailing: false,
+        },
+        ResponsiveToolbarItem {
+            icon: Icon::Bookmark,
+            label: "收藏",
+            active: false,
+            press_scale: 1.0,
+            visibility_priority: 5,
+            pinned_trailing: false,
+        },
+        ResponsiveToolbarItem {
+            icon: Icon::Plus,
+            label: "新建",
+            active: true,
+            press_scale: 1.0,
+            visibility_priority: 100,
+            pinned_trailing: true,
+        },
     ]
 }
 
@@ -235,8 +295,16 @@ fn open_floating_popup(h: &mut RuntimeHost, hwnd: HWND, kind: ActivePopup) -> bo
     let scale = h.engine.dpi_scale;
     let dpi = h.engine.dpi;
     let is_dark = h.state.is_dark();
-    let menu_rad = h.state.theme.corner_radius_for(glass_core::GlassSurfaceRole::ContextMenu).max(0.0);
-    let pop_rad = h.state.theme.corner_radius_for(glass_core::GlassSurfaceRole::Popover).max(0.0);
+    let menu_rad = h
+        .state
+        .theme
+        .corner_radius_for(glass_core::GlassSurfaceRole::ContextMenu)
+        .max(0.0);
+    let pop_rad = h
+        .state
+        .theme
+        .corner_radius_for(glass_core::GlassSurfaceRole::Popover)
+        .max(0.0);
 
     let (pt, w, h_dp, rad, rects, placement, close_on_item) = match kind {
         ActivePopup::ContextMenu => return false,
@@ -250,25 +318,34 @@ fn open_floating_popup(h: &mut RuntimeHost, hwnd: HWND, kind: ActivePopup) -> bo
                 mh,
                 menu_rad,
                 ir,
-                PopupPlacement::DesktopClamp { anchor_x: 0.0, anchor_y: 0.0 },
+                PopupPlacement::DesktopClamp {
+                    anchor_x: 0.0,
+                    anchor_y: 0.0,
+                },
                 true,
             )
         }
         ActivePopup::Picker => {
             let anchor = h.state.picker_trigger_rect;
-            let (mw, mh, sel_off, ir) = GlassPicker::measure(anchor.w, &PICKER_OPTIONS, h.state.picker_selected);
+            let (mw, mh, sel_off, ir) =
+                GlassPicker::measure(anchor.w, &PICKER_OPTIONS, h.state.picker_selected);
             (
                 dp_to_screen(hwnd, scale, anchor.x, anchor.center_y() - sel_off),
                 mw,
                 mh,
                 menu_rad,
                 ir,
-                PopupPlacement::DesktopClamp { anchor_x: 0.5, anchor_y: (sel_off / mh.max(1.0)).clamp(0.0, 1.0) },
+                PopupPlacement::DesktopClamp {
+                    anchor_x: 0.5,
+                    anchor_y: (sel_off / mh.max(1.0)).clamp(0.0, 1.0),
+                },
                 true,
             )
         }
         ActivePopup::MenuBar(mi) => {
-            let Some(anchor) = h.state.ext_menubar_rects.get(mi).copied() else { return false };
+            let Some(anchor) = h.state.ext_menubar_rects.get(mi).copied() else {
+                return false;
+            };
             let items = menubar_items(mi, h.state.sidebar_open, h.state.inspector_open);
             let (mh, ir) = GlassSubmenu::measure(174.0, &items);
             (
@@ -277,12 +354,17 @@ fn open_floating_popup(h: &mut RuntimeHost, hwnd: HWND, kind: ActivePopup) -> bo
                 mh,
                 menu_rad,
                 ir,
-                PopupPlacement::DesktopClamp { anchor_x: 0.0, anchor_y: 0.0 },
+                PopupPlacement::DesktopClamp {
+                    anchor_x: 0.0,
+                    anchor_y: 0.0,
+                },
                 true,
             )
         }
         ActivePopup::OverflowMenu => {
-            let Some(anchor) = h.state.ext_overflow_trigger else { return false };
+            let Some(anchor) = h.state.ext_overflow_trigger else {
+                return false;
+            };
             let (mw, mh, ir) = GlassOverflowMenu::measure(2);
             (
                 dp_to_screen(hwnd, scale, anchor.right() - mw, anchor.bottom() + 6.0),
@@ -290,7 +372,10 @@ fn open_floating_popup(h: &mut RuntimeHost, hwnd: HWND, kind: ActivePopup) -> bo
                 mh,
                 menu_rad,
                 ir,
-                PopupPlacement::DesktopClamp { anchor_x: 1.0, anchor_y: 0.0 },
+                PopupPlacement::DesktopClamp {
+                    anchor_x: 1.0,
+                    anchor_y: 0.0,
+                },
                 true,
             )
         }
@@ -303,13 +388,17 @@ fn open_floating_popup(h: &mut RuntimeHost, hwnd: HWND, kind: ActivePopup) -> bo
                 mh,
                 menu_rad,
                 ir,
-                PopupPlacement::DesktopClamp { anchor_x: 0.0, anchor_y: 0.0 },
+                PopupPlacement::DesktopClamp {
+                    anchor_x: 0.0,
+                    anchor_y: 0.0,
+                },
                 true,
             )
         }
         ActivePopup::DateCalendar => {
             let anchor = h.state.date_picker_rect;
-            let (cw, ch, prev_r, next_r, days) = GlassDatePicker::measure_calendar(h.state.calendar_year, h.state.calendar_month);
+            let (cw, ch, prev_r, next_r, days) =
+                GlassDatePicker::measure_calendar(h.state.calendar_year, h.state.calendar_month);
             let mut ir = Vec::with_capacity(2 + days.len());
             ir.push(prev_r);
             ir.push(next_r);
@@ -322,7 +411,10 @@ fn open_floating_popup(h: &mut RuntimeHost, hwnd: HWND, kind: ActivePopup) -> bo
                 ch,
                 pop_rad,
                 ir,
-                PopupPlacement::DesktopClamp { anchor_x: 1.0, anchor_y: 0.0 },
+                PopupPlacement::DesktopClamp {
+                    anchor_x: 1.0,
+                    anchor_y: 0.0,
+                },
                 false,
             )
         }
@@ -330,12 +422,20 @@ fn open_floating_popup(h: &mut RuntimeHost, hwnd: HWND, kind: ActivePopup) -> bo
             let anchor = h.state.ext_time_rect;
             let (tw, th, btns) = GlassTimePicker::measure_popover();
             (
-                dp_to_screen(hwnd, scale, anchor.center_x() - tw * 0.5, anchor.bottom() + 6.0),
+                dp_to_screen(
+                    hwnd,
+                    scale,
+                    anchor.center_x() - tw * 0.5,
+                    anchor.bottom() + 6.0,
+                ),
                 tw,
                 th,
                 pop_rad,
                 btns.to_vec(),
-                PopupPlacement::DesktopClamp { anchor_x: 0.5, anchor_y: 0.0 },
+                PopupPlacement::DesktopClamp {
+                    anchor_x: 0.5,
+                    anchor_y: 0.0,
+                },
                 false,
             )
         }
@@ -343,29 +443,48 @@ fn open_floating_popup(h: &mut RuntimeHost, hwnd: HWND, kind: ActivePopup) -> bo
             let anchor = h.state.trigger_popover_rect;
             let (pw, ph) = (248.0, 96.0);
             (
-                dp_to_screen(hwnd, scale, anchor.center_x() - pw * 0.5, anchor.y - ph - 10.0),
+                dp_to_screen(
+                    hwnd,
+                    scale,
+                    anchor.center_x() - pw * 0.5,
+                    anchor.y - ph - 10.0,
+                ),
                 pw,
                 ph,
                 pop_rad,
                 Vec::new(),
-                PopupPlacement::DesktopClamp { anchor_x: 0.5, anchor_y: 1.0 },
+                PopupPlacement::DesktopClamp {
+                    anchor_x: 0.5,
+                    anchor_y: 1.0,
+                },
                 false,
             )
         }
         ActivePopup::ColorPicker => {
-            let Some(mp) = h.state.mask_picker else { return false };
+            let Some(mp) = h.state.mask_picker else {
+                return false;
+            };
             let anchor = h.state.mask_custom_rect(mp.target, mp.dark);
             let pw = GlassColorPickerPanel::WIDTH;
             let ph = GlassColorPickerPanel::HEIGHT;
             let frame = GlassColorPickerPanel::measure();
-            let ir = vec![frame.close, frame.eyedropper, frame.sliders[0], frame.sliders[1], frame.sliders[2]];
+            let ir = vec![
+                frame.close,
+                frame.eyedropper,
+                frame.sliders[0],
+                frame.sliders[1],
+                frame.sliders[2],
+            ];
             (
                 dp_to_screen(hwnd, scale, anchor.right() - pw, anchor.y - ph - 8.0),
                 pw,
                 ph,
                 pop_rad,
                 ir,
-                PopupPlacement::DesktopClamp { anchor_x: 1.0, anchor_y: 1.0 },
+                PopupPlacement::DesktopClamp {
+                    anchor_x: 1.0,
+                    anchor_y: 1.0,
+                },
                 false,
             )
         }
@@ -379,7 +498,18 @@ fn open_floating_popup(h: &mut RuntimeHost, hwnd: HWND, kind: ActivePopup) -> bo
         .smooth_menu
         .as_mut()
         .unwrap()
-        .show_at_with_placement(hwnd, pt, w, h_dp, rad, rects, dpi, is_dark, placement, close_on_item)
+        .show_at_with_placement(
+            hwnd,
+            pt,
+            w,
+            h_dp,
+            rad,
+            rects,
+            dpi,
+            is_dark,
+            placement,
+            close_on_item,
+        )
         .is_ok();
     if ok {
         h.smooth_menu
@@ -414,12 +544,36 @@ fn sync_floating_tooltip(h: &mut RuntimeHost) {
         return;
     }
     let is_dark = h.state.is_dark();
-    let tip = if h.state.hover_timer > 0.45 && !h.state.show_command_palette && !h.state.show_sheet && !h.state.show_alert {
+    let tip = if h.state.hover_timer > 0.45
+        && !h.state.show_command_palette
+        && !h.state.show_sheet
+        && !h.state.show_alert
+    {
         match h.state.hovered {
-            HitTarget::SidebarToggle => Some((h.state.sidebar_toggle_rect.center_x(), h.state.sidebar_toggle_rect.bottom() + 8.0, "折叠 / 展开侧边栏 (Ctrl+B)")),
-            HitTarget::ThemeToggle => Some((h.state.theme_toggle_rect.center_x(), h.state.theme_toggle_rect.bottom() + 8.0, if is_dark { "切换浅色模式" } else { "切换深色模式" })),
-            HitTarget::ToolbarSearch => Some((h.state.toolbar_rect.x + 19.0, h.state.toolbar_rect.bottom() + 8.0, "命令面板 (Ctrl+K)")),
-            HitTarget::ToolbarInspector => Some((h.state.toolbar_rect.right() - 19.0, h.state.toolbar_rect.bottom() + 8.0, "前往参数调节 (Ctrl+I)")),
+            HitTarget::SidebarToggle => Some((
+                h.state.sidebar_toggle_rect.center_x(),
+                h.state.sidebar_toggle_rect.bottom() + 8.0,
+                "折叠 / 展开侧边栏 (Ctrl+B)",
+            )),
+            HitTarget::ThemeToggle => Some((
+                h.state.theme_toggle_rect.center_x(),
+                h.state.theme_toggle_rect.bottom() + 8.0,
+                if is_dark {
+                    "切换浅色模式"
+                } else {
+                    "切换深色模式"
+                },
+            )),
+            HitTarget::ToolbarSearch => Some((
+                h.state.toolbar_rect.x + 19.0,
+                h.state.toolbar_rect.bottom() + 8.0,
+                "命令面板 (Ctrl+K)",
+            )),
+            HitTarget::ToolbarInspector => Some((
+                h.state.toolbar_rect.right() - 19.0,
+                h.state.toolbar_rect.bottom() + 8.0,
+                "前往参数调节 (Ctrl+I)",
+            )),
             _ => None,
         }
     } else {
@@ -434,20 +588,33 @@ fn sync_floating_tooltip(h: &mut RuntimeHost) {
             let scale = h.engine.dpi_scale;
             let dpi = h.engine.dpi;
             let pt = dp_to_screen(h.main_hwnd, scale, ax - tw * 0.5, ay);
-            let pop_rad = h.state.theme.corner_radius_for(glass_core::GlassSurfaceRole::Popover).min(th * 0.5).max(0.0);
+            let pop_rad = h
+                .state
+                .theme
+                .corner_radius_for(glass_core::GlassSurfaceRole::Popover)
+                .min(th * 0.5)
+                .max(0.0);
             sync_glass_params(h);
-            if h.smooth_menu.as_mut().unwrap().show_at_with_placement(
-                h.main_hwnd,
-                pt,
-                tw,
-                th,
-                pop_rad,
-                Vec::new(),
-                dpi,
-                is_dark,
-                PopupPlacement::DesktopClamp { anchor_x: 0.5, anchor_y: 0.0 },
-                false,
-            ).is_ok() {
+            if h.smooth_menu
+                .as_mut()
+                .unwrap()
+                .show_at_with_placement(
+                    h.main_hwnd,
+                    pt,
+                    tw,
+                    th,
+                    pop_rad,
+                    Vec::new(),
+                    dpi,
+                    is_dark,
+                    PopupPlacement::DesktopClamp {
+                        anchor_x: 0.5,
+                        anchor_y: 0.0,
+                    },
+                    false,
+                )
+                .is_ok()
+            {
                 h.smooth_menu.as_mut().unwrap().set_passive(true);
                 h.active_popup = Some(ActivePopup::Tooltip);
                 h.active_tooltip_text = Some(text);
@@ -474,12 +641,19 @@ fn sync_glass_params(h: &mut RuntimeHost) {
     h.engine.apple_edge = h.state.apple_edge;
     h.engine.use_smooth_optics = h.state.use_smooth_optics;
     let is_dark = h.state.is_dark();
-    let sb_res = h.state.theme.resolve_role(glass_core::GlassSurfaceRole::Sidebar, is_dark);
+    let sb_res = h
+        .state
+        .theme
+        .resolve_role(glass_core::GlassSurfaceRole::Sidebar, is_dark);
     h.engine.sidebar_frost_dp = sb_res.blur_dp;
     let role = match h.active_popup {
-        Some(ActivePopup::DateCalendar | ActivePopup::TimePicker | ActivePopup::Popover | ActivePopup::ColorPicker | ActivePopup::Tooltip) => {
-            glass_core::GlassSurfaceRole::Popover
-        }
+        Some(
+            ActivePopup::DateCalendar
+            | ActivePopup::TimePicker
+            | ActivePopup::Popover
+            | ActivePopup::ColorPicker
+            | ActivePopup::Tooltip,
+        ) => glass_core::GlassSurfaceRole::Popover,
         _ => glass_core::GlassSurfaceRole::ContextMenu,
     };
     let menu_res = h.state.theme.resolve_role(role, is_dark);
@@ -492,58 +666,26 @@ fn sync_glass_params(h: &mut RuntimeHost) {
     }
 }
 
-/// Keeps Slot 0 (`SMOOTH_SIDEBAR_SCREEN_ID`) pinned to the FIXED monitor rect `(mx, my, mw, mh)`
-/// so `MagCapture` NEVER resets `DOUBT = 4` when dragging the window!
+/// The library runtime owns monitor capture, slot pinning, lens updates and frame patching.
 fn sync_sidebar_liquid(h: &mut RuntimeHost, hwnd: HWND) {
     if h.state.is_shot_mode {
         return;
     }
-    let show = h.state.split.show_sidebar && h.state.split.sidebar.w > 2.0 && h.state.split.sidebar.h > 2.0;
-    if !show {
-        if h.sidebar_mon_rect.take().is_some() {
-            clear_glass_slot(SMOOTH_SIDEBAR_SCREEN_ID, 0);
-        }
-        h.engine.update_sidebar_liquid((0, 0), glass_core::Rect::default(), false, h.state.is_dark());
-        return;
+    let visible = h.state.split.show_sidebar
+        && h.state.split.sidebar.w > 2.0
+        && h.state.split.sidebar.h > 2.0;
+    let mut exclude = vec![hwnd.0 as isize];
+    if let Some(menu) = h.smooth_menu.as_ref() {
+        exclude.push(menu.hwnd().0 as isize);
     }
-    let hmon = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
-    let mut mi = MONITORINFO {
-        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    let rc = if unsafe { GetMonitorInfoW(hmon, &mut mi) }.as_bool() {
-        mi.rcMonitor
-    } else {
-        RECT { left: 0, top: 0, right: 1920, bottom: 1080 }
-    };
-    let (mx, my) = (rc.left, rc.top);
-    let mw = (rc.right - rc.left).max(4);
-    let mh = (rc.bottom - rc.top).max(4);
-    let mon_rect = (mx, my, mw, mh);
-
-    h.engine.ensure_sidebar_liquid_wall((mx, my), (mw, mh), h.state.is_dark());
-    if h.sidebar_mon_rect != Some(mon_rect) {
-        h.sidebar_mon_rect = Some(mon_rect);
-        let mut exclude = vec![hwnd.0 as isize];
-        if let Some(menu) = h.smooth_menu.as_ref() {
-            exclude.push(menu.hwnd().0 as isize);
-        }
-        upsert_glass_slot(
-            hwnd,
-            SMOOTH_SIDEBAR_SCREEN_ID,
-            mon_rect,
-            0,
-            Some((0, 0, mw, mh)),
-            exclude,
-        );
-        smooth_liquid::glass_stir();
-    }
-
-    let mut pt = POINT { x: 0, y: 0 };
-    unsafe {
-        let _ = ClientToScreen(hwnd, &mut pt);
-    }
-    h.engine.update_sidebar_liquid((pt.x, pt.y), h.state.split.sidebar, true, h.state.is_dark());
+    h.sidebar_liquid.sync_window(
+        &mut h.engine,
+        hwnd,
+        h.state.split.sidebar,
+        visible,
+        h.state.is_dark(),
+        exclude,
+    );
 }
 
 fn tick_smooth_menu(h: &mut RuntimeHost) {
@@ -577,31 +719,106 @@ fn tick_smooth_menu(h: &mut RuntimeHost) {
                                hovered: Option<usize>| {
                 match kind {
                     ActivePopup::ContextMenu => {
-                        GlassContextMenu::draw_items_raw(dc, factory, dwrite, menu_rect, &MENU_ITEMS, hovered, &theme_snap, is_dark);
+                        GlassContextMenu::draw_items_raw(
+                            dc,
+                            factory,
+                            dwrite,
+                            menu_rect,
+                            &MENU_ITEMS,
+                            hovered,
+                            &theme_snap,
+                            is_dark,
+                        );
                     }
                     ActivePopup::MenuButton => {
                         let items = menu_btn_items(picker_sel);
-                        let _ = GlassSubmenu::draw_items_raw(dc, factory, dwrite, menu_rect, &items, hovered, &theme_snap, is_dark);
+                        let _ = GlassSubmenu::draw_items_raw(
+                            dc,
+                            factory,
+                            dwrite,
+                            menu_rect,
+                            &items,
+                            hovered,
+                            &theme_snap,
+                            is_dark,
+                        );
                     }
                     ActivePopup::Picker => {
-                        GlassPicker::draw_items_raw(dc, factory, dwrite, menu_rect, &PICKER_OPTIONS, picker_sel, hovered, &theme_snap, is_dark);
+                        GlassPicker::draw_items_raw(
+                            dc,
+                            factory,
+                            dwrite,
+                            menu_rect,
+                            &PICKER_OPTIONS,
+                            picker_sel,
+                            hovered,
+                            &theme_snap,
+                            is_dark,
+                        );
                     }
                     ActivePopup::MenuBar(mi) => {
                         let items = menubar_items(mi, sidebar_open, inspector_open);
-                        let _ = GlassSubmenu::draw_items_raw(dc, factory, dwrite, menu_rect, &items, hovered, &theme_snap, is_dark);
+                        let _ = GlassSubmenu::draw_items_raw(
+                            dc,
+                            factory,
+                            dwrite,
+                            menu_rect,
+                            &items,
+                            hovered,
+                            &theme_snap,
+                            is_dark,
+                        );
                     }
                     ActivePopup::OverflowMenu => {
                         let items = overflow_items();
-                        let _ = GlassOverflowMenu::draw_items_raw(dc, factory, dwrite, menu_rect, &items, &[1, 2], hovered, &theme_snap, is_dark);
+                        let _ = GlassOverflowMenu::draw_items_raw(
+                            dc,
+                            factory,
+                            dwrite,
+                            menu_rect,
+                            &items,
+                            &[1, 2],
+                            hovered,
+                            &theme_snap,
+                            is_dark,
+                        );
                     }
                     ActivePopup::ComboBox => {
-                        let _ = GlassComboBox::draw_items_raw(dc, dwrite, menu_rect, &COMBO_OPTIONS, hovered.or(Some(combo_sel)), &theme_snap, is_dark);
+                        let _ = GlassComboBox::draw_items_raw(
+                            dc,
+                            dwrite,
+                            menu_rect,
+                            &COMBO_OPTIONS,
+                            hovered.or(Some(combo_sel)),
+                            &theme_snap,
+                            is_dark,
+                        );
                     }
                     ActivePopup::DateCalendar => {
-                        let _ = GlassDatePicker::draw_calendar_raw(dc, factory, dwrite, menu_rect, cal_y, cal_m, cal_d, "", &theme_snap, is_dark);
+                        let _ = GlassDatePicker::draw_calendar_raw(
+                            dc,
+                            factory,
+                            dwrite,
+                            menu_rect,
+                            cal_y,
+                            cal_m,
+                            cal_d,
+                            "",
+                            &theme_snap,
+                            is_dark,
+                        );
                     }
                     ActivePopup::TimePicker => {
-                        let _ = GlassTimePicker::draw_popover_raw(dc, factory, dwrite, menu_rect, time_h, time_m, &theme_snap, is_dark);
+                        let _ = GlassTimePicker::draw_popover_raw(
+                            dc,
+                            factory,
+                            dwrite,
+                            menu_rect,
+                            time_h,
+                            time_m,
+                            &theme_snap,
+                            is_dark,
+                        );
                     }
                     ActivePopup::Popover => {
                         GlassPopover::draw_raw(
@@ -620,7 +837,11 @@ fn tick_smooth_menu(h: &mut RuntimeHost) {
                                 MaskTarget::Role(role) => role.label(),
                                 MaskTarget::TopBlurBar => "顶部模糊栏",
                             };
-                            let title = format!("自定义遮罩色 · {}（{}）", target_label, if mp.dark { "深色" } else { "浅色" });
+                            let title = format!(
+                                "自定义遮罩色 · {}（{}）",
+                                target_label,
+                                if mp.dark { "深色" } else { "浅色" }
+                            );
                             let _ = GlassColorPickerPanel::draw_raw(
                                 dc,
                                 factory,
@@ -637,7 +858,14 @@ fn tick_smooth_menu(h: &mut RuntimeHost) {
                         }
                     }
                     ActivePopup::Tooltip => {
-                        GlassTooltip::draw_raw(dc, dwrite, menu_rect, tip_txt, &theme_snap, is_dark);
+                        GlassTooltip::draw_raw(
+                            dc,
+                            dwrite,
+                            menu_rect,
+                            tip_txt,
+                            &theme_snap,
+                            is_dark,
+                        );
                     }
                 }
             };
@@ -705,7 +933,11 @@ fn tick_smooth_menu(h: &mut RuntimeHost) {
                 h.active_popup = None;
                 clear_open_popup_flags(&mut h.state);
                 let orig = [1usize, 2].get(idx).copied().unwrap_or(1);
-                h.state.show_toast(if orig == 1 { "已触发溢出项「分享」" } else { "已触发溢出项「收藏」" });
+                h.state.show_toast(if orig == 1 {
+                    "已触发溢出项「分享」"
+                } else {
+                    "已触发溢出项「收藏」"
+                });
             }
             ActivePopup::ComboBox => {
                 h.active_popup = None;
@@ -715,9 +947,15 @@ fn tick_smooth_menu(h: &mut RuntimeHost) {
             ActivePopup::DateCalendar => {
                 if idx == 0 || idx == 1 {
                     let (ny, nm) = if idx == 0 {
-                        glass_core::CalendarMath::prev_month(h.state.calendar_year, h.state.calendar_month)
+                        glass_core::CalendarMath::prev_month(
+                            h.state.calendar_year,
+                            h.state.calendar_month,
+                        )
                     } else {
-                        glass_core::CalendarMath::next_month(h.state.calendar_year, h.state.calendar_month)
+                        glass_core::CalendarMath::next_month(
+                            h.state.calendar_year,
+                            h.state.calendar_month,
+                        )
                     };
                     h.state.calendar_year = ny;
                     h.state.calendar_month = nm;
@@ -750,25 +988,23 @@ fn tick_smooth_menu(h: &mut RuntimeHost) {
                     menu.mark_overlay_dirty();
                 }
             }
-            ActivePopup::ColorPicker => {
-                match idx {
-                    0 => close_floating_popup(h),
-                    1 => {
-                        let on = !h.state.mask_picker.map(|m| m.eyedropper).unwrap_or(false);
-                        if let Some(mp) = h.state.mask_picker.as_mut() {
-                            mp.eyedropper = on;
-                        }
-                        set_eyedropper(h.main_hwnd, on);
-                        if let Some(m) = h.smooth_menu.as_mut() {
-                            m.mark_overlay_dirty();
-                        }
+            ActivePopup::ColorPicker => match idx {
+                0 => close_floating_popup(h),
+                1 => {
+                    let on = !h.state.mask_picker.map(|m| m.eyedropper).unwrap_or(false);
+                    if let Some(mp) = h.state.mask_picker.as_mut() {
+                        mp.eyedropper = on;
                     }
-                    2..=4 => {
-                        h.color_picker_drag_slider = Some(idx - 2);
+                    set_eyedropper(h.main_hwnd, on);
+                    if let Some(m) = h.smooth_menu.as_mut() {
+                        m.mark_overlay_dirty();
                     }
-                    _ => {}
                 }
-            }
+                2..=4 => {
+                    h.color_picker_drag_slider = Some(idx - 2);
+                }
+                _ => {}
+            },
             ActivePopup::Popover | ActivePopup::Tooltip => {}
         }
     }
@@ -861,7 +1097,11 @@ fn execute_command_action(h: &mut RuntimeHost, idx: usize, hwnd: HWND) {
     h.state.show_command_palette = false;
     match idx {
         0 => {
-            let next = if h.state.is_dark() { ColorMode::Light } else { ColorMode::Dark };
+            let next = if h.state.is_dark() {
+                ColorMode::Light
+            } else {
+                ColorMode::Dark
+            };
             h.state.set_color_mode(next);
             apply_dwm_attributes(hwnd, h.state.is_dark());
         }
@@ -943,7 +1183,12 @@ fn set_eyedropper(hwnd: HWND, on: bool) {
             EYEDROP_HWND.store(hwnd.0 as isize, Ordering::Relaxed);
             if EYEDROP_HOOK.load(Ordering::Relaxed) == 0 {
                 if let Ok(module) = GetModuleHandleW(None) {
-                    if let Ok(hook) = SetWindowsHookExW(WH_MOUSE_LL, Some(eyedrop_mouse_hook), Some(module.into()), 0) {
+                    if let Ok(hook) = SetWindowsHookExW(
+                        WH_MOUSE_LL,
+                        Some(eyedrop_mouse_hook),
+                        Some(module.into()),
+                        0,
+                    ) {
                         EYEDROP_HOOK.store(hook.0 as isize, Ordering::Relaxed);
                     }
                 }
@@ -969,13 +1214,17 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
 
     // Any click inside the window other than the eyedropper toggle itself disarms the eyedropper
     // and proceeds as a normal click.
-    if h.state.mask_picker.map(|m| m.eyedropper).unwrap_or(false) && hit != HitTarget::ColorPickerEyedropper {
+    if h.state.mask_picker.map(|m| m.eyedropper).unwrap_or(false)
+        && hit != HitTarget::ColorPickerEyedropper
+    {
         set_eyedropper(hwnd, false);
     }
 
     h.state.pointer_dp = (px, py);
     h.state.pointer_down = true;
-    unsafe { SetCapture(hwnd); }
+    unsafe {
+        SetCapture(hwnd);
+    }
     h.state.active_drag = hit;
     h.state.begin_press(hit);
 
@@ -991,36 +1240,76 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
         h.state.show_context_menu = false;
         return LRESULT(0);
     }
-    if h.state.picker_open && !matches!(hit, HitTarget::PickerOption(_) | HitTarget::PickerTrigger) {
+    if h.state.picker_open && !matches!(hit, HitTarget::PickerOption(_) | HitTarget::PickerTrigger)
+    {
         h.state.picker_open = false;
     }
-    if h.state.show_popover && hit != HitTarget::TriggerPopover && !h.state.popover_rect.contains(px, py) {
+    if h.state.show_popover
+        && hit != HitTarget::TriggerPopover
+        && !h.state.popover_rect.contains(px, py)
+    {
         h.state.show_popover = false;
     }
     if h.state.show_calendar
-        && !matches!(hit, HitTarget::TriggerDateCalendar | HitTarget::CalendarPrevMonth | HitTarget::CalendarNextMonth | HitTarget::CalendarDay(_))
+        && !matches!(
+            hit,
+            HitTarget::TriggerDateCalendar
+                | HitTarget::CalendarPrevMonth
+                | HitTarget::CalendarNextMonth
+                | HitTarget::CalendarDay(_)
+        )
     {
         h.state.show_calendar = false;
     }
     if h.state.ext_time_open
-        && !matches!(hit, HitTarget::ExtTimeTrigger | HitTarget::ExtTimeHourUp | HitTarget::ExtTimeHourDn | HitTarget::ExtTimeMinUp | HitTarget::ExtTimeMinDn)
+        && !matches!(
+            hit,
+            HitTarget::ExtTimeTrigger
+                | HitTarget::ExtTimeHourUp
+                | HitTarget::ExtTimeHourDn
+                | HitTarget::ExtTimeMinUp
+                | HitTarget::ExtTimeMinDn
+        )
     {
         h.state.ext_time_open = false;
     }
-    if h.state.ext_overflow_open && !matches!(hit, HitTarget::ExtOverflowToggle | HitTarget::ExtOverflowItem(_)) {
+    if h.state.ext_overflow_open
+        && !matches!(
+            hit,
+            HitTarget::ExtOverflowToggle | HitTarget::ExtOverflowItem(_)
+        )
+    {
         h.state.ext_overflow_open = false;
     }
-    if h.state.ext_combo_open && !matches!(hit, HitTarget::ExtComboToggle | HitTarget::ExtComboOption(_)) {
+    if h.state.ext_combo_open
+        && !matches!(
+            hit,
+            HitTarget::ExtComboToggle | HitTarget::ExtComboOption(_)
+        )
+    {
         h.state.ext_combo_open = false;
     }
-    if h.state.menu_btn_open && !matches!(hit, HitTarget::MenuBtnTrigger | HitTarget::MenuBtnDropdownItem(_)) {
+    if h.state.menu_btn_open
+        && !matches!(
+            hit,
+            HitTarget::MenuBtnTrigger | HitTarget::MenuBtnDropdownItem(_)
+        )
+    {
         h.state.menu_btn_open = false;
     }
-    if h.state.ext_menubar_open && !matches!(hit, HitTarget::ExtMenuBarItem(_) | HitTarget::ExtMenuBarDropdownItem(_)) {
+    if h.state.ext_menubar_open
+        && !matches!(
+            hit,
+            HitTarget::ExtMenuBarItem(_) | HitTarget::ExtMenuBarDropdownItem(_)
+        )
+    {
         h.state.ext_menubar_open = false;
         h.state.ext_menubar_active = None;
     }
-    if !matches!(hit, HitTarget::TextField(_) | HitTarget::SearchClear | HitTarget::SecureReveal) {
+    if !matches!(
+        hit,
+        HitTarget::TextField(_) | HitTarget::SearchClear | HitTarget::SecureReveal
+    ) {
         h.state.focused_input = None;
     }
 
@@ -1031,13 +1320,26 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
         HitTarget::TrafficZoom => {
             h.state.is_maximized = !h.state.is_maximized;
             unsafe {
-                let _ = ShowWindow(hwnd, if h.state.is_maximized { SW_MAXIMIZE } else { SW_RESTORE });
+                let _ = ShowWindow(
+                    hwnd,
+                    if h.state.is_maximized {
+                        SW_MAXIMIZE
+                    } else {
+                        SW_RESTORE
+                    },
+                );
             }
         }
-        HitTarget::TrafficClose => unsafe { PostQuitMessage(0); },
+        HitTarget::TrafficClose => unsafe {
+            PostQuitMessage(0);
+        },
         HitTarget::SidebarToggle => h.state.sidebar_open = !h.state.sidebar_open,
         HitTarget::ThemeToggle => {
-            let next = if h.state.is_dark() { ColorMode::Light } else { ColorMode::Dark };
+            let next = if h.state.is_dark() {
+                ColorMode::Light
+            } else {
+                ColorMode::Dark
+            };
             h.state.set_color_mode(next);
             apply_dwm_attributes(hwnd, h.state.is_dark());
         }
@@ -1049,7 +1351,8 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
             h.state.show_context_menu = false;
         }
         HitTarget::ToolbarToast => {
-            h.state.show_toast("已同步三端契约 · 纯上下高光 · followSystemAccent = false");
+            h.state
+                .show_toast("已同步三端契约 · 纯上下高光 · followSystemAccent = false");
         }
         HitTarget::ToolbarInspector => h.state.select_tab(4),
         HitTarget::PrimaryAction => {
@@ -1076,17 +1379,15 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
         HitTarget::ShowcaseToolbarItem(i) => {
             h.state.showcase_toolbar_active = i;
         }
-        HitTarget::ShowcaseBtn(i) => {
-            match i {
-                0 => h.state.show_toast("已触发 .buttonStyle(.glass) 按钮"),
-                1 => {
-                    let next = (h.state.selected_accent_idx + 1) % ACCENT_PRESETS.len();
-                    h.state.apply_accent(next);
-                }
-                2 => h.state.show_toast("已触发常规描边按钮"),
-                _ => h.state.reset_defaults(),
+        HitTarget::ShowcaseBtn(i) => match i {
+            0 => h.state.show_toast("已触发 .buttonStyle(.glass) 按钮"),
+            1 => {
+                let next = (h.state.selected_accent_idx + 1) % ACCENT_PRESETS.len();
+                h.state.apply_accent(next);
             }
-        }
+            2 => h.state.show_toast("已触发常规描边按钮"),
+            _ => h.state.reset_defaults(),
+        },
         HitTarget::SegmentedTab(i) => h.state.segmented_idx = i,
         HitTarget::ThemeLight => {
             h.state.set_color_mode(ColorMode::Light);
@@ -1125,7 +1426,8 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
             if i < 3 {
                 let tr = h.state.text_field_rects[i];
                 let pad = if i == 1 { 34.0 } else { 12.0 };
-                let inner = glass_core::Rect::new(tr.x + pad, tr.y, (tr.w - pad - 12.0).max(16.0), tr.h);
+                let inner =
+                    glass_core::Rect::new(tr.x + pad, tr.y, (tr.w - pad - 12.0).max(16.0), tr.h);
                 h.state.text_inputs[i].hit_test_click(&h.engine, inner, px, 12.0);
                 let (cx, cy) = h.state.text_inputs[i].last_caret_dp;
                 position_ime_candidate(hwnd, cx, cy, h.engine.dpi_scale);
@@ -1158,7 +1460,7 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
             h.state.picker_open = false;
         }
         HitTarget::ColorPickerSwatch(i) => h.state.apply_accent(i),
-        HitTarget::DisclosureHeader => h.state.disclosure_open = !h.state.disclosure_open,
+        HitTarget::DisclosureHeader => h.state.disclosure.toggle(),
         HitTarget::TriggerPopover => {
             if h.active_popup == Some(ActivePopup::Popover) {
                 close_floating_popup(h);
@@ -1193,7 +1495,8 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
             } else {
                 let page = (h.state.content_scrollbar.last_track_rect.h * 0.85).max(120.0);
                 let dir = if py < thumb.y { -1.0 } else { 1.0 };
-                h.state.scroll_target = (h.state.scroll_target + dir * page).clamp(0.0, h.state.max_scroll);
+                h.state.scroll_target =
+                    (h.state.scroll_target + dir * page).clamp(0.0, h.state.max_scroll);
             }
             h.state.content_scrollbar.notify_scroll();
         }
@@ -1205,7 +1508,8 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
             } else {
                 let page = (h.state.sidebar_scrollbar.last_track_rect.h * 0.85).max(100.0);
                 let dir = if py < thumb.y { -1.0 } else { 1.0 };
-                h.state.sidebar_scroll_target = (h.state.sidebar_scroll_target + dir * page).clamp(0.0, h.state.sidebar_max_scroll);
+                h.state.sidebar_scroll_target = (h.state.sidebar_scroll_target + dir * page)
+                    .clamp(0.0, h.state.sidebar_max_scroll);
             }
             h.state.sidebar_scrollbar.notify_scroll();
         }
@@ -1232,8 +1536,12 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
                     let c = h.state.theme.glass_clarity;
                     h.state.theme.set_glass_clarity(c);
                 }
-                1 => h.state.theme.auto_contrast_foreground = !h.state.theme.auto_contrast_foreground,
-                2 => h.state.theme.top_blur_pyramid_enabled = !h.state.theme.top_blur_pyramid_enabled,
+                1 => {
+                    h.state.theme.auto_contrast_foreground = !h.state.theme.auto_contrast_foreground
+                }
+                2 => {
+                    h.state.theme.top_blur_pyramid_enabled = !h.state.theme.top_blur_pyramid_enabled
+                }
                 _ => h.state.theme.appears_active = !h.state.theme.appears_active,
             }
             sync_glass_params(h);
@@ -1283,14 +1591,16 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
             }
         }
         HitTarget::CalendarPrevMonth => {
-            let (ny, nm) = glass_core::CalendarMath::prev_month(h.state.calendar_year, h.state.calendar_month);
+            let (ny, nm) =
+                glass_core::CalendarMath::prev_month(h.state.calendar_year, h.state.calendar_month);
             h.state.calendar_year = ny;
             h.state.calendar_month = nm;
             let max_d = glass_core::CalendarMath::days_in_month(ny, nm);
             h.state.calendar_day = h.state.calendar_day.min(max_d);
         }
         HitTarget::CalendarNextMonth => {
-            let (ny, nm) = glass_core::CalendarMath::next_month(h.state.calendar_year, h.state.calendar_month);
+            let (ny, nm) =
+                glass_core::CalendarMath::next_month(h.state.calendar_year, h.state.calendar_month);
             h.state.calendar_year = ny;
             h.state.calendar_month = nm;
             let max_d = glass_core::CalendarMath::days_in_month(ny, nm);
@@ -1345,7 +1655,11 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
         HitTarget::ExtPaginationNext => h.state.ext_page = (h.state.ext_page + 1).min(4),
         HitTarget::ExtPaginationPage(p) => h.state.ext_page = p.min(4),
         HitTarget::ExtAccordionHeader(i) => {
-            h.state.ext_accordion_open = if h.state.ext_accordion_open == Some(i) { None } else { Some(i) };
+            h.state.ext_accordion_open = if h.state.ext_accordion_open == Some(i) {
+                None
+            } else {
+                Some(i)
+            };
         }
         HitTarget::ExtOverflowToggle => {
             if h.active_popup == Some(ActivePopup::OverflowMenu) {
@@ -1364,7 +1678,11 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
         HitTarget::ExtSwipeToggle => h.state.ext_swipe_open = !h.state.ext_swipe_open,
         HitTarget::ExtSwipeAction(i) => {
             h.state.ext_swipe_open = false;
-            h.state.show_toast(if i == 0 { "已点击「删除」操作" } else { "已点击「置顶」操作" });
+            h.state.show_toast(if i == 0 {
+                "已点击「删除」操作"
+            } else {
+                "已点击「置顶」操作"
+            });
         }
         HitTarget::ExtTokenRemove(i) => {
             if i < h.state.ext_tokens.len() {
@@ -1391,7 +1709,11 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
         }
         HitTarget::ExtOverflowItem(orig) => {
             h.state.ext_overflow_open = false;
-            h.state.show_toast(if orig == 1 { "已触发溢出项「分享」" } else { "已触发溢出项「收藏」" });
+            h.state.show_toast(if orig == 1 {
+                "已触发溢出项「分享」"
+            } else {
+                "已触发溢出项「收藏」"
+            });
         }
         HitTarget::ExtRespToolbarItem(orig) => {
             if orig == 0 {
@@ -1429,8 +1751,12 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
             h.state.ext_reorder_drag = Some(i);
             h.state.ext_reorder_insert = Some(i);
         }
-        HitTarget::ExtDropZone => h.state.show_toast("已触发文件拖拽区（支持接入 WM_DROPFILES）"),
-        HitTarget::ExtHelpBtn => h.state.show_toast("帮助：拖动滑块或点击控件体验实时玻璃与阻尼"),
+        HitTarget::ExtDropZone => h
+            .state
+            .show_toast("已触发文件拖拽区（支持接入 WM_DROPFILES）"),
+        HitTarget::ExtHelpBtn => h
+            .state
+            .show_toast("帮助：拖动滑块或点击控件体验实时玻璃与阻尼"),
         HitTarget::MenuBtnTrigger => {
             if h.active_popup == Some(ActivePopup::MenuButton) {
                 close_floating_popup(h);
@@ -1490,7 +1816,7 @@ fn handle_left_press(h: &mut RuntimeHost, hwnd: HWND, lparam: LPARAM) -> LRESULT
         }
         _ => {}
     }
-LRESULT(0)
+    LRESULT(0)
 }
 
 extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -1561,7 +1887,10 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 let s = h.engine.dpi_scale;
                 let dx = pt.x as f32 / s;
                 let dy = pt.y as f32 / s;
-                if dy < TOP_BAR_DRAG_H && matches!(h.state.hit_test(dx, dy), HitTarget::None) && !h.state.show_command_palette {
+                if dy < TOP_BAR_DRAG_H
+                    && matches!(h.state.hit_test(dx, dy), HitTarget::None)
+                    && !h.state.show_command_palette
+                {
                     return LRESULT(HTCAPTION as isize);
                 }
             }
@@ -1573,10 +1902,22 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
             if let Some(h) = host() {
                 let s = h.engine.dpi_scale;
                 let dy = hiword(lparam.0) as f32 / s;
-                if dy < TOP_BAR_DRAG_H && matches!(h.state.hit_test(loword(lparam.0) as f32 / s, dy), HitTarget::None) {
+                if dy < TOP_BAR_DRAG_H
+                    && matches!(
+                        h.state.hit_test(loword(lparam.0) as f32 / s, dy),
+                        HitTarget::None
+                    )
+                {
                     h.state.is_maximized = !h.state.is_maximized;
                     unsafe {
-                        let _ = ShowWindow(hwnd, if h.state.is_maximized { SW_MAXIMIZE } else { SW_RESTORE });
+                        let _ = ShowWindow(
+                            hwnd,
+                            if h.state.is_maximized {
+                                SW_MAXIMIZE
+                            } else {
+                                SW_RESTORE
+                            },
+                        );
                     }
                     return LRESULT(0);
                 }
@@ -1644,8 +1985,8 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                         .clamp(0.0, h.state.sidebar_max_scroll);
                     h.state.sidebar_scrollbar.notify_scroll();
                 } else {
-                    h.state.scroll_target = (h.state.scroll_target - delta * 0.65)
-                        .clamp(0.0, h.state.max_scroll);
+                    h.state.scroll_target =
+                        (h.state.scroll_target - delta * 0.65).clamp(0.0, h.state.max_scroll);
                     h.state.content_scrollbar.notify_scroll();
                 }
             }
@@ -1662,7 +2003,8 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                     match h.state.active_drag {
                         HitTarget::DemoTabItem(_) => {
                             h.state.demo_tab_drag_to(px);
-                            h.state.pressed_target = HitTarget::DemoTabItem(h.state.demo_tab_nearest());
+                            h.state.pressed_target =
+                                HitTarget::DemoTabItem(h.state.demo_tab_nearest());
                         }
                         HitTarget::ColorPickerSlider(idx) => {
                             let r = h.state.mask_picker_slider_rects[idx];
@@ -1693,7 +2035,12 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                             h.state.ext_tick_idx = (t * 4.0).round() as usize;
                         }
                         HitTarget::ExtReorderItem(_) => {
-                            if let Some(pos) = h.state.ext_reorder_rects.iter().position(|r| py <= r.center_y()) {
+                            if let Some(pos) = h
+                                .state
+                                .ext_reorder_rects
+                                .iter()
+                                .position(|r| py <= r.center_y())
+                            {
                                 h.state.ext_reorder_insert = Some(pos);
                             } else {
                                 h.state.ext_reorder_insert = Some(h.state.ext_reorder_items.len());
@@ -1721,13 +2068,19 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                             h.state.set_top_blur_slider_from_x(idx, r, px);
                         }
                         HitTarget::ContentScrollbar => {
-                            let sy = h.state.content_scrollbar.scroll_from_drag(py, h.state.max_scroll);
+                            let sy = h
+                                .state
+                                .content_scrollbar
+                                .scroll_from_drag(py, h.state.max_scroll);
                             h.state.scroll_target = sy;
                             h.state.scroll_y = sy;
                             h.state.content_scrollbar.notify_scroll();
                         }
                         HitTarget::SidebarScrollbar => {
-                            let sy = h.state.sidebar_scrollbar.scroll_from_drag(py, h.state.sidebar_max_scroll);
+                            let sy = h
+                                .state
+                                .sidebar_scrollbar
+                                .scroll_from_drag(py, h.state.sidebar_max_scroll);
                             h.state.sidebar_scroll_target = sy;
                             h.state.sidebar_scroll_y = sy;
                             h.state.sidebar_scrollbar.notify_scroll();
@@ -1751,7 +2104,10 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                     // then springs onto it while shrinking back into the resting selection pill.
                     h.state.demo_tab_release();
                 }
-                if let (Some(from), Some(to_raw)) = (h.state.ext_reorder_drag.take(), h.state.ext_reorder_insert.take()) {
+                if let (Some(from), Some(to_raw)) = (
+                    h.state.ext_reorder_drag.take(),
+                    h.state.ext_reorder_insert.take(),
+                ) {
                     let len = h.state.ext_reorder_items.len();
                     if from < len {
                         let item = h.state.ext_reorder_items.remove(from);
@@ -1819,27 +2175,14 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         }
         WM_SMOOTH_GLASS_FRAME => {
             if let Some(h) = host() {
-                // Verbatim Smooth-U pattern: release backpressure FIRST, then patch GPU textures
-                // directly on BOTH independent `GpuLens` swapchains (ZERO main-window redraw!)
-                glass_frame_done();
-                let pieces = drain_glass_frames();
-                let was_ready = h.engine.sidebar_liquid_ready;
-                for p in &pieces {
-                    if p.screen == SMOOTH_SIDEBAR_SCREEN_ID {
-                        h.engine.patch_sidebar_liquid(p.at, &p.bgra);
-                    }
-                }
-                if !was_ready && h.engine.sidebar_liquid_ready {
+                let frame = h.sidebar_liquid.handle_frame(&mut h.engine);
+                if frame.became_ready {
                     sync_sidebar_liquid(h, hwnd);
                     scene::render_frame(&mut h.engine, &mut h.state);
                 }
                 if let Some(menu) = h.smooth_menu.as_mut() {
-                    let popup_pieces: Vec<_> = pieces
-                        .into_iter()
-                        .filter(|p| p.screen == SMOOTH_POPUP_SCREEN_ID)
-                        .collect();
-                    if !popup_pieces.is_empty() {
-                        menu.patch_pieces(&popup_pieces);
+                    if !frame.other.is_empty() {
+                        menu.patch_pieces(&frame.other);
                     }
                 }
                 tick_smooth_menu(h);
@@ -1932,7 +2275,11 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                     if code >= 0x20 {
                         if let Some(ch) = char::from_u32(code) {
                             let mut buf = [0u8; 4];
-                            let inp = if fi < 3 { &mut h.state.text_inputs[fi] } else { &mut h.state.editor_input };
+                            let inp = if fi < 3 {
+                                &mut h.state.text_inputs[fi]
+                            } else {
+                                &mut h.state.editor_input
+                            };
                             inp.insert_str(ch.encode_utf8(&mut buf));
                         }
                     } else if code == 0x0D && fi == 3 {
@@ -1945,7 +2292,11 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         WM_IME_STARTCOMPOSITION => {
             if let Some(h) = host() {
                 if let Some(fi) = h.state.focused_input {
-                    let inp = if fi < 3 { &h.state.text_inputs[fi] } else { &h.state.editor_input };
+                    let inp = if fi < 3 {
+                        &h.state.text_inputs[fi]
+                    } else {
+                        &h.state.editor_input
+                    };
                     let (cx, cy) = inp.last_caret_dp;
                     position_ime_candidate(hwnd, cx, cy, h.engine.dpi_scale);
                 }
@@ -1956,7 +2307,11 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
             if let Some(h) = host() {
                 if let Some(fi) = h.state.focused_input {
                     let flags = lparam.0 as u32;
-                    let inp = if fi < 3 { &mut h.state.text_inputs[fi] } else { &mut h.state.editor_input };
+                    let inp = if fi < 3 {
+                        &mut h.state.text_inputs[fi]
+                    } else {
+                        &mut h.state.editor_input
+                    };
                     if (flags & GCS_RESULTSTR.0) != 0 {
                         if let Some(res) = read_ime_result_str(hwnd) {
                             inp.commit_ime_result(&res);
@@ -1976,7 +2331,11 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         WM_IME_ENDCOMPOSITION => {
             if let Some(h) = host() {
                 if let Some(fi) = h.state.focused_input {
-                    let inp = if fi < 3 { &mut h.state.text_inputs[fi] } else { &mut h.state.editor_input };
+                    let inp = if fi < 3 {
+                        &mut h.state.text_inputs[fi]
+                    } else {
+                        &mut h.state.editor_input
+                    };
                     inp.clear_ime();
                 }
             }
@@ -2068,7 +2427,9 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
 }
 
 fn parse_hex(s: &str) -> Option<u32> {
-    u32::from_str_radix(s.trim_start_matches('#'), 16).ok().map(|h| h & 0xFFFFFF)
+    u32::from_str_radix(s.trim_start_matches('#'), 16)
+        .ok()
+        .map(|h| h & 0xFFFFFF)
 }
 
 fn parse_cli(state: &mut AppState) -> Option<String> {
@@ -2182,13 +2543,21 @@ fn parse_cli(state: &mut AppState) -> Option<String> {
             }
             "--mask-light" if i + 1 < args.len() => {
                 if let Some(hex) = parse_hex(&args[i + 1]) {
-                    state.theme.role_specs.iter_mut().for_each(|s| s.tint_rgb_light = hex);
+                    state
+                        .theme
+                        .role_specs
+                        .iter_mut()
+                        .for_each(|s| s.tint_rgb_light = hex);
                 }
                 i += 1;
             }
             "--mask-dark" if i + 1 < args.len() => {
                 if let Some(hex) = parse_hex(&args[i + 1]) {
-                    state.theme.role_specs.iter_mut().for_each(|s| s.tint_rgb_dark = hex);
+                    state
+                        .theme
+                        .role_specs
+                        .iter_mut()
+                        .for_each(|s| s.tint_rgb_dark = hex);
                 }
                 i += 1;
             }
@@ -2244,7 +2613,9 @@ fn main() -> Result<()> {
         lpszClassName: class_name,
         ..Default::default()
     };
-    unsafe { RegisterClassW(&wc); }
+    unsafe {
+        RegisterClassW(&wc);
+    }
 
     let ex_style = WS_EX_NOREDIRECTIONBITMAP;
     let style = WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU;
@@ -2279,7 +2650,9 @@ fn main() -> Result<()> {
     }
     let dpi = unsafe { GetDpiForWindow(hwnd) as f32 }.max(96.0);
     let mut rc = RECT::default();
-    unsafe { let _ = GetClientRect(hwnd, &mut rc); }
+    unsafe {
+        let _ = GetClientRect(hwnd, &mut rc);
+    }
     let width = (rc.right - rc.left).max(1) as u32;
     let height = (rc.bottom - rc.top).max(1) as u32;
 
@@ -2314,13 +2687,17 @@ fn main() -> Result<()> {
         color_picker_drag_slider: None,
         last_popup_dismiss: None,
         main_hwnd: hwnd,
-        sidebar_mon_rect: None,
+        sidebar_liquid: SidebarLiquid::new(),
     });
     sync_glass_params(&mut host_box);
-    unsafe { HOST_PTR = host_box.as_mut() as *mut RuntimeHost; }
+    unsafe {
+        HOST_PTR = host_box.as_mut() as *mut RuntimeHost;
+    }
 
     if !host_box.state.is_shot_mode {
-        unsafe { let _ = ShowWindow(hwnd, SW_SHOW); }
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_SHOW);
+        }
         smooth_liquid::glass_soon();
         sync_sidebar_liquid(&mut host_box, hwnd);
     }
@@ -2330,10 +2707,17 @@ fn main() -> Result<()> {
         scene::render_frame(&mut host_box.engine, &mut host_box.state);
         host_box.engine.capture_png(&path)?;
         println!("Saved screenshot to {path}");
-        unsafe { HOST_PTR = std::ptr::null_mut(); }
-        host_box.engine.drop_sidebar_liquid();
+        unsafe {
+            HOST_PTR = std::ptr::null_mut();
+        }
+        let RuntimeHost {
+            ref mut engine,
+            ref mut sidebar_liquid,
+            ref mut smooth_menu,
+            ..
+        } = *host_box;
+        shutdown_glass_runtime(engine, sidebar_liquid, smooth_menu.take());
         drop(host_box);
-        LiquidGpu::close();
         return Ok(());
     }
 
@@ -2354,11 +2738,14 @@ fn main() -> Result<()> {
         timeEndPeriod(1);
         HOST_PTR = std::ptr::null_mut();
     }
-    // Critical teardown order verbatim from Smooth-U: stop_glass() -> drop lenses -> LiquidGpu::close()!
-    stop_glass();
-    drop(host_box.smooth_menu.take());
-    host_box.engine.drop_sidebar_liquid();
+    // Library-enforced order: stop_glass() -> drop popup/sidebar lens -> LiquidGpu::close().
+    let RuntimeHost {
+        ref mut engine,
+        ref mut sidebar_liquid,
+        ref mut smooth_menu,
+        ..
+    } = *host_box;
+    shutdown_glass_runtime(engine, sidebar_liquid, smooth_menu.take());
     drop(host_box);
-    LiquidGpu::close();
     Ok(())
 }

@@ -1,0 +1,13 @@
+[package]
+name = "glass-view-demo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Declarative GlassUI demo built on glass-view (state -> UI, zero manual layout / hit testing)"
+
+[[bin]]
+name = "glass-view-demo"
+path = "src/main.rs"
+
+[dependencies]
+glass-view = { path = "../glass-view" }

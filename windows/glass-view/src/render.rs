@@ -1,0 +1,1823 @@
+//! Render bridge: turns the laid-out node arena into GlassUI draw calls following the
+//! phase rules in `docs/GLASSUI_WINDOWS_API.md` §2 (page -> blit -> glass -> present).
+//!
+//! ## Clipping
+//!
+//! Layout computes a clip chain per node, but the *visual* clip is derived here from the
+//! animated `visual` rects so it follows offsets, scale and the scroll spring:
+//!
+//! - `Scroll` clips its children to its own `visual` (the viewport — scroll offset is
+//!   already baked into the children's `visual` rects by layout).
+//! - `Panel` / `Card` clip their content closure to the panel's `visual` (outer) rect.
+//! - Any node with `.clip(true)` clips its children to its `visual`.
+//!
+//! The chain is pushed onto [`GlassEngine`]'s clip stack (`GlassEngine::with_clip`). The
+//! engine applies the clip to **both** render paths: D3D glass passes / shadows /
+//! auto-contrast composites / blits go through a scissor rect on the backbuffer, and every
+//! Direct2D session opened on the backbuffer (raw text, icons, shapes, badges *and* the
+//! text/icons drawn inside glass controls) gets a matching `PushAxisAlignedClip`. Clips
+//! are axis-aligned rectangles — rounded panel corners are not cut out (content sits inside
+//! the panel padding).
+//!
+//! ## Overlay layer
+//!
+//! After the main tree, overlays (`OverlayRoot`s) are painted in presentation order in a
+//! top-level layer that ignores ancestor clips: sheet scrim + content, anchored menus
+//! (native glass panel), popovers and `.overlay` decorations. Tooltips and toasts (runtime
+//! state) are painted last.
+
+use std::collections::HashMap;
+
+use glass_core::{ColorF, GlassSurfaceRole, Rect};
+use glass_ui::{
+    d2d_session, draw_icon, fill_rect, fill_rrect, measure_text_weighted, rounded_clip,
+    stroke_rrect, ButtonContentAlign, ButtonOptions, FontWeight, GlassButton, GlassCard,
+    GlassContext, GlassIconButton, GlassPanel, GlassPanelOptions, GlassSearchField,
+    GlassSecureField, GlassTextField, GlassToast, Icon, IconButtonOptions, SearchFieldFrame, Text,
+    TextInputState,
+};
+use glass_win::GlassEngine;
+
+use crate::element::{BadgeSpec, Element, ElementKind, OverlayKind, TextAlign};
+use crate::layout::{
+    menu_columns, menu_row_rects, BADGE_DOT, BADGE_FONT_SIZE, BADGE_MIN_SIDE, BADGE_PAD_X,
+    EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_PAD_X, EDITOR_PAD_Y, EDITOR_RADIUS,
+    MENU_FONT_SIZE, MENU_ICON_SIZE, MENU_INSET, MENU_SHORTCUT_SIZE,
+};
+use crate::runtime::{NodeState, Runtime, ToastKind, WidgetState, TOAST_FADE};
+use crate::tree::{Node, OverlayRoot};
+
+/// Draws the window backdrop inside the page layer (soft accent shapes that give the
+/// liquid-glass panels something to refract).
+fn draw_backdrop(engine: &GlassEngine, vp: (f32, f32), dark: bool) {
+    let (w, h) = (vp.0.max(1.0), vp.1.max(1.0));
+    fill_rrect(
+        engine,
+        Rect::new(w * 0.52, -h * 0.28, w * 0.66, h * 0.82),
+        h * 0.40,
+        ColorF::rgba(0.23, 0.48, 0.98, if dark { 0.30 } else { 0.18 }),
+    );
+    fill_rrect(
+        engine,
+        Rect::new(-w * 0.16, h * 0.52, w * 0.62, h * 0.66),
+        h * 0.32,
+        ColorF::rgba(0.50, 0.36, 0.95, if dark { 0.26 } else { 0.15 }),
+    );
+    fill_rrect(
+        engine,
+        Rect::new(w * 0.60, h * 0.42, w * 0.34, h * 0.52),
+        h * 0.24,
+        ColorF::rgba(0.97, 0.56, 0.40, if dark { 0.22 } else { 0.14 }),
+    );
+    fill_rrect(
+        engine,
+        Rect::new(w * 0.18, h * 0.10, w * 0.26, h * 0.30),
+        h * 0.15,
+        ColorF::rgba(0.20, 0.82, 0.72, if dark { 0.18 } else { 0.10 }),
+    );
+}
+
+pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: bool) {
+    rt.use_engine_measure(engine);
+    rt.sync();
+    let theme = *rt.theme();
+    let dark = rt.dark();
+    let accent = theme.accent_color();
+    let bg = theme.window_bg(dark);
+
+    // 1) Backbuffer base fill (unclipped).
+    engine.clear_clips();
+    engine.clear_backbuffer([bg.r, bg.g, bg.b, 1.0]);
+
+    // 2) Page layer: solid backdrop (hard content only).
+    engine.begin_d2d(Some(&engine.pool.page), Some([bg.r, bg.g, bg.b, 1.0]));
+    draw_backdrop(engine, rt.viewport(), dark);
+    engine.end_d2d();
+    engine.blit_to_backbuffer(&engine.pool.page, false);
+
+    // 3) Glass stage: Chrome role blur + all declarative panels / cards / controls.
+    {
+        let ctx = GlassContext::from_engine(engine, &theme, dark, accent);
+        {
+            let viewport = rt.viewport();
+            let nodes = &rt.nodes;
+            let states = &mut rt.states;
+            let ghosts = &mut rt.ghosts;
+            let focus = rt.focus;
+            let overlays = &rt.overlays;
+            let overlay_rects = &rt.overlay_rects;
+            let menu_hover = rt.menu_hover;
+            let menu_cursor = rt.menu_cursor;
+            let alert_focus = rt.alert_focus;
+            if !nodes.is_empty() {
+                render_node(nodes, states, focus, engine, &ctx, 0);
+                // Exiting `.transition(..)` ghosts: painted above the main tree, below the
+                // overlay layer, from their own snapshot arena (never hit-tested).
+                for g in ghosts.iter_mut() {
+                    render_node(&g.nodes, &mut g.states, None, engine, &ctx, 0);
+                }
+                render_overlays(
+                    nodes,
+                    states,
+                    focus,
+                    engine,
+                    &ctx,
+                    overlays,
+                    overlay_rects,
+                    viewport,
+                    menu_hover,
+                    menu_cursor,
+                    alert_focus,
+                    &*rt.measure,
+                );
+            }
+        }
+        // The clip stack is balanced by `with_clip` (also on return from overlay content);
+        // reset before runtime-drawn tooltip / toast / next frame's page blit.
+        engine.clear_clips();
+        let viewport = rt.viewport();
+        let tooltip: Option<(Rect, String)> = rt
+            .tooltip_state()
+            .map(|(anchor, text)| (anchor, text.to_string()));
+        let toasts: &[crate::runtime::ToastState] = &rt.toasts;
+        render_tooltip(engine, viewport, tooltip.as_ref(), &ctx);
+        render_toasts(engine, viewport, toasts, &ctx);
+        engine.clear_clips();
+    }
+
+    if present {
+        engine.present(false);
+    }
+}
+
+// ------------------------------------------------------------------ clip chain
+
+/// Intersects an optional clip with a new clip rect. An empty result stays `Some(empty)` so
+/// a clipped-away subtree keeps clipping everything away (never falls back to unclipped).
+fn intersect_clip(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            let x0 = a.x.max(b.x);
+            let y0 = a.y.max(b.y);
+            let x1 = a.right().min(b.right());
+            let y1 = a.bottom().min(b.bottom());
+            Some(Rect::new(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)))
+        }
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    }
+}
+
+/// Whether a node clips its children to its own visual rect (`Scroll` viewports, `Panel` /
+/// `Card` bounds and `.clip(true)` nodes — the same rule as `layout.rs`'s `own_clip`).
+fn clips_children(el: &Element) -> bool {
+    el.props.clip
+        || matches!(
+            el.kind,
+            ElementKind::Panel(_) | ElementKind::Card { .. } | ElementKind::Scroll
+        )
+}
+
+/// Clip rectangle that applies when painting `target_id` (animated visual coordinates): the
+/// intersection of every clipping ancestor's visual rect. `None` when no ancestor clips it.
+/// This is the exact rule [`render_node`] pushes onto the engine clip stack, exposed
+/// GPU-free via `Runtime::paint_clip_of_key`.
+pub(crate) fn clip_for_node(
+    nodes: &[Node],
+    states: &HashMap<u32, NodeState>,
+    target_id: u32,
+) -> Option<Rect> {
+    fn walk(
+        nodes: &[Node],
+        states: &HashMap<u32, NodeState>,
+        idx: usize,
+        clip: Option<Rect>,
+        target_id: u32,
+    ) -> Option<Option<Rect>> {
+        let node = &nodes[idx];
+        if node.id == target_id {
+            return Some(clip);
+        }
+        let child_clip = if clips_children(&node.el) {
+            match states.get(&node.id) {
+                Some(st) => intersect_clip(clip, Some(st.visual)),
+                None => clip,
+            }
+        } else {
+            clip
+        };
+        for &c in &node.children {
+            if let Some(found) = walk(nodes, states, c, child_clip, target_id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    if nodes.is_empty() {
+        return None;
+    }
+    walk(nodes, states, 0, None, target_id).flatten()
+}
+
+fn with_children_clip<R>(engine: &GlassEngine, clip: Option<Rect>, f: impl FnOnce() -> R) -> R {
+    match clip {
+        Some(r) => engine.with_clip(Some(r), f),
+        None => f(),
+    }
+}
+
+// ------------------------------------------------------------------ scrollbar
+
+/// Geometry of a `scroll_view`'s overlay scrollbar thumb: a 4dp capsule at the right inner
+/// edge of `viewport`, proportional to `viewport.h / content_h`, positioned by
+/// `scroll / scroll_max` along the inset track and at least 24dp tall. `None` when the
+/// content fits (`scroll_max <= 0.01`) or the viewport is too small.
+///
+/// Pure function (no GPU) so the thumb math can be unit-tested directly.
+pub fn scrollbar_thumb(viewport: Rect, content_h: f32, scroll: f32, scroll_max: f32) -> Option<Rect> {
+    if !(scroll_max > 0.01) || viewport.w < 12.0 || viewport.h < 16.0 {
+        return None;
+    }
+    const W: f32 = 4.0;
+    const MARGIN: f32 = 3.0;
+    const MIN_H: f32 = 24.0;
+    let track_top = viewport.y + MARGIN;
+    let track_h = (viewport.h - MARGIN * 2.0).max(0.0);
+    let content_h = content_h.max(viewport.h).max(1.0);
+    let thumb_h = (track_h * (viewport.h / content_h)).clamp(MIN_H.min(track_h), track_h);
+    let t = (scroll / scroll_max).clamp(0.0, 1.0);
+    let y = track_top + (track_h - thumb_h) * t;
+    Some(Rect::new(viewport.right() - MARGIN - W, y, W, thumb_h))
+}
+
+/// Geometry of a horizontal `scroll_view(..).horizontal(true)` overlay scrollbar thumb: a
+/// 4dp-tall capsule along the bottom inner edge of `viewport`, proportional to
+/// `viewport.w / content_w`, positioned by `scroll_x / scroll_max_x` along the inset track
+/// and at least 24dp wide. `None` when the content fits horizontally.
+///
+/// Pure function (no GPU) so the thumb math can be unit-tested directly.
+pub fn h_scrollbar_thumb(
+    viewport: Rect,
+    content_w: f32,
+    scroll_x: f32,
+    scroll_max_x: f32,
+) -> Option<Rect> {
+    if !(scroll_max_x > 0.01) || viewport.w < 16.0 || viewport.h < 12.0 {
+        return None;
+    }
+    const H: f32 = 4.0;
+    const MARGIN: f32 = 3.0;
+    const MIN_W: f32 = 24.0;
+    let track_left = viewport.x + MARGIN;
+    let track_w = (viewport.w - MARGIN * 2.0).max(0.0);
+    let content_w = content_w.max(viewport.w).max(1.0);
+    let thumb_w = (track_w * (viewport.w / content_w)).clamp(MIN_W.min(track_w), track_w);
+    let t = (scroll_x / scroll_max_x).clamp(0.0, 1.0);
+    let x = track_left + (track_w - thumb_w) * t;
+    Some(Rect::new(x, viewport.bottom() - MARGIN - H, thumb_w, H))
+}
+
+/// Enlarged pointer hot zone of a vertical scrollbar thumb: at least 12dp wide (4dp thumb
+/// grown by 6dp + 2dp) and +3dp vertically, so the thin capsule is easy to grab.
+pub fn scrollbar_thumb_hit(thumb: Rect) -> Rect {
+    Rect::new(thumb.x - 6.0, thumb.y - 3.0, thumb.w + 12.0, thumb.h + 6.0)
+}
+
+/// Enlarged pointer hot zone of a horizontal scrollbar thumb (>= 12dp tall).
+pub fn h_scrollbar_thumb_hit(thumb: Rect) -> Rect {
+    Rect::new(thumb.x - 3.0, thumb.y - 6.0, thumb.w + 6.0, thumb.h + 12.0)
+}
+
+/// New vertical scroll offset while dragging a thumb of height `thumb_h` grabbed at
+/// `grab` dp below its top edge, with the pointer at `pointer_y` (same geometry as
+/// [`scrollbar_thumb`]: 3dp margin, thumb travels the remaining track).
+pub fn scrollbar_drag_vertical(
+    viewport: Rect,
+    thumb_h: f32,
+    grab: f32,
+    pointer_y: f32,
+    max_scroll: f32,
+) -> f32 {
+    const MARGIN: f32 = 3.0;
+    let track_top = viewport.y + MARGIN;
+    let travel = (viewport.h - MARGIN * 2.0 - thumb_h).max(1.0);
+    let frac = ((pointer_y - grab - track_top) / travel).clamp(0.0, 1.0);
+    frac * max_scroll.max(0.0)
+}
+
+/// Horizontal counterpart of [`scrollbar_drag_vertical`] (thumb width `thumb_w`, pointer
+/// `pointer_x`, same geometry as [`h_scrollbar_thumb`]).
+pub fn scrollbar_drag_horizontal(
+    viewport: Rect,
+    thumb_w: f32,
+    grab: f32,
+    pointer_x: f32,
+    max_scroll: f32,
+) -> f32 {
+    const MARGIN: f32 = 3.0;
+    let track_left = viewport.x + MARGIN;
+    let travel = (viewport.w - MARGIN * 2.0 - thumb_w).max(1.0);
+    let frac = ((pointer_x - grab - track_left) / travel).clamp(0.0, 1.0);
+    frac * max_scroll.max(0.0)
+}
+
+// ------------------------------------------------------------------ raw solid drawing
+
+/// Paints a solid rounded block (optional fill + optional inner stroke) with raw Direct2D
+/// only — no glass blur, no shadow, no D3D pass. `alpha` is the node's effective opacity;
+/// clipping comes from the engine clip stack (D2D axis-aligned clip).
+fn draw_solid_block(
+    engine: &GlassEngine,
+    rect: Rect,
+    fill: Option<ColorF>,
+    radius: f32,
+    stroke: Option<(ColorF, f32)>,
+    alpha: f32,
+) {
+    if !(rect.w > 0.0) || !(rect.h > 0.0) {
+        return;
+    }
+    let alpha = alpha.clamp(0.0, 1.0);
+    let rad = radius.max(0.0).min(rect.w.min(rect.h) * 0.5);
+    let fill = fill
+        .map(|c| c.with_alpha((c.a * alpha).clamp(0.0, 1.0)))
+        .filter(|c| c.a > 0.0);
+    let stroke = stroke
+        .map(|(c, w)| (c.with_alpha((c.a * alpha).clamp(0.0, 1.0)), w.min(rect.w.min(rect.h))))
+        .filter(|(c, w)| c.a > 0.0 && *w > 0.0);
+    if fill.is_none() && stroke.is_none() {
+        return;
+    }
+    d2d_session(engine, |e| {
+        if let Some(c) = fill {
+            if rad > 0.0 {
+                fill_rrect(e, rect, rad, c);
+            } else {
+                fill_rect(e, rect, c);
+            }
+        }
+        if let Some((c, w)) = stroke {
+            // `DrawRoundedRectangle` strokes centered on the path: inset by half the width
+            // so the stroke stays fully inside the block.
+            let inset = w * 0.5;
+            let inner = Rect::new(
+                rect.x + inset,
+                rect.y + inset,
+                (rect.w - w).max(0.0),
+                (rect.h - w).max(0.0),
+            );
+            let inner_rad = (rad - inset).max(0.0);
+            stroke_rrect(e, inner, inner_rad, c, w);
+        }
+    });
+}
+
+/// Pill with a centered white 10dp SemiBold label (`badge()` element and `.badge(..)`
+/// overlay share this).
+fn draw_badge_pill(engine: &GlassEngine, rect: Rect, text: &str, fill_color: ColorF, alpha: f32) {
+    if !(rect.w > 0.0) || !(rect.h > 0.0) {
+        return;
+    }
+    let alpha = alpha.clamp(0.0, 1.0);
+    let fill = fill_color.with_alpha((fill_color.a * alpha).clamp(0.0, 1.0));
+    let text_color = ColorF::WHITE.with_alpha(alpha);
+    d2d_session(engine, |e| {
+        if fill.a > 0.0 {
+            fill_rrect(e, rect, rect.h * 0.5, fill);
+        }
+        if !text.is_empty() {
+            Text::new(text)
+                .size(BADGE_FONT_SIZE)
+                .weight(FontWeight::SemiBold)
+                .color(text_color)
+                .truncate(false)
+                .centered()
+                .draw(e, rect);
+        }
+    });
+}
+
+/// Overlay badge anchored to the node's top-right corner (`anchor` = the node's visual
+/// rect). The capsule straddles the top-right corner by 2dp (it may slightly overflow the
+/// node); only the enclosing ancestor clip — never the node's own clip — cuts it off.
+fn draw_badge_overlay(
+    engine: &GlassEngine,
+    anchor: Rect,
+    badge: &BadgeSpec,
+    accent: ColorF,
+    alpha: f32,
+) {
+    let fill_color = badge.color.unwrap_or(accent);
+    if badge.dot {
+        let d = BADGE_DOT;
+        let rect = Rect::new(anchor.right() - d, anchor.y, d, d);
+        draw_solid_block(engine, rect, Some(fill_color), d * 0.5, None, alpha);
+        return;
+    }
+    let text_w = if badge.text.is_empty() {
+        0.0
+    } else {
+        measure_text_weighted(
+            engine,
+            &badge.text,
+            1.0e6,
+            BADGE_FONT_SIZE,
+            FontWeight::SemiBold,
+            false,
+        )
+        .width
+    };
+    let h = BADGE_MIN_SIDE;
+    let w = (text_w + BADGE_PAD_X).max(BADGE_MIN_SIDE);
+    // Capsule straddles the node's top-right corner (2dp overflow each way).
+    let rect = Rect::new(anchor.right() - w + 2.0, anchor.y - 2.0, w, h);
+    draw_badge_pill(engine, rect, &badge.text, fill_color, alpha);
+}
+
+// ------------------------------------------------------------------ multi-line editor
+
+/// Draws a `text_editor`: rounded surface + focus ring, wrapped text clipped to the inner
+/// box, internal vertical scrolling that keeps the caret line visible, placeholder, caret.
+#[allow(clippy::too_many_arguments)]
+fn draw_text_editor(
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    rect: Rect,
+    state: &mut TextInputState,
+    placeholder: &str,
+    focused: bool,
+    hovered: bool,
+    alpha: f32,
+    editor_scroll: &mut f32,
+) {
+    if !(rect.w > 0.0) || !(rect.h > 0.0) {
+        return;
+    }
+    let a = alpha.clamp(0.0, 1.0);
+    let radius = EDITOR_RADIUS.min(rect.w.min(rect.h) * 0.5);
+    let bg = if ctx.is_dark {
+        if focused {
+            ColorF::rgba(1.0, 1.0, 1.0, 0.08)
+        } else {
+            ColorF::rgba(1.0, 1.0, 1.0, 0.045)
+        }
+    } else if focused {
+        ColorF::WHITE
+    } else {
+        ColorF::rgba(0.0, 0.0, 0.0, 0.028)
+    };
+    let border = if focused {
+        ctx.accent
+    } else if hovered {
+        ctx.txt_secondary().with_alpha(0.35)
+    } else {
+        ctx.card_border()
+    };
+    let text_color = ctx.txt_primary();
+    let placeholder_color = ctx.txt_secondary().with_alpha(0.75);
+    let caret_color = ctx.accent;
+
+    let inner = Rect::new(
+        rect.x + EDITOR_PAD_X,
+        rect.y + EDITOR_PAD_Y,
+        (rect.w - EDITOR_PAD_X * 2.0).max(1.0),
+        (rect.h - EDITOR_PAD_Y * 2.0).max(1.0),
+    );
+    let (full, caret, _comp_start, _comp_end) = state.render_string();
+    let show_caret = focused && state.caret_visible();
+
+    let line_h = measure_text_weighted(
+        engine,
+        "Ag",
+        1.0e6,
+        EDITOR_FONT_SIZE,
+        FontWeight::Regular,
+        false,
+    )
+    .height
+    .max(EDITOR_FONT_SIZE * EDITOR_LINE_HEIGHT);
+    // Per-frame DirectWrite probe: one cached layout per paragraph for the caret, the
+    // selection rects and the wrapped height (exact advances + soft-wrap points).
+    let probe = crate::editor::DwriteProbe::new(engine, line_h);
+    let geo = crate::editor::editor_geometry(&full, inner.w, line_h, &probe);
+    let text_h = if full.is_empty() { line_h } else { geo.height };
+
+    // Caret line / x: measured from the prefix of the caret's wrapped paragraph (CJK-safe).
+    let (caret_x_rel, caret_top) = crate::editor::editor_caret(&geo, &full, caret, inner.w, &probe);
+    let caret_x = inner.x + caret_x_rel;
+
+    // Selection highlight rects (one per visual line segment touched, accent translucent).
+    // Painted whether or not the editor is focused: unfocused selections use a softer tint
+    // so the selected text stays visible while keyboard focus is elsewhere. When an IME
+    // preedit is composing, the selection (committed-value indices) is mapped past the
+    // inserted preedit so the highlight stays aligned with the rendered glyphs.
+    let sel_rects: Vec<Rect> = match state.selection_range() {
+        Some(sel) => {
+            let preedit_len = state.ime_composition.chars().count();
+            let mapped = if preedit_len > 0 {
+                glass_ui::map_selection_over_preedit(sel, state.cursor, preedit_len, state.char_len())
+            } else {
+                sel
+            };
+            crate::editor::editor_selection_rects(&geo, &full, mapped, inner.w, &probe)
+        }
+        None => Vec::new(),
+    };
+
+    // Internal scrolling: clamp then keep the caret line inside the inner box.
+    let max_scroll = (text_h - inner.h).max(0.0);
+    let mut scroll = (*editor_scroll).clamp(0.0, max_scroll);
+    if focused {
+        let caret_bottom = caret_top + line_h;
+        if caret_top < scroll {
+            scroll = caret_top;
+        }
+        if caret_bottom > scroll + inner.h {
+            scroll = (caret_bottom - inner.h).min(max_scroll);
+        }
+        scroll = scroll.clamp(0.0, max_scroll);
+    }
+    *editor_scroll = scroll;
+
+    let text_rect = Rect::new(
+        inner.x,
+        inner.y - scroll,
+        inner.w,
+        (text_h + 4.0).max(inner.h + scroll + 4.0),
+    );
+    let caret_y = inner.y - scroll + caret_top + 1.0;
+
+    d2d_session(engine, |e| {
+        if focused {
+            stroke_rrect(
+                e,
+                Rect::new(rect.x - 2.0, rect.y - 2.0, rect.w + 4.0, rect.h + 4.0),
+                radius + 2.0,
+                ctx.accent.with_alpha(0.18 * a),
+                2.5,
+            );
+        }
+        fill_rrect(e, rect, radius, bg.with_alpha(bg.a * a));
+        stroke_rrect(
+            e,
+            rect,
+            radius,
+            border.with_alpha(border.a * a),
+            if focused { 1.35 } else { 1.0 },
+        );
+        // Clip the text layer to the inner box so scrolled lines never paint over the border.
+        rounded_clip(e, inner, 0.0, || {
+            // Selection highlight under the glyphs: one accent-translucent rounded rect per
+            // visual line segment (split at hard newlines and soft wraps). Unfocused editors
+            // keep painting the selection at a softer alpha.
+            let focus_scale = if focused { 1.0 } else { 0.7 };
+            let sel_alpha = (if ctx.is_dark { 0.34 } else { 0.22 }) * focus_scale * a;
+            for r in &sel_rects {
+                fill_rrect(
+                    e,
+                    Rect::new(inner.x + r.x, inner.y - scroll + r.y, r.w.max(2.0), r.h),
+                    3.0,
+                    ctx.accent.with_alpha(sel_alpha),
+                );
+            }
+            if full.is_empty() {
+                if !placeholder.is_empty() {
+                    Text::new(placeholder)
+                        .size(EDITOR_FONT_SIZE)
+                        .color(placeholder_color.with_alpha(placeholder_color.a * a))
+                        .wrap(true)
+                        .top()
+                        .draw(e, text_rect);
+                }
+            } else {
+                Text::new(full.clone())
+                    .size(EDITOR_FONT_SIZE)
+                    .weight(FontWeight::Regular)
+                    .color(text_color.with_alpha(text_color.a * a))
+                    .wrap(true)
+                    .top()
+                    .draw(e, text_rect);
+            }
+            if show_caret && caret_y + line_h > inner.y && caret_y < inner.bottom() {
+                fill_rect(
+                    e,
+                    Rect::new(caret_x, caret_y, 1.5, (line_h - 2.0).max(8.0)),
+                    caret_color.with_alpha(a),
+                );
+            }
+        });
+    });
+}
+
+// ------------------------------------------------------------------ single-line fields
+
+/// Text-interior rect of a single-line input, mirroring `glass-ui`'s renderer geometry
+/// (`GlassTextField`: x+12 / w-24, `GlassSecureField`: x+12 / w-48, `GlassSearchField`:
+/// `SearchFieldFrame::text_rect`).
+fn single_line_text_rect(visual: Rect, t: &TextInputState, search: bool, secure: bool) -> Rect {
+    if search {
+        let frame = GlassSearchField::frame_for(visual, t);
+        SearchFieldFrame::text_rect(visual, frame.clear_enabled, !t.ime_composition.is_empty())
+    } else if secure {
+        Rect::new(visual.x + 12.0, visual.y, (visual.w - 48.0).max(16.0), visual.h)
+    } else {
+        Rect::new(visual.x + 12.0, visual.y, (visual.w - 24.0).max(16.0), visual.h)
+    }
+}
+
+/// Measured width (dp) of `prefix` at the single-line input font (12dp Regular), using the
+/// same DirectWrite path as the renderer's caret measurements.
+fn single_prefix_x(engine: &GlassEngine, prefix: &str) -> f32 {
+    if prefix.is_empty() {
+        return 0.0;
+    }
+    if let Ok(layout) = engine.text_layout(
+        prefix,
+        12.0,
+        windows::Win32::Graphics::DirectWrite::DWRITE_FONT_WEIGHT_NORMAL,
+        4096.0,
+        512.0,
+    ) {
+        let mut m = windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_METRICS::default();
+        if unsafe { layout.GetMetrics(&mut m) }.is_ok() {
+            return m.widthIncludingTrailingWhitespace;
+        }
+    }
+    measure_text_weighted(engine, prefix, 1.0e6, 12.0, FontWeight::Regular, false).width
+}
+
+/// Display string of a single-line input (masked for unrevealed secure fields).
+fn single_display(t: &TextInputState) -> String {
+    if t.secure && !t.revealed {
+        "•".repeat(t.value.chars().count())
+    } else {
+        t.value.clone()
+    }
+}
+
+/// Selection highlight of an **unfocused** single-line field (focused fields draw their own
+/// selection inside `glass-ui`; the runtime keeps painting it at a softer accent alpha when
+/// focus moved elsewhere).
+#[allow(clippy::too_many_arguments)]
+fn draw_single_line_selection(
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    visual: Rect,
+    t: &TextInputState,
+    search: bool,
+    secure: bool,
+    h_scroll: f32,
+    alpha: f32,
+) {
+    let Some((a, b)) = t.selection_range() else {
+        return;
+    };
+    let display = single_display(t);
+    let chars: Vec<char> = display.chars().collect();
+    let n = chars.len();
+    let (a, b) = (a.min(n), b.min(n));
+    if a >= b {
+        return;
+    }
+    let rect = single_line_text_rect(visual, t, search, secure);
+    let pa: String = chars[..a].iter().collect();
+    let pb: String = chars[..b].iter().collect();
+    let x0 = single_prefix_x(engine, &pa);
+    let x1 = single_prefix_x(engine, &pb);
+    let sr = Rect::new(
+        rect.x + x0 - h_scroll,
+        rect.center_y() - 9.0,
+        (x1 - x0).max(2.0),
+        18.0,
+    );
+    let a = (if ctx.is_dark { 0.24 } else { 0.14 }) * alpha.clamp(0.0, 1.0);
+    d2d_session(engine, |e| {
+        rounded_clip(e, rect, 0.0, || {
+            fill_rrect(e, sr, 4.0, ctx.accent.with_alpha(a));
+        });
+    });
+}
+
+/// Interior of a horizontally scrolled single-line field (`h_scroll > 0`): display text
+/// shifted left by `h_scroll`, selection rects and (when focused) the caret, clipped to the
+/// text box. The field shell (background / border / focus ring) is drawn by glass-ui.
+fn draw_single_line_interior(
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    visual: Rect,
+    t: &TextInputState,
+    h_scroll: f32,
+    focused: bool,
+    alpha: f32,
+) {
+    let rect = single_line_text_rect(visual, t, false, t.secure);
+    let (full, caret_idx, _, _) = t.render_string();
+    let a = alpha.clamp(0.0, 1.0);
+    let sel_a = (if ctx.is_dark { 0.36 } else { 0.22 }) * if focused { 1.0 } else { 0.55 } * a;
+    let text_color = ctx.txt_primary().with_alpha(a);
+    let caret_color = ctx.accent.with_alpha(a);
+    let prefix_of = |idx: usize| -> String { full.chars().take(idx).collect() };
+    d2d_session(engine, |e| {
+        rounded_clip(e, rect, 0.0, || {
+            if let Some((sa, sb)) = t.selection_range() {
+                let x0 = single_prefix_x(engine, &prefix_of(sa));
+                let x1 = single_prefix_x(engine, &prefix_of(sb));
+                fill_rrect(
+                    e,
+                    Rect::new(
+                        rect.x + x0 - h_scroll,
+                        rect.center_y() - 9.0,
+                        (x1 - x0).max(2.0),
+                        18.0,
+                    ),
+                    4.0,
+                    ctx.accent.with_alpha(sel_a),
+                );
+            }
+            Text::new(full.clone())
+                .size(12.0)
+                .color(text_color)
+                .truncate(false)
+                .draw(
+                    e,
+                    Rect::new(rect.x - h_scroll, rect.y, 100_000.0, rect.h),
+                );
+            if focused && t.caret_visible() {
+                let cx = rect.x + single_prefix_x(engine, &prefix_of(caret_idx)) - h_scroll;
+                fill_rect(
+                    e,
+                    Rect::new(cx, rect.center_y() - 8.5, 1.5, 17.0),
+                    caret_color,
+                );
+            }
+        });
+    });
+}
+
+// ------------------------------------------------------------------ overlays / tooltip / toast
+
+/// Sheet scrim colour (behind the sheet content, over the whole viewport).
+fn sheet_scrim_color(dark: bool) -> ColorF {
+    if dark {
+        ColorF::rgba(0.0, 0.0, 0.0, 0.42)
+    } else {
+        ColorF::rgba(0.05, 0.08, 0.16, 0.26)
+    }
+}
+
+/// Appearance-dependent values a `GlassContext` resolves for a given `is_dark`: the glass
+/// material, overlay glass, tint and text colours a subtree is painted with. Pure function so
+/// the node-level `.dark(bool)` material selection can be tested without a GPU.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ResolvedAppearance {
+    pub is_dark: bool,
+    pub glass: glass_core::LiquidGlass,
+    pub overlay_glass: glass_core::LiquidGlass,
+    pub tint: ColorF,
+    pub text_primary: ColorF,
+    pub text_secondary: ColorF,
+}
+
+/// Resolves the material / colour set a context uses for `dark` under `theme`. This is the
+/// exact computation behind `GlassContext::from_engine` and the runtime's local
+/// `.dark(bool)` override (`resolve_dark_ctx`), so a dark subtree gets the dark glass
+/// material and tint (not just dark text) when the window is light, and vice versa.
+pub fn resolve_appearance(
+    theme: &glass_core::ThemeConfig,
+    dark: bool,
+    _accent: ColorF,
+) -> ResolvedAppearance {
+    let res = theme.resolve_role(GlassSurfaceRole::Chrome, dark);
+    ResolvedAppearance {
+        is_dark: dark,
+        glass: theme.glass_for_role(GlassSurfaceRole::Chrome, dark),
+        overlay_glass: theme.glass_for_role(GlassSurfaceRole::Popover, dark),
+        tint: res.tint_color,
+        text_primary: theme.text_primary(dark),
+        text_secondary: theme.text_secondary(dark),
+    }
+}
+
+/// Re-resolves `ctx` for a local light/dark appearance (`.dark(bool)` on a subtree or on an
+/// overlay's anchor): glass material, overlay glass and tint are re-read from the theme for
+/// the local `is_dark`; backdrops (already blurred GpuTargets) stay the same.
+fn resolve_dark_ctx<'a>(ctx: &GlassContext<'a>, dark: bool) -> GlassContext<'a> {
+    let app = resolve_appearance(ctx.theme, dark, ctx.accent);
+    let mut c = *ctx;
+    c.is_dark = app.is_dark;
+    c.glass = app.glass;
+    c.overlay_glass = app.overlay_glass;
+    c.tint = app.tint;
+    c
+}
+
+/// Paints the overlay layer in presentation order: sheet scrim + content, native context
+/// menu, alert dialog, popover content, `.overlay` decorations. Overlay content is rendered
+/// with a fresh clip stack (never clipped by ancestors of its anchor).
+#[allow(clippy::too_many_arguments)]
+fn render_overlays(
+    nodes: &[Node],
+    states: &mut HashMap<u32, NodeState>,
+    focus: Option<u32>,
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    overlays: &[OverlayRoot],
+    rects: &[Rect],
+    viewport: (f32, f32),
+    menu_hover: Option<(usize, usize)>,
+    menu_cursor: Option<(usize, usize)>,
+    alert_focus: Option<usize>,
+    measure: &dyn crate::layout::TextMeasure,
+) {
+    for (oi, ov) in overlays.iter().enumerate() {
+        let rect = rects.get(oi).copied().unwrap_or_default();
+        // An overlay attached to a `.dark(bool)` node resolves its own materials locally.
+        let local_ctx;
+        let ctx: &GlassContext = match ov.dark {
+            Some(d) if d != ctx.is_dark => {
+                local_ctx = resolve_dark_ctx(ctx, d);
+                &local_ctx
+            }
+            _ => ctx,
+        };
+        match &ov.kind {
+            OverlayKind::Sheet { .. } => {
+                let fade = ov
+                    .root
+                    .and_then(|r| states.get(&nodes[r].id))
+                    .map(|s| s.eff_opacity)
+                    .unwrap_or(1.0);
+                let scrim = sheet_scrim_color(ctx.is_dark);
+                draw_solid_block(
+                    engine,
+                    Rect::new(0.0, 0.0, viewport.0.max(0.0), viewport.1.max(0.0)),
+                    Some(scrim),
+                    0.0,
+                    None,
+                    fade,
+                );
+                if let Some(root) = ov.root {
+                    render_node(nodes, states, focus, engine, ctx, root);
+                }
+            }
+            OverlayKind::Menu { items, .. } => {
+                render_menu(
+                    engine, ctx, rect, items, oi, menu_hover, menu_cursor,
+                );
+            }
+            OverlayKind::Alert { options, .. } => {
+                let scrim = sheet_scrim_color(ctx.is_dark);
+                draw_solid_block(
+                    engine,
+                    Rect::new(0.0, 0.0, viewport.0.max(0.0), viewport.1.max(0.0)),
+                    Some(scrim),
+                    0.0,
+                    None,
+                    1.0,
+                );
+                render_alert(engine, ctx, rect, options, alert_focus, measure);
+            }
+            OverlayKind::ActionSheet { options, .. } => {
+                let scrim = sheet_scrim_color(ctx.is_dark);
+                draw_solid_block(
+                    engine,
+                    Rect::new(0.0, 0.0, viewport.0.max(0.0), viewport.1.max(0.0)),
+                    Some(scrim),
+                    0.0,
+                    None,
+                    1.0,
+                );
+                render_action_sheet(engine, ctx, rect, options, alert_focus, measure);
+            }
+            OverlayKind::Popover { .. } | OverlayKind::Overlay { .. } => {
+                if let Some(root) = ov.root {
+                    render_node(nodes, states, focus, engine, ctx, root);
+                }
+            }
+        }
+    }
+}
+
+/// Paints an `.alert(..)` dialog: viewport scrim (drawn by the caller region = full
+/// viewport), centered glass panel with title, optional wrapped message and the button row
+/// (Cancel neutral left, Destructive warning-red, Default accent prominent; the focused
+/// button, initially the default one, gets an accent focus ring).
+fn render_alert(
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    panel: Rect,
+    options: &crate::element::AlertOptions,
+    alert_focus: Option<usize>,
+    measure: &dyn crate::layout::TextMeasure,
+) {
+    use crate::element::AlertButtonStyle;
+    if panel.w <= 0.0 || panel.h <= 0.0 {
+        return;
+    }
+    let buttons = crate::layout::alert_display_buttons(options);
+    let layout = crate::layout::alert_button_layout(panel, &buttons, measure);
+    let opts = GlassPanelOptions::default()
+        .role(GlassSurfaceRole::Popover)
+        .radius(16.0)
+        .show_shadow(true)
+        .padding(0.0);
+    let title_rect = Rect::new(
+        panel.x + crate::layout::ALERT_PAD,
+        panel.y + crate::layout::ALERT_PAD,
+        (panel.w - crate::layout::ALERT_PAD * 2.0).max(1.0),
+        20.0,
+    );
+    GlassPanel::draw(engine, ctx, panel, opts, |engine, pctx, _| {
+        d2d_session(engine, |e| {
+            // Title (15dp SemiBold, primary) — wraps within the padded width.
+            let tw = measure
+                .measure(&crate::layout::TextRequest {
+                    text: &options.title,
+                    size: crate::layout::ALERT_TITLE_SIZE,
+                    weight: FontWeight::SemiBold,
+                    wrap: true,
+                    max_width: title_rect.w,
+                })
+                .height
+                .max(20.0);
+            Text::new(options.title.clone())
+                .size(crate::layout::ALERT_TITLE_SIZE)
+                .weight(FontWeight::SemiBold)
+                .color(pctx.txt_primary())
+                .wrap(true)
+                .top()
+                .draw(e, title_rect);
+            // Secondary message under the title.
+            if let Some(msg) = options.message.as_deref().filter(|m| !m.is_empty()) {
+                let m_rect = Rect::new(
+                    title_rect.x,
+                    title_rect.y + tw + crate::layout::ALERT_TITLE_GAP,
+                    title_rect.w,
+                    200.0,
+                );
+                Text::new(msg)
+                    .size(crate::layout::ALERT_MESSAGE_SIZE)
+                    .color(pctx.txt_secondary())
+                    .wrap(true)
+                    .top()
+                    .draw(e, m_rect);
+            }
+        });
+        // Buttons: macOS alert style, drawn with the same glass button component.
+        for (bi, r) in &layout {
+            let b = &buttons[*bi];
+            let style = match b.style {
+                AlertButtonStyle::Default => glass_ui::GlassButtonStyle::Prominent,
+                AlertButtonStyle::Cancel => glass_ui::GlassButtonStyle::Glass,
+                AlertButtonStyle::Destructive => glass_ui::GlassButtonStyle::Destructive,
+            };
+            let focused = alert_focus == Some(*bi);
+            let bopts = ButtonOptions::new(&b.label)
+                .style(style)
+                .hovered(focused)
+                .enabled(true)
+                .opacity(1.0)
+                .content_align(ButtonContentAlign::Center);
+            let _ = GlassButton::draw_with(engine, pctx, *r, bopts);
+            if focused {
+                d2d_session(engine, |e| {
+                    stroke_rrect(
+                        e,
+                        Rect::new(r.x - 2.5, r.y - 2.5, r.w + 5.0, r.h + 5.0),
+                        (r.h.min(r.w) * 0.5) + 2.0,
+                        pctx.accent.with_alpha(0.55),
+                        1.6,
+                    );
+                });
+            }
+        }
+    });
+}
+
+/// Paints an `.action_sheet(..)`: bottom-centered glass panel with title, optional wrapped
+/// message and a vertical stack of full-width buttons (non-Cancel first, Cancel group
+/// separated at the bottom; focused button gets an accent ring).
+fn render_action_sheet(
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    panel: Rect,
+    options: &crate::element::AlertOptions,
+    alert_focus: Option<usize>,
+    measure: &dyn crate::layout::TextMeasure,
+) {
+    use crate::element::AlertButtonStyle;
+    if panel.w <= 0.0 || panel.h <= 0.0 {
+        return;
+    }
+    let buttons = crate::layout::alert_display_buttons(options);
+    let layout = crate::layout::action_sheet_button_layout(panel, options, measure);
+    let (title_rect, msg_rect) = crate::layout::action_sheet_header_rects(panel, options, measure);
+    let opts = GlassPanelOptions::default()
+        .role(GlassSurfaceRole::Popover)
+        .radius(20.0)
+        .show_shadow(true)
+        .padding(0.0);
+    GlassPanel::draw(engine, ctx, panel, opts, |engine, pctx, _| {
+        d2d_session(engine, |e| {
+            Text::new(options.title.clone())
+                .size(crate::layout::ALERT_TITLE_SIZE)
+                .weight(FontWeight::SemiBold)
+                .color(pctx.txt_primary())
+                .wrap(true)
+                .centered()
+                .draw(e, title_rect);
+            if let (Some(msg), Some(mr)) =
+                (options.message.as_deref().filter(|m| !m.is_empty()), msg_rect)
+            {
+                Text::new(msg)
+                    .size(crate::layout::ALERT_MESSAGE_SIZE)
+                    .color(pctx.txt_secondary())
+                    .wrap(true)
+                    .centered()
+                    .draw(e, mr);
+            }
+        });
+        for (bi, r) in &layout {
+            let b = &buttons[*bi];
+            let style = match b.style {
+                AlertButtonStyle::Default => glass_ui::GlassButtonStyle::Prominent,
+                AlertButtonStyle::Cancel => glass_ui::GlassButtonStyle::Glass,
+                AlertButtonStyle::Destructive => glass_ui::GlassButtonStyle::Destructive,
+            };
+            let focused = alert_focus == Some(*bi);
+            let bopts = ButtonOptions::new(&b.label)
+                .style(style)
+                .hovered(focused)
+                .enabled(true)
+                .opacity(1.0)
+                .content_align(ButtonContentAlign::Center);
+            let _ = GlassButton::draw_with(engine, pctx, *r, bopts);
+            if focused {
+                d2d_session(engine, |e| {
+                    stroke_rrect(
+                        e,
+                        Rect::new(r.x - 2.5, r.y - 2.5, r.w + 5.0, r.h + 5.0),
+                        12.0,
+                        pctx.accent.with_alpha(0.55),
+                        1.6,
+                    );
+                });
+            }
+        }
+    });
+}
+
+/// Runtime-drawn context menu: a glass `ContextMenu` panel with 32dp rows, accent-tinted
+/// selected row + checkmark, subtle hover / keyboard-cursor highlight.
+#[allow(clippy::too_many_arguments)]
+fn render_menu(
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    rect: Rect,
+    items: &[crate::element::MenuItem],
+    oi: usize,
+    menu_hover: Option<(usize, usize)>,
+    menu_cursor: Option<(usize, usize)>,
+) {
+    if items.is_empty() || rect.w <= 0.0 || rect.h <= 0.0 {
+        return;
+    }
+    let rows = menu_row_rects(rect, items);
+    let cols = menu_columns(&crate::layout::EngineTextMeasure::new(engine), items);
+    let opts = GlassPanelOptions::default()
+        .role(GlassSurfaceRole::ContextMenu)
+        .radius(12.0)
+        .show_shadow(true)
+        .padding(0.0);
+    let subtle = if ctx.is_dark {
+        ColorF::rgba(1.0, 1.0, 1.0, 0.10)
+    } else {
+        ColorF::rgba(0.0, 0.0, 0.0, 0.06)
+    };
+    GlassPanel::draw(engine, ctx, rect, opts, |engine, mctx, _| {
+        d2d_session(engine, |e| {
+            for (i, item) in items.iter().enumerate() {
+                let Some(row) = rows.get(i).copied() else {
+                    continue;
+                };
+                if item.separator {
+                    // Hairline divider inset from both ends of the row.
+                    fill_rect(
+                        e,
+                        Rect::new(
+                            row.x + 8.0,
+                            row.center_y() - 0.5,
+                            (row.w - 16.0).max(0.0),
+                            1.0,
+                        ),
+                        mctx.separator(),
+                    );
+                    continue;
+                }
+                let hot = !item.disabled
+                    && (menu_hover == Some((oi, i)) || menu_cursor == Some((oi, i)));
+                if item.selected {
+                    fill_rrect(
+                        e,
+                        row,
+                        7.0,
+                        mctx.accent
+                            .with_alpha(if item.disabled { 0.08 } else { 0.16 }),
+                    );
+                } else if hot {
+                    fill_rrect(e, row, 7.0, subtle);
+                }
+                let color = if item.disabled {
+                    mctx.txt_secondary().with_alpha(0.55)
+                } else if item.selected {
+                    mctx.accent
+                } else {
+                    mctx.txt_primary()
+                };
+                let right_reserve = cols.shortcut_gap + cols.shortcut_w + MENU_INSET;
+                let label_rect = Rect::new(
+                    row.x + cols.label_x,
+                    row.y,
+                    (row.w - cols.label_x - right_reserve).max(0.0),
+                    row.h,
+                );
+                Text::new(item.label.clone())
+                    .size(MENU_FONT_SIZE)
+                    .color(color)
+                    .truncate(true)
+                    .draw(e, label_rect);
+                // Checkmark in the left gutter (only the gutter exists when a row is selected).
+                if item.selected {
+                    let check_color = if item.disabled {
+                        mctx.txt_secondary().with_alpha(0.6)
+                    } else {
+                        mctx.accent
+                    };
+                    if let Ok(brush) = e.brush(check_color) {
+                        draw_icon(
+                            &e.d2d_dc,
+                            &e.d2d_factory,
+                            Icon::Check,
+                            row.x + MENU_INSET + cols.check_w * 0.5,
+                            row.center_y(),
+                            13.0,
+                            1.9,
+                            &brush,
+                        );
+                    }
+                }
+                // Leading icon in the icon column.
+                if let Some(icon) = item.icon {
+                    let icon_color = if item.disabled {
+                        mctx.txt_secondary().with_alpha(0.5)
+                    } else if item.selected {
+                        mctx.accent
+                    } else {
+                        mctx.txt_primary()
+                    };
+                    if let Ok(brush) = e.brush(icon_color) {
+                        draw_icon(
+                            &e.d2d_dc,
+                            &e.d2d_factory,
+                            icon,
+                            row.x + MENU_INSET + cols.check_w + 9.0,
+                            row.center_y(),
+                            MENU_ICON_SIZE,
+                            1.7,
+                            &brush,
+                        );
+                    }
+                }
+                // Right-aligned grey shortcut / hint column.
+                if let Some(shortcut) = &item.shortcut {
+                    if !shortcut.is_empty() && cols.shortcut_w > 0.0 {
+                        let scolor = if item.disabled {
+                            mctx.txt_secondary().with_alpha(0.4)
+                        } else {
+                            mctx.txt_secondary().with_alpha(0.85)
+                        };
+                        let srect = Rect::new(
+                            row.right() - MENU_INSET - cols.shortcut_w,
+                            row.y,
+                            cols.shortcut_w,
+                            row.h,
+                        );
+                        Text::new(shortcut.clone())
+                            .size(MENU_SHORTCUT_SIZE)
+                            .color(scolor)
+                            .trailing()
+                            .truncate(true)
+                            .draw(e, srect);
+                    }
+                }
+            }
+        });
+    });
+}
+
+/// Hover tooltip: small dark capsule below the anchor (flips above when out of room).
+fn render_tooltip(
+    engine: &GlassEngine,
+    viewport: (f32, f32),
+    tooltip: Option<&(Rect, String)>,
+    ctx: &GlassContext,
+) {
+    let Some((anchor, text)) = tooltip else {
+        return;
+    };
+    if text.is_empty() {
+        return;
+    }
+    let (vw, vh) = (viewport.0.max(0.0), viewport.1.max(0.0));
+    let tw = measure_text_weighted(engine, text, 1.0e6, 11.0, FontWeight::Medium, false).width;
+    let w = tw + 16.0;
+    let h = 24.0;
+    let x = (anchor.x + (anchor.w - w) * 0.5).clamp(4.0, (vw - w - 4.0).max(4.0));
+    let mut y = anchor.bottom() + 6.0;
+    if y + h > vh - 4.0 && anchor.y - 6.0 - h >= 4.0 {
+        y = anchor.y - 6.0 - h;
+    }
+    y = y.clamp(4.0, (vh - h - 4.0).max(4.0));
+    let r = Rect::new(x, y, w, h);
+    let bg = if ctx.is_dark {
+        ColorF::rgba(0.20, 0.21, 0.25, 0.96)
+    } else {
+        ColorF::rgba(0.12, 0.13, 0.16, 0.94)
+    };
+    d2d_session(engine, |e| {
+        fill_rrect(e, r, 7.0, bg);
+        Text::new(text.as_str())
+            .size(11.0)
+            .weight(FontWeight::Medium)
+            .color(ColorF::WHITE)
+            .truncate(false)
+            .centered()
+            .draw(e, r);
+    });
+}
+
+// ------------------------------------------------------------------ toast geometry
+
+/// Toast height (dp).
+pub const TOAST_HEIGHT: f32 = 38.0;
+/// Gap between the bottom edge of the viewport and the newest toast.
+pub const TOAST_BOTTOM_MARGIN: f32 = 26.0;
+/// Vertical gap between stacked toasts.
+pub const TOAST_STACK_GAP: f32 = 8.0;
+/// Message font size (dp, Medium).
+pub const TOAST_FONT_SIZE: f32 = 11.5;
+/// Action label font size (dp, SemiBold).
+pub const TOAST_ACTION_FONT_SIZE: f32 = 11.0;
+/// Leading inset (icon centre at `TOAST_LEAD - 16`, message starts at `TOAST_LEAD`).
+pub const TOAST_LEAD: f32 = 36.0;
+/// Trailing inset of the pill.
+pub const TOAST_TRAIL: f32 = 14.0;
+/// Height of the inline action button.
+pub const TOAST_ACTION_HEIGHT: f32 = 26.0;
+/// Horizontal padding inside the action button.
+pub const TOAST_ACTION_PAD_X: f32 = 12.0;
+/// Minimum action button width.
+pub const TOAST_ACTION_MIN_W: f32 = 56.0;
+/// Gap between message and action button.
+pub const TOAST_ACTION_GAP: f32 = 12.0;
+/// Extra hit slop around the action button (makes the pill easier to hit).
+pub const TOAST_ACTION_HIT_PAD: f32 = 4.0;
+
+/// Width of a toast action button for a label measured `label_w` wide.
+pub fn toast_action_width(label_w: f32) -> f32 {
+    (label_w + TOAST_ACTION_PAD_X * 2.0).max(TOAST_ACTION_MIN_W)
+}
+
+/// Natural pill width: lead + message + (gap + action) + trail.
+pub fn toast_content_width(text_w: f32, action_w: Option<f32>) -> f32 {
+    TOAST_LEAD
+        + text_w
+        + action_w.map(|w| TOAST_ACTION_GAP + w).unwrap_or(0.0)
+        + TOAST_TRAIL
+}
+
+/// Bottom-centre pill rect of a toast, `stack_from_bottom` places above the bottom margin
+/// (0 = the newest / bottom-most toast), clamped to the viewport width minus 12dp per side.
+pub fn toast_base_rect(viewport: (f32, f32), stack_from_bottom: usize, content_w: f32) -> Rect {
+    let vw = viewport.0.max(0.0);
+    let vh = viewport.1.max(0.0);
+    let w = content_w.max(40.0).min((vw - 24.0).max(40.0));
+    let bottom = vh - TOAST_BOTTOM_MARGIN - stack_from_bottom as f32 * (TOAST_HEIGHT + TOAST_STACK_GAP);
+    Rect::new((vw - w) * 0.5, bottom - TOAST_HEIGHT, w, TOAST_HEIGHT)
+}
+
+/// Message text rect inside a toast pill (leaves room for the action button when present).
+pub fn toast_message_rect(base: Rect, action_w: Option<f32>) -> Rect {
+    let right = TOAST_TRAIL + action_w.map(|w| TOAST_ACTION_GAP + w).unwrap_or(0.0);
+    Rect::new(
+        base.x + TOAST_LEAD,
+        base.y,
+        (base.w - TOAST_LEAD - right).max(1.0),
+        base.h,
+    )
+}
+
+/// Action button rect inside a toast pill (vertically centred, right aligned).
+pub fn toast_action_rect(base: Rect, action_w: f32) -> Rect {
+    let w = action_w.min((base.w - TOAST_LEAD - TOAST_TRAIL).max(1.0));
+    Rect::new(
+        base.right() - TOAST_TRAIL - w,
+        base.y + (base.h - TOAST_ACTION_HEIGHT) * 0.5,
+        w,
+        TOAST_ACTION_HEIGHT,
+    )
+}
+
+/// Clickable hit rect of the action button (the button rect grown by `TOAST_ACTION_HIT_PAD`).
+pub fn toast_action_hit_rect(base: Rect, action_w: f32) -> Rect {
+    let r = toast_action_rect(base, action_w);
+    Rect::new(
+        r.x - TOAST_ACTION_HIT_PAD,
+        r.y - TOAST_ACTION_HIT_PAD,
+        r.w + TOAST_ACTION_HIT_PAD * 2.0,
+        r.h + TOAST_ACTION_HIT_PAD * 2.0,
+    )
+}
+
+/// Leading glyph of a toast kind (`Info` → Info, `Success` → Check, `Warning` → Warning).
+pub fn toast_kind_icon(kind: ToastKind) -> Icon {
+    match kind {
+        ToastKind::Info => Icon::Info,
+        ToastKind::Success => Icon::Check,
+        ToastKind::Warning => Icon::Warning,
+    }
+}
+
+/// Theme-aware accent colour of a toast kind's leading glyph.
+pub fn toast_kind_color(kind: ToastKind, dark: bool, accent: ColorF) -> ColorF {
+    match kind {
+        ToastKind::Info => accent,
+        ToastKind::Success => {
+            if dark {
+                ColorF::rgba(0.36, 0.88, 0.60, 1.0)
+            } else {
+                ColorF::rgba(0.08, 0.62, 0.35, 1.0)
+            }
+        }
+        ToastKind::Warning => {
+            if dark {
+                ColorF::rgba(1.0, 0.76, 0.30, 1.0)
+            } else {
+                ColorF::rgba(0.84, 0.49, 0.04, 1.0)
+            }
+        }
+    }
+}
+
+/// Runtime-timed toasts stacked at the bottom center (slide in + fade, fade out at the end).
+/// Each toast is a glass `GlassToast` pill with a kind-coloured leading glyph (Check / Info /
+/// Warning) and an optional inline action button.
+fn render_toasts(
+    engine: &GlassEngine,
+    viewport: (f32, f32),
+    toasts: &[crate::runtime::ToastState],
+    ctx: &GlassContext,
+) {
+    if toasts.is_empty() {
+        return;
+    }
+    for (from_bottom, t) in toasts.iter().rev().enumerate() {
+        let fade_in = (t.age / TOAST_FADE).clamp(0.0, 1.0);
+        let fade_out = ((t.duration - t.age) / TOAST_FADE).clamp(0.0, 1.0);
+        let p = fade_in.min(fade_out).clamp(0.0, 1.0);
+        if p <= 0.001 {
+            continue;
+        }
+        let text_w = measure_text_weighted(
+            engine,
+            &t.text,
+            1.0e6,
+            TOAST_FONT_SIZE,
+            FontWeight::Medium,
+            false,
+        )
+        .width;
+        let action = t.action.as_ref().map(|(label, _)| {
+            let lw = measure_text_weighted(
+                engine,
+                label,
+                1.0e6,
+                TOAST_ACTION_FONT_SIZE,
+                FontWeight::SemiBold,
+                false,
+            )
+            .width;
+            (label.as_str(), toast_action_width(lw))
+        });
+        let action_w = action.map(|(_, w)| w);
+        let content_w = toast_content_width(text_w, action_w);
+        let base = toast_base_rect(viewport, from_bottom, content_w);
+        let msg_rect = toast_message_rect(base, action_w);
+        let action_rect = match action_w {
+            Some(w) => toast_action_rect(base, w),
+            None => Rect::default(),
+        };
+        let action_label = action.map(|(l, _)| l).unwrap_or("");
+        let icon = toast_kind_icon(t.kind);
+        let icon_color = toast_kind_color(t.kind, ctx.is_dark, ctx.accent);
+        GlassToast::draw_with(
+            engine,
+            ctx,
+            base,
+            msg_rect,
+            action_rect,
+            &t.text,
+            action_label,
+            p,
+            Some((icon, icon_color)),
+        );
+    }
+}
+
+// ------------------------------------------------------------------ node walk
+
+fn render_node(
+    nodes: &[Node],
+    states: &mut HashMap<u32, NodeState>,
+    focus: Option<u32>,
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    idx: usize,
+) {
+    let node = &nodes[idx];
+    let id = node.id;
+    let Some(st) = states.get(&id) else {
+        return;
+    };
+    if st.eff_opacity <= 0.003 {
+        return;
+    }
+    let visual = st.visual;
+    let alpha = st.eff_opacity;
+    let hovered = st.hovered;
+    let enabled = st.eff_enabled;
+    let focused = focus == Some(id);
+    let kind = node.el.kind.clone();
+    let props = node.el.props.clone();
+    let children = node.children.clone();
+
+    // `.dark(bool)`: subtree-local appearance override. The nearest ancestor's value wins;
+    // the local context re-resolves the glass material / overlay glass / tint from the theme
+    // for that `is_dark`, so panels, buttons, fields, text and shadows inside the subtree are
+    // all painted with the local appearance.
+    let dark_ctx;
+    let ctx = match props.dark {
+        Some(d) if d != ctx.is_dark => {
+            dark_ctx = resolve_dark_ctx(ctx, d);
+            &dark_ctx
+        }
+        _ => ctx,
+    };
+
+    // `.background(color, radius)` / `.background_stroke(color, width)`: painted under the
+    // node's own content, inside the enclosing clip, before any glass pass.
+    if let Some(bg) = &props.background {
+        draw_solid_block(engine, visual, Some(bg.color), bg.radius, bg.stroke, alpha);
+    }
+
+    match kind {
+        ElementKind::Stack(_) | ElementKind::Group => {
+            // `.clip(true)` on a stack clips its subtree to the stack's visual rect.
+            let clip = if props.clip { Some(visual) } else { None };
+            with_children_clip(engine, clip, || {
+                for c in children {
+                    render_node(nodes, states, focus, engine, ctx, c);
+                }
+            });
+        }
+        ElementKind::Scroll => {
+            // Scroll viewport: children (whose `visual` already includes the scroll offset)
+            // are clipped to the Scroll node's own rect. Applies to raw content and to glass
+            // controls inside the scroll alike. The scrollbar thumb is painted last, inside
+            // the same viewport clip, above the content.
+            let (scroll, scroll_max, scroll_x, scroll_x_max, dragging) = states
+                .get(&id)
+                .map(|s| {
+                    (
+                        s.scroll.value,
+                        s.scroll_max,
+                        s.scroll_x.value,
+                        s.scroll_x_max,
+                        s.scroll_dragging,
+                    )
+                })
+                .unwrap_or((0.0, 0.0, 0.0, 0.0, false));
+            let thumb = scrollbar_thumb(visual, visual.h + scroll_max, scroll, scroll_max);
+            let h_thumb = if props.horizontal {
+                h_scrollbar_thumb(visual, visual.w + scroll_x_max, scroll_x, scroll_x_max)
+            } else {
+                None
+            };
+            engine.with_clip(Some(visual), || {
+                for c in children {
+                    render_node(nodes, states, focus, engine, ctx, c);
+                }
+                // Overlay thumbs: the dragged one is painted thicker / stronger for feedback.
+                let base_a = if ctx.is_dark { 0.34 } else { 0.30 };
+                let col = if ctx.is_dark {
+                    ColorF::rgba(1.0, 1.0, 1.0, if dragging { 0.62 } else { base_a })
+                } else {
+                    ColorF::rgba(0.0, 0.0, 0.0, if dragging { 0.56 } else { base_a })
+                };
+                if let Some(th) = thumb {
+                    let (r, rad) = if dragging {
+                        let w = th.w + 2.0;
+                        (Rect::new(th.x - 2.0, th.y, w, th.h), w * 0.5)
+                    } else {
+                        (th, th.w * 0.5)
+                    };
+                    d2d_session(engine, |e| fill_rrect(e, r, rad, col));
+                }
+                if let Some(th) = h_thumb {
+                    let (r, rad) = if dragging {
+                        let h = th.h + 2.0;
+                        (Rect::new(th.x, th.y - 2.0, th.w, h), h * 0.5)
+                    } else {
+                        (th, th.h * 0.5)
+                    };
+                    d2d_session(engine, |e| fill_rrect(e, r, rad, col));
+                }
+            });
+        }
+        ElementKind::Spacer => {}
+        ElementKind::Text(t) => {
+            let base = t.color.unwrap_or_else(|| ctx.txt_primary());
+            let color = base.with_alpha(base.a * alpha);
+            let mut tx = Text::new(t.content)
+                .size(t.size)
+                .weight(t.weight)
+                .color(color)
+                .wrap(t.wrap)
+                .truncate(t.truncate);
+            tx = match t.align {
+                TextAlign::Start => tx.leading(),
+                TextAlign::Center => tx.centered(),
+                TextAlign::End => tx.trailing(),
+            };
+            if let Some(lines) = t.lines {
+                tx = tx.max_lines(lines);
+            }
+            d2d_session(engine, |e| tx.draw(e, visual));
+        }
+        ElementKind::Icon(spec) => {
+            let base = spec.color.unwrap_or_else(|| ctx.txt_primary());
+            let color = base.with_alpha(base.a * alpha);
+            d2d_session(engine, |e| {
+                if let Ok(brush) = e.brush(color) {
+                    draw_icon(
+                        &e.d2d_dc,
+                        &e.d2d_factory,
+                        spec.icon,
+                        visual.x + visual.w * 0.5,
+                        visual.y + visual.h * 0.5,
+                        spec.size,
+                        spec.stroke,
+                        &brush,
+                    );
+                }
+            });
+        }
+        ElementKind::Shape(spec) => {
+            draw_solid_block(engine, visual, spec.fill, spec.radius, spec.stroke, alpha);
+        }
+        ElementKind::Divider(spec) => {
+            let base = spec.color.unwrap_or_else(|| ctx.separator());
+            let color = base.with_alpha((base.a * alpha).clamp(0.0, 1.0));
+            let t = spec.thickness.min(visual.h.max(0.0));
+            if color.a > 0.0 && visual.w > 0.0 && t > 0.0001 {
+                let line = Rect::new(visual.x, visual.y + (visual.h - t) * 0.5, visual.w, t);
+                d2d_session(engine, |e| {
+                    if t > 1.0 {
+                        fill_rrect(e, line, t * 0.5, color);
+                    } else {
+                        fill_rect(e, line, color);
+                    }
+                });
+            }
+        }
+        ElementKind::Badge(spec) => {
+            let fill = spec.color.unwrap_or(ctx.accent);
+            draw_badge_pill(engine, visual, &spec.text, fill, alpha);
+        }
+        ElementKind::Button(spec) => {
+            let press_scale = match states.get(&id).map(|s| &s.widget) {
+                Some(WidgetState::Button(p)) => p.scale_for_depth(0.085),
+                _ => 1.0,
+            };
+            let mut opts = ButtonOptions::new(&spec.label)
+                .style(spec.style)
+                .press_scale(press_scale)
+                .hovered(hovered)
+                .enabled(enabled)
+                .opacity(alpha)
+                .content_align(if spec.leading {
+                    ButtonContentAlign::Leading
+                } else {
+                    ButtonContentAlign::Center
+                });
+            if let Some(icon) = spec.icon {
+                opts = opts.icon(icon);
+            }
+            if let Some(icon) = spec.trailing_icon {
+                opts = opts.trailing_icon(icon);
+            }
+            let _ = GlassButton::draw_with(engine, ctx, visual, opts);
+        }
+        ElementKind::IconButton(spec) => {
+            let press_scale = match states.get(&id).map(|s| &s.widget) {
+                Some(WidgetState::IconButton(p)) => p.scale_for_depth(0.085),
+                _ => 1.0,
+            };
+            let mut opts = IconButtonOptions::new(spec.icon)
+                .prominent(spec.prominent)
+                .hovered(hovered)
+                .enabled(enabled)
+                .draw_surface(spec.surface)
+                .press_scale(press_scale);
+            if let Some(r) = spec.radius {
+                opts = opts.radius(r);
+            }
+            if let Some(sz) = spec.icon_size {
+                opts = opts.icon_size(sz);
+            }
+            if let Some(c) = spec.accent {
+                opts = opts.accent(c);
+            }
+            let _ = GlassIconButton::draw_with(engine, ctx, visual, opts);
+        }
+        ElementKind::Toggle { .. } => {
+            if let Some(WidgetState::Toggle(t)) = states.get(&id).map(|s| &s.widget) {
+                let kind_rect = Rect::new(visual.x, visual.y + (visual.h - 22.0) * 0.5, 40.0, 22.0);
+                t.draw(engine, ctx, kind_rect);
+            }
+        }
+        ElementKind::Slider { ref label, .. } => {
+            if let Some(WidgetState::Slider(s)) = states.get(&id).map(|s| &s.widget) {
+                let track = if label.is_some() {
+                    Rect::new(visual.x, visual.y + 16.0, visual.w, 14.0)
+                } else {
+                    Rect::new(visual.x, visual.y + (visual.h - 14.0) * 0.5, visual.w, 14.0)
+                };
+                s.draw(engine, ctx, track, label.as_deref());
+            }
+        }
+        ElementKind::Segmented {
+            ref binding,
+            ref labels,
+        } => {
+            let _ = binding;
+            if let Some(WidgetState::Segmented(s)) = states.get(&id).map(|s| &s.widget) {
+                let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+                let mut cells = vec![Rect::default(); refs.len()];
+                s.draw(engine, ctx, visual, &refs, &mut cells);
+            }
+        }
+        ElementKind::TextInput {
+            ref placeholder,
+            secure,
+            search,
+            ..
+        } => {
+            let Some(st) = states.get_mut(&id) else {
+                return;
+            };
+            let NodeState {
+                widget, h_scroll, ..
+            } = st;
+            let h_scroll = *h_scroll;
+            let WidgetState::Text(t) = widget else {
+                return;
+            };
+            if search {
+                let _ = GlassSearchField::draw_frame(
+                    engine,
+                    ctx,
+                    visual,
+                    t,
+                    placeholder,
+                    focused,
+                    hovered,
+                );
+                if !focused {
+                    draw_single_line_selection(
+                        engine, ctx, visual, t, true, false, h_scroll, alpha,
+                    );
+                }
+            } else if secure {
+                if h_scroll > 0.004 {
+                    // Scrolled single-line field: shell via glass-ui (no text / caret), then
+                    // the shifted text, selection and caret painted here.
+                    let mut shell = t.clone();
+                    shell.value.clear();
+                    shell.ime_composition.clear();
+                    shell.cursor = 0;
+                    shell.selection_anchor = None;
+                    shell.blink_time = 1.0;
+                    let _ = GlassSecureField::draw(
+                        engine, ctx, visual, &mut shell, "", focused, hovered,
+                    );
+                    draw_single_line_interior(engine, ctx, visual, t, h_scroll, focused, alpha);
+                } else {
+                    let _ = GlassSecureField::draw(
+                        engine, ctx, visual, t, placeholder, focused, hovered,
+                    );
+                    if !focused {
+                        draw_single_line_selection(engine, ctx, visual, t, false, true, 0.0, alpha);
+                    }
+                }
+            } else if h_scroll > 0.004 {
+                let mut shell = t.clone();
+                shell.value.clear();
+                shell.ime_composition.clear();
+                shell.cursor = 0;
+                shell.selection_anchor = None;
+                shell.blink_time = 1.0;
+                GlassTextField::draw(engine, ctx, visual, &mut shell, "", focused, hovered);
+                draw_single_line_interior(engine, ctx, visual, t, h_scroll, focused, alpha);
+            } else {
+                GlassTextField::draw(engine, ctx, visual, t, placeholder, focused, hovered);
+                if !focused {
+                    draw_single_line_selection(engine, ctx, visual, t, false, false, 0.0, alpha);
+                }
+            }
+        }
+        ElementKind::TextArea {
+            ref placeholder, ..
+        } => {
+            let Some(st) = states.get_mut(&id) else {
+                return;
+            };
+            let NodeState {
+                widget,
+                editor_scroll,
+                ..
+            } = st;
+            let WidgetState::Text(t) = widget else {
+                return;
+            };
+            draw_text_editor(
+                engine,
+                ctx,
+                visual,
+                t,
+                placeholder,
+                focused,
+                hovered,
+                alpha,
+                editor_scroll,
+            );
+        }
+        ElementKind::Panel(spec) => {
+            let mut opts = GlassPanelOptions::default()
+                .role(spec.role)
+                .show_shadow(spec.shadow)
+                .opacity(alpha)
+                .padding(props.padding);
+            if let Some(r) = spec.radius {
+                opts = opts.radius(r);
+            }
+            if let Some(t) = spec.tint {
+                opts = opts.tint(t);
+            }
+            let st_mut = &mut *states;
+            GlassPanel::draw(engine, ctx, visual, opts, |engine, pctx, _| {
+                // Panel content is clipped to the panel's outer rect (axis-aligned; the
+                // rounded corners are not cut out — padding keeps content inside them).
+                engine.with_clip(Some(visual), || {
+                    for &c in &children {
+                        render_node(nodes, st_mut, focus, engine, pctx, c);
+                    }
+                });
+            });
+        }
+        ElementKind::Card { radius } => {
+            let st_mut = &mut *states;
+            GlassCard::draw_composable(
+                engine,
+                ctx,
+                visual,
+                radius,
+                props.padding,
+                |engine, cctx, _| {
+                    engine.with_clip(Some(visual), || {
+                        for &c in &children {
+                            render_node(nodes, st_mut, focus, engine, cctx, c);
+                        }
+                    });
+                },
+            );
+        }
+    }
+
+    // `.badge(label)` / `.badge_dot()` overlay: painted after the node's content, anchored
+    // to its top-right corner, inside the enclosing (ancestor) clip.
+    if let Some(badge) = &props.badge {
+        draw_badge_overlay(engine, visual, badge, ctx.accent, alpha);
+    }
+}

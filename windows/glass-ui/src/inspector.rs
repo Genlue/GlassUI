@@ -35,8 +35,13 @@ impl GlassInspector {
         if rect.w < 16.0 || rect.h < 16.0 {
             return InspectorFrame::default();
         }
-        let insp_glass = ctx.theme.glass_for_role(GlassSurfaceRole::Inspector, ctx.is_dark);
-        let insp_res = ctx.theme.resolve_role(GlassSurfaceRole::Inspector, ctx.is_dark);
+        let ctx = &ctx.overlay(engine, GlassSurfaceRole::Inspector);
+        let insp_glass = ctx
+            .theme
+            .glass_for_role(GlassSurfaceRole::Inspector, ctx.is_dark);
+        let insp_res = ctx
+            .theme
+            .resolve_role(GlassSurfaceRole::Inspector, ctx.is_dark);
         let rad = ctx.corner_radius(GlassSurfaceRole::Inspector, rect);
         engine.draw_glass_dp(
             ctx.overlay_backdrop,
@@ -58,13 +63,27 @@ impl GlassInspector {
         // Leading hairline divider (accented while dragging resize handle)
         fill_rect(
             engine,
-            Rect::new(rect.x, rect.y, if resize_active { 2.0 } else { 1.0 }, rect.h),
-            if resize_active { ctx.accent } else { ctx.separator() },
+            Rect::new(
+                rect.x,
+                rect.y,
+                if resize_active { 2.0 } else { 1.0 },
+                rect.h,
+            ),
+            if resize_active {
+                ctx.accent
+            } else {
+                ctx.separator()
+            },
         );
         draw_text(
             engine,
             title,
-            Rect::new(rect.x + 16.0, rect.y + 10.0, (rect.w - 58.0).max(16.0), 20.0),
+            Rect::new(
+                rect.x + 16.0,
+                rect.y + 10.0,
+                (rect.w - 58.0).max(16.0),
+                20.0,
+            ),
             12.5,
             DWRITE_FONT_WEIGHT_BOLD,
             ctx.txt_primary(),
@@ -76,7 +95,12 @@ impl GlassInspector {
             draw_text(
                 engine,
                 sub,
-                Rect::new(rect.x + 16.0, rect.y + 28.0, (rect.w - 58.0).max(16.0), 14.0),
+                Rect::new(
+                    rect.x + 16.0,
+                    rect.y + 28.0,
+                    (rect.w - 58.0).max(16.0),
+                    14.0,
+                ),
                 9.5,
                 DWRITE_FONT_WEIGHT_MEDIUM,
                 ctx.txt_secondary(),
@@ -88,14 +112,41 @@ impl GlassInspector {
         if hover_close {
             fill_rrect(engine, close_btn, 11.0, ctx.subtle_fill());
         }
-        if let Ok(b) = engine.brush(if hover_close { ctx.txt_primary() } else { ctx.txt_secondary() }) {
-            draw_icon(&engine.d2d_dc, &engine.d2d_factory, Icon::Close, close_btn.center_x(), close_btn.center_y(), 10.0, 1.7, &b);
+        if let Ok(b) = engine.brush(if hover_close {
+            ctx.txt_primary()
+        } else {
+            ctx.txt_secondary()
+        }) {
+            draw_icon(
+                &engine.d2d_dc,
+                &engine.d2d_factory,
+                Icon::Close,
+                close_btn.center_x(),
+                close_btn.center_y(),
+                10.0,
+                1.7,
+                &b,
+            );
         }
-        fill_rect(engine, Rect::new(rect.x + 12.0, rect.y + header_h, (rect.w - 24.0).max(0.0), 1.0), ctx.separator());
+        fill_rect(
+            engine,
+            Rect::new(
+                rect.x + 12.0,
+                rect.y + header_h,
+                (rect.w - 24.0).max(0.0),
+                1.0,
+            ),
+            ctx.separator(),
+        );
         engine.end_d2d();
 
         InspectorFrame {
-            body: Rect::new(rect.x, rect.y + header_h + 1.0, rect.w, (rect.h - header_h - 1.0).max(0.0)),
+            body: Rect::new(
+                rect.x,
+                rect.y + header_h + 1.0,
+                rect.w,
+                (rect.h - header_h - 1.0).max(0.0),
+            ),
             close_btn,
             resize_handle,
         }
