@@ -73,6 +73,10 @@ fun Modifier.glassPanel(
         } else {
             result.then(fallback)
         }
+        if (resolved.strokeEnabled) {
+            // Even without a backdrop, glass keeps the mandatory AppleGlass-17 edge.
+            result = result.glassFallbackEdge(shape, isDark, resolved.highlightFactor * alpha.coerceIn(0f, 1f))
+        }
         result
     } else {
         this

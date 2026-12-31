@@ -12,7 +12,7 @@
 | iOS 场景清理 | 移除 7 个场景组件与 1 个平台专属按钮（见 §1）；文档同步删除这些 API 的入口，并说明分享/照片/文件选择属于应用层流程，可用 `GlassSheet` + `GlassListRow` + 平台 API 组合 |
 | 交互补齐 | `GlassDropZone` 新增可选 `onClick`；展示页所有按钮/菜单项都有真实回调；日期选择、热力图的选中反馈与编辑栏状态新增颜色过渡 |
 | 动效审计 | 核心按钮/开关/滑块/弹层/标签都有共享弹簧、按压或内容过渡；纯展示型组件（分隔线、徽标、静态图表）明确标注为只读 |
-| 验证 | `:miuix-glass:desktopTest` **161 项**、`:miuix-material:desktopTest` **5 项**全部通过；`:example:android:assembleDebug`、`:docs:demo:compileKotlinWasmJs` 成功；MuMu 8 状态基线刷新并复验 8/8 PASS |
+| 验证 | `:miuix-glass:desktopTest` **161 项**、`:miuix-material:desktopTest` **4 项**全部通过；`:example:android:assembleDebug`、`:docs:demo:compileKotlinWasmJs` 成功；MuMu 8 状态基线刷新并复验 8/8 PASS |
 
 ## 1. 移除的 iOS 专属场景 / 非组件
 
@@ -97,7 +97,8 @@
 
 ## 4. 验证
 
-- `:miuix-glass:desktopTest` → 161 项全绿；`:miuix-material:desktopTest` → 5 项全绿。
+- `:miuix-glass:desktopTest` → 161 项全绿；`:miuix-material:desktopTest` → 4 项全绿。
 - `:example:shared:compileKotlinDesktop`、`:example:android:assembleDebug`、`:docs:demo:compileKotlinWasmJs` 成功。
-- `:example:android:assembleDebug` 产物 `GlassUI-v1.1.0(4)-debug.apk`（15,401,509 bytes）；MuMu `emulator-5556` 安装后刷新 8 张视觉基线，再独立复跑 8/8 PASS（`mismatch_ratio = 0.0`）。
+- `:example:android:assembleDebug` 产物 `GlassUI-v1.1.0(5)-debug.apk`（15,401,513 bytes）；MuMu `emulator-5556` 安装后刷新 8 张视觉基线，再独立复跑 8/8 PASS（`mismatch_ratio = 0.0`）。
 - 展示页静态清理：可见文本中不再出现 SwiftUI / iOS / AppleGlass / 液态玻璃 / TipKit / smin / Swift Charts 等风格或平台词汇；保留的设置页中“降低透明度”等是功能标签。
+- 用户反馈后的追加修复：目录返回按钮在 `backStackSize() <= 1` 时 `replace(Route.Main)`；`GlassContextMenu`/`GlassDropdown` 补首帧进入动画；`GlassToolbarOverflowMenu` 默认触发器统一为 `GlassIconButton`；无 backdrop 的玻璃 fallback 通过 `glassFallbackEdge` 保留 AppleGlass-17 边缘，目录页由 `GlassEffectContainer` 提供页面 backdrop。诚实更正：此前“所有玻璃强制高光、仅 Reduce Transparency 例外”的说法不适用于当时无 backdrop 的 fallback 路径。

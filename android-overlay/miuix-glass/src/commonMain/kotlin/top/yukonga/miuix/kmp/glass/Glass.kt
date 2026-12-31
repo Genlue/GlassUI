@@ -80,6 +80,13 @@ fun Modifier.glass(
                     Modifier
                 },
             )
+            .then(
+                if (resolved.strokeEnabled) {
+                    Modifier.glassFallbackEdge(shape, isDark, resolved.highlightFactor * alpha.fastCoerceIn(0f, 1f))
+                } else {
+                    Modifier
+                },
+            )
     } else {
         this.drawBackdrop(
             backdrop = backdrop,

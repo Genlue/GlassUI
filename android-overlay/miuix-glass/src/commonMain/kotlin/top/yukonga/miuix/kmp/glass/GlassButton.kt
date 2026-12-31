@@ -182,6 +182,7 @@ fun GlassButton(
                 .clip(surfaceShape)
                 .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4))
                 .border(0.6.dp, LiquidGlassTokens.hairline(isDark), surfaceShape)
+                .glassFallbackEdge(surfaceShape, isDark, if (appearsActive) 1f else LiquidGlassTokens.InactiveSpecularFactor)
                 .then(if (pressed) Modifier.background(Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f)) else Modifier)
         }
     }
@@ -629,6 +630,7 @@ fun GlassControlGroup(
             .clip(groupShape)
             .background(LiquidGlassTokens.inputFill(isDark))
             .border(0.6.dp, LiquidGlassTokens.hairline(isDark), groupShape)
+            .glassFallbackEdge(groupShape, isDark, 1f)
     }
     Row(
         modifier = modifier

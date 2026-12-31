@@ -458,6 +458,13 @@ fun Modifier.glassEffect(
                 color = Color.White.copy(alpha = if (isDark) 0.16f else 0.36f),
                 shape = shape,
             )
+            .then(
+                if (resolved.strokeEnabled) {
+                    Modifier.glassFallbackEdge(shape, isDark, resolved.highlightFactor)
+                } else {
+                    Modifier
+                },
+            )
             .graphicsLayer {
                 if (glass.interactive) {
                     val scale = 1f + 0.035f * pressProgress

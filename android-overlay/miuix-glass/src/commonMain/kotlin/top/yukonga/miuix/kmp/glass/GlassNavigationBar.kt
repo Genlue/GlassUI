@@ -433,6 +433,13 @@ fun GlassNavigationBar(
                             Modifier
                                 .clip(barShape)
                                 .background(if (resolved.isSolidFallback) configuredFill else MiuixTheme.colorScheme.surfaceContainer)
+                                .then(
+                                    if (resolved.strokeEnabled) {
+                                        Modifier.glassFallbackEdge(barShape, isDark, activeFactor * clampedAlpha)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                         },
                     ),
             )

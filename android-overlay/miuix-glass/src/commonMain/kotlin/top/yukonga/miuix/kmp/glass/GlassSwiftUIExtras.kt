@@ -504,23 +504,13 @@ fun GlassToolbarOverflowMenu(
                         trigger { expanded = true }
                     }
                 } else {
-                    val interactionSource = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .size(actionSize)
-                            .glassEffect(
-                                glass = LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome).interactive(),
-                                shape = CircleShape,
-                                backdrop = backdrop,
-                                interactionSource = interactionSource,
-                            )
-                            .clickable(
-                                role = Role.Button,
-                                interactionSource = interactionSource,
-                                indication = null,
-                            ) { expanded = !expanded }
-                            .semantics { contentDescription = "More" },
-                        contentAlignment = Alignment.Center,
+                    // Use the same GlassIconButton as every other chrome action so the overflow trigger
+                    // shares its press spring, edge, refraction and accessible click node.
+                    GlassIconButton(
+                        onClick = { expanded = !expanded },
+                        backdrop = backdrop,
+                        contentDescription = "More",
+                        size = actionSize,
                     ) {
                         GlassSymbols.More(color = ink, size = 18.dp)
                     }

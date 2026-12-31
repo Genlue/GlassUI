@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -247,7 +248,13 @@ private fun GlassMenuPopup(
         onDismissRequest = onDismissRequest,
     ) {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-        val appearProgress by animateFloatAsState(if (expanded) 1f else 0f, label = "glassMenuAppear")
+        var appeared by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { appeared = true }
+        val appearProgress by animateFloatAsState(
+            targetValue = if (appeared) 1f else 0f,
+            animationSpec = GlassMotion.menuEnter(),
+            label = "glassMenuAppear",
+        )
         val shape = remember { LiquidSquircleShape(GlassSurfaceRole.ContextMenu.cornerRadiusDp.dp) }
         val reduced = LocalReduceTransparency.current
         val active = LocalAppearsActive.current

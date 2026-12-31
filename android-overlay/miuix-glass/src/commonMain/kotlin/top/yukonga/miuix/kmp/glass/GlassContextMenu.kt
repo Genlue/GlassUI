@@ -4,6 +4,7 @@
 package top.yukonga.miuix.kmp.glass
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -94,7 +96,15 @@ fun GlassContextMenu(
     cornerRadius: Dp = GlassSurfaceRole.ContextMenu.cornerRadiusDp.dp,
     glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.ContextMenu),
 ) {
-    if (!expanded || items.isEmpty()) return
+    // A Popup is composed only while it is visible; AnimatedVisibility(visible = true) therefore has no
+    // first-frame transition. Drive it from a MutableTransitionState so opening gets the menuEnter
+    // fade/scale, and keep the popup composed until the exit transition finishes.
+    val visibleState = remember { MutableTransitionState(false) }
+    LaunchedEffect(expanded, items.isNotEmpty()) {
+        visibleState.targetState = expanded && items.isNotEmpty()
+    }
+    if (!expanded && !visibleState.currentState) return
+    if (items.isEmpty()) return
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val shape = remember(cornerRadius) {
         LiquidSquircleShape(CornerSize(cornerRadius), LiquidGlassTokens.CornerSmoothing)
@@ -136,7 +146,7 @@ fun GlassContextMenu(
         properties = PopupProperties(focusable = true),
     ) {
         AnimatedVisibility(
-            visible = true,
+            visibleState = visibleState,
             enter = fadeIn(GlassMotion.contentFadeIn()) +
                 scaleIn(GlassMotion.menuEnter(), initialScale = 0.92f),
             exit = fadeOut(GlassMotion.contentFadeOut()) +

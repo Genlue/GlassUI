@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import navigation.Route
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -78,6 +79,7 @@ import top.yukonga.miuix.kmp.glass.GlassDivider
 import top.yukonga.miuix.kmp.glass.GlassDonutChart
 import top.yukonga.miuix.kmp.glass.GlassDropZone
 import top.yukonga.miuix.kmp.glass.GlassEditModeBar
+import top.yukonga.miuix.kmp.glass.GlassEffectContainer
 import top.yukonga.miuix.kmp.glass.GlassEmptyState
 import top.yukonga.miuix.kmp.glass.GlassFilterChips
 import top.yukonga.miuix.kmp.glass.GlassFormSection
@@ -251,10 +253,13 @@ fun LiquidGlassCatalogPage(
         }
     }
 
-    Box(
+    // Every floating surface inside this page (popovers, menus, pickers) defaults to the page
+    // backdrop through GlassEffectContainer; without this provider they fell back to opaque panels.
+    GlassEffectContainer(
         modifier = Modifier
             .fillMaxSize()
             .background(pageBg),
+        backdrop = backdrop,
     ) {
         LazyColumn(
             state = listState,
@@ -789,7 +794,11 @@ fun LiquidGlassCatalogPage(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 GlassIconButton(
-                    onClick = { navigator.pop() },
+                    onClick = {
+                        // A direct catalog launch (e.g. shot_page) has a single-entry back stack;
+                        // never leave the top-left back control as a no-op.
+                        if (navigator.backStackSize() > 1) navigator.pop() else navigator.replace(Route.Main)
+                    },
                     backdrop = chromeBackdrop,
                     contentDescription = "返回",
                     size = 44.dp,

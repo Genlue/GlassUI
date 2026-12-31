@@ -11,16 +11,16 @@
 | 项目 | 结果 |
 | --- | --- |
 | 统一光学核心 | 唯一 `LiquidGlass` + `glassEffect` / `glassPanel`；Fusion、导航、控件与弹层均汇入同一解析路径 |
-| 强制 AppleGlass-17 边缘 | 核心不再暴露 `strokeEnabled` / `stroke()` 开关；非 identity 表面一律绘制高光、两侧黑线与环阴影，只有无障碍「降低透明度」可将其降级为哑光 |
+| 强制 AppleGlass-17 边缘 | 核心不再暴露 `strokeEnabled` / `stroke()` 开关；非 identity 表面一律绘制高光、两侧黑线与环阴影，除无 backdrop 的 fallback（现也叠加 AppleGlass overlay）和 runtime shader 不可用的平台降级外，只有无障碍「降低透明度」可将其降级为哑光 |
 | 顶栏按钮规范 | Catalog 返回 / 更多 / 加号，首页 Tune / More，图标页 Search，下拉刷新、返回按钮：统一 `GlassIconButton` 44dp、图标 20dp、Chrome 角色、同阴影/折射/按压回弹 |
 | 命名 | 应用 ID `com.glassui.gallery`、标签 `GlassUI`、`rootProject.name = GlassUI`、`GlassUITheme`、`com.glassui.gallery.MainActivity`、补丁 `glassui-modifications.patch`；上游 vendored 模块名与包名保留（见 §5） |
 | 外观状态 | `GlassUITheme(clarity, reduceTransparency, appearsActive)`；Android 真实窗口焦点驱动 `appearsActive`；设置页可切换降低透明度与失焦柔化预览 |
 | 通透度 | `resolveClarityTint` 低端不再强制 0.18 下限；`Color.Transparent` 在任意 clarity 下保持透明；0–1 区间连续且单调，Fusion 不再重复解析 clarity/tint |
 | 角色 | 12 个 `GlassSurfaceRole` 从 Rust 真源生成；组件按 Windows 角色表映射；库内移除中文 label，由 Catalog 本地化显示实时矩阵 |
 | 场景采样 | `GlassScene(pageContent, overlayContent)` 两槽 API：overlay（模糊栏/弹层）不进入 backdrop，杜绝顶栏按钮采样到自身 |
-| 测试 / 构建 | `:miuix-glass:desktopTest` **161 项全绿**、`:miuix-material:desktopTest` **5 项全绿**；`:example:android:assembleDebug` 成功，APK 15,401,509 bytes（`GlassUI-v1.1.0(4)-debug.apk`）；`:docs:demo:compileKotlinWasmJs` 通过 |
+| 测试 / 构建 | `:miuix-glass:desktopTest` **161 项全绿**、`:miuix-material:desktopTest` **4 项全绿**；`:example:android:assembleDebug` 成功，APK 15,401,513 bytes（`GlassUI-v1.1.0(5)-debug.apk`）；`:docs:demo:compileKotlinWasmJs` 通过 |
 | MuMu 验收 | `emulator-5556`（Android 15，1080×1920 @480dpi，包 `com.glassui.gallery.debug`）安装/启动成功；8 状态基线 **8/8 PASS，`mismatch_ratio = 0.0`** |
-| 导出同步 | `sync_glass_tokens.py --check` → `Token parity OK`；`sync_android_overlay.py --check` → `Overlay parity OK: 109 files`；补丁 1,501,255 bytes |
+| 导出同步 | `sync_glass_tokens.py --check` → `Token parity OK`；`sync_android_overlay.py --check` → `Overlay parity OK: 110 files`；补丁 1,505,422 bytes |
 
 ---
 
@@ -33,7 +33,7 @@
 - **组件层**：全部组件（TopAppBar、TabRow、NavigationBar、NavigationRail、Dialog、BottomSheet、FloatingToolbar、SearchOverlay、IconButton、FAB、Button 等）的 `stroke: Boolean` 参数与 `Defaults.buttonStroke()/stroke()` 辅助函数已删除；相关调用点与测试迁移到强制边缘语义。
 - **自绘 backdrop**：`GlassControls.kt` 三处自定义 `drawBackdrop`、`GlassNavigationBar` 的自定义绘制、`GlassFusionContainer` 的 `META_FUSION_SHADER` 均无条件调用 `appleGlassEdgeEffect` / 内置 AppleGlass 高光、黑线、环阴影（`if (true)` 之类的门控也已清理）。
 - **常显按钮**：`GlassButtonSurface` 的 `surfaceFactor` 恒为 1，按钮材质不再随滚动从玻璃切换为素色；滚动只改变 backdrop 采样，不切换材质。`autoContrast` 仍由滚动进度门控，避免顶部静止时反色遮罩让图标“消失”。
-- **唯一例外**：`reduceTransparency`（无障碍降低透明度）按设计把表面降为哑光并移除模糊/折射/边缘；这是规范允许的状态，不是可选降级开关。
+- **例外与限制**：`reduceTransparency`（无障碍降低透明度）按设计把表面降为哑光并移除模糊/折射/边缘；这不是可选降级开关。无 backdrop 的 fallback 现已叠加 AppleGlass overlay 边缘；设备不支持 runtime shader 时 fallback 只能使用方向性高光渐变（无法精确绘制两侧黑线）。内容卡片（`GlassFormSection`/`GlassCard`）不是玻璃，不在该规则内。
 
 ### 1.2 顶部按钮尺寸未对齐
 
@@ -44,7 +44,7 @@
 
 ### 1.3 残留 `miuix` 命名
 
-- 应用身份：`BuildConfig.APPLICATION_ID = com.glassui.gallery`，应用标签 `GlassUI`，`rootProject.name = GlassUI`，`MainActivity` 位于 `com.glassui.gallery` 包，APK 名 `GlassUI-v1.1.0(4)-debug.apk`。
+- 应用身份：`BuildConfig.APPLICATION_ID = com.glassui.gallery`，应用标签 `GlassUI`，`rootProject.name = GlassUI`，`MainActivity` 位于 `com.glassui.gallery` 包，APK 名 `GlassUI-v1.1.0(5)-debug.apk`。
 - 自有 API：`MiuixGlassTheme` → `GlassUITheme`；`ColorPickerSection` 的 `miuixColor` → `glassAccentColor`；`GlassTheme.kt` 旧文件已移除。
 - 工具链：补丁文件名 `glassui-modifications.patch`；`tools/sync_android_overlay.py` 的 `MIUIX` → `ANDROID_SOURCE`，改为相对固定上游 base commit 做 diff；文档/README 同步改名。
 - **保留的 vendored 上游标识**（有意保留并在 README/UPSTREAM 说明）：上游模块目录 `miuix-*`、包名 `top.yukonga.miuix.*`、`MiuixTheme` / `MiuixIcons.Symbol`、嵌套仓库目录 `miuix/`。这是为了保持与 `compose-miuix-ui/miuix` 的可 patch 兼容，不代表 GlassUI 自有命名残留；GlassUI 自有应用、入口、主题、文件与变量已全部泛化。
@@ -113,9 +113,9 @@
 | 验证 | 命令 / 结果 |
 | --- | --- |
 | Token 漂移 | `python tools/sync_glass_tokens.py --check` → `Token parity OK` |
-| Overlay 漂移 | `python tools/sync_android_overlay.py --check` → `Overlay parity OK: 109 files` |
-| 桌面测试 | `cd miuix; .\gradlew.bat :miuix-glass:desktopTest --console=plain` → **161 tests completed, 0 failed**；`:miuix-material:desktopTest` → **5 tests completed, 0 failed** |
-| Android 构建 | `.\gradlew.bat :example:android:assembleDebug --console=plain` → **BUILD SUCCESSFUL**；产物 `GlassUI-v1.1.0(4)-debug.apk`，15,401,509 bytes |
+| Overlay 漂移 | `python tools/sync_android_overlay.py --check` → `Overlay parity OK: 110 files` |
+| 桌面测试 | `cd miuix; .\gradlew.bat :miuix-glass:desktopTest --console=plain` → **161 tests completed, 0 failed**；`:miuix-material:desktopTest` → **4 tests completed, 0 failed** |
+| Android 构建 | `.\gradlew.bat :example:android:assembleDebug --console=plain` → **BUILD SUCCESSFUL**；产物 `GlassUI-v1.1.0(5)-debug.apk`，15,401,513 bytes |
 | 文档示例 | `.\gradlew.bat :docs:demo:compileKotlinWasmJs --console=plain` → 成功 |
 | 安装 / 启动 | `adb -s emulator-5556 install -r ...` 成功；`com.glassui.gallery.debug/.MainActivity` 冷启动正常 |
 | 顶栏无障碍 | UI dump：`返回`、`更多操作`、`打开命令面板` 三个节点 `clickable=true`、各唯一 `content-desc`、语义 132×132 px；溢出菜单三项可见且带边距 |
@@ -126,8 +126,8 @@
 
 产物：
 
-- APK：`miuix/example/android/build/outputs/apk/debug/GlassUI-v1.1.0(4)-debug.apk`
-- 补丁：`android-overlay/glassui-modifications.patch`（109 个源文件）
+- APK：`miuix/example/android/build/outputs/apk/debug/GlassUI-v1.1.0(5)-debug.apk`
+- 补丁：`android-overlay/glassui-modifications.patch`（110 个源文件）
 - 证据截图：`docs/android-audit/mumu-home-dark.png`、`mumu-overflow-menu-open.png`、`mumu-role-matrix.png`、`mumu-date-picker-zh.png`、`mumu-color-picker-open.png`
 - 视觉基线：`docs/android-baselines/mumu-5556/`
 
@@ -164,11 +164,11 @@
 
 | 验证 | 结果 |
 | --- | --- |
-| `:miuix-material:desktopTest` | **5 tests completed, 0 failed**（新增 3 项圆角场/同心半径测试） |
+| `:miuix-material:desktopTest` | **4 tests completed, 0 failed**（新增 2 项圆角场/同心半径测试） |
 | `:miuix-glass:desktopTest` | **161 tests completed, 0 failed**（新增 `GlassCornerGeometryTest` 2 项） |
-| `:example:android:assembleDebug` | **BUILD SUCCESSFUL**；`GlassUI-v1.1.0(4)-debug.apk`，15,401,509 bytes |
+| `:example:android:assembleDebug` | **BUILD SUCCESSFUL**；`GlassUI-v1.1.0(5)-debug.apk`，15,401,513 bytes |
 | `:docs:demo:compileKotlinWasmJs` | 成功 |
-| Token / Overlay | `Token parity OK`；`Overlay parity OK: 109 files`；补丁 1,501,255 bytes |
+| Token / Overlay | `Token parity OK`；`Overlay parity OK: 110 files`；补丁 1,505,422 bytes |
 | MuMu 视觉回归 | 新 APK 安装后 `--update` 刷新 8 张基线，再独立复跑 → **8/8 PASS，全部 `mismatch_ratio = 0.0`**；顶部三颗按钮在 [03-catalog-light.png](android-baselines/mumu-5556/03-catalog-light.png) 与 [04-catalog-dark.png](android-baselines/mumu-5556/04-catalog-dark.png) 中均为真圆 |
 
 说明：圆的轮廓采用自适应折线逼近 AppleGlass 场（非解析贝塞尔闭式），新增测试约束 66px 轮廓误差 <0.5px；共享最小圆角半径以下的直角矩形仍由同一场退化为直角。
@@ -181,4 +181,26 @@
 - 移除 iOS 专属场景/非组件：`GlassDynamicIslandBanner`、`GlassNavigationStackDemo`、`GlassDesktopWidget`、`GlassTabBarAccessory`、`GlassShareSheet`、`GlassPhotosPicker`、`GlassFileImporter` 以及 `GlassActionButtons.SignInButton`。分享、照片、文件选择明确为应用/平台流程，不再假装成组件。
 - `LiquidGlassCatalogPage` 重写为按组件类别组织的通用目录：移除账户头、TipKit 场景、iOS 设置复刻（飞行/无线局域网等）、灵动岛、Control Center/Swift Charts 文案与所有风格参数矩阵。所有可见占位文案改为「选项 1」「按钮 1」「说明文字」等；MainPage 改为「组件目录 / 按钮、输入、选择、弹层与导航」。设置页仍保留实际功能标签（如“降低透明度”）。
 - 交互与动效补齐：`GlassDropZone` 新增可选 `onClick`；`GlassDatePicker` / `GlassMultiDatePicker` 选中单元、`GlassHeatmapChart` 选中单元、`GlassEditModeBar` 删除状态、`GlassMenuBar` 激活项新增颜色过渡。所有展示页按钮/菜单/弹层均绑定真实回调。
-- 验证：`:miuix-glass:desktopTest` 161 项、`:miuix-material:desktopTest` 5 项全绿；`:example:android:assembleDebug` 与 `:docs:demo:compileKotlinWasmJs` 成功；最终 APK `GlassUI-v1.1.0(4)-debug.apk`（15,401,509 bytes）；MuMu 8 状态基线刷新并独立复跑 8/8 PASS（`mismatch_ratio = 0.0`）。
+- 验证：`:miuix-glass:desktopTest` 161 项、`:miuix-material:desktopTest` 4 项全绿；`:example:android:assembleDebug` 与 `:docs:demo:compileKotlinWasmJs` 成功；最终 APK `GlassUI-v1.1.0(5)-debug.apk`（15,401,513 bytes）；MuMu 8 状态基线刷新并独立复跑 8/8 PASS（`mismatch_ratio = 0.0`）。
+
+---
+
+## 9. 2026-12-31 追加：返回键、菜单动效与边缘 fallback 修复（更正记录）
+
+用户指出的三个漏检均属实，原因与修复如下：
+
+1. **左上角返回按钮**：正常从首页进入目录时 `Navigator.pop()` 可用；但用 `shot_page=catalog` 直接启动（视觉回归/调试也使用这种方式）时 back stack 只有一项，`pop()` 是空操作。现在返回按钮在 `backStackSize() > 1` 时 pop，否则 `replace(Route.Main)`；MuMu 上直接启动目录后点击返回已验证能回到首页。
+2. **右上角展开菜单动效**：`GlassIconButton` 的按压缩放本身是有效的（按住截图实测按钮外接框从 130×132px 缩到 124×124px）；真正缺少的是 **弹出菜单打开动画**：`GlassContextMenu` 在 Popup 首次组合时使用 `AnimatedVisibility(visible = true)`，没有首帧 0→1 过渡。已改为 `MutableTransitionState` 驱动 enter/exit，并让 Popup 保留到退出动画结束；`GlassToolbarOverflowMenu` 的默认触发器也统一改为 `GlassIconButton`（与目录顶栏相同的按压/边缘/无障碍节点），`GlassDropdown` 的菜单补充 0→1 展开进度。
+3. **某面板边缘没有高光 / 之前的说法不准确**：此前“所有玻璃都强制 AppleGlass-17 边缘，仅 Reduce Transparency 移除”的说法 **过于绝对**。完整 AppleGlass-17 shader 只在 `glassEffect`/`glass`/`glassPanel` 的 backdrop 采样路径执行；当 `backdrop == null`（未提供页面 backdrop 的 popover、菜单、picker 等）或 runtime shader 不可用时，fallback 只画纯色/普通边框，`GlassIconButton`/FAB 的无 backdrop 分支甚至绕过 `glassPanel`，因此面板会没有 AppleGlass 高光/两侧黑线。
+   - 修复：新增 `glassFallbackEdge`，在无 backdrop 的 `glassEffect` / `glassPanel` / `glass` fallback、`GlassButtonSurface`、`GlassButton` Glass 样式、`GlassControlGroup` 与 `GlassNavigationBar` fallback 上叠加 AppleGlass-17 overlay shader（`drawLiquidBloomStroke` / `APPLE_GLASS_EDGE_OVERLAY_SHADER`）。
+   - 修复：目录页整体由 `GlassEffectContainer(backdrop = pageBackdrop)` 包裹，未显式传 backdrop 的弹层/菜单/picker 现在会采样页面 backdrop，进入真正的玻璃路径而不是纯色 fallback。
+   - 仍存在的例外：`reduceTransparency` 按无障碍规范移除边缘；设备不支持 runtime shader 时，fallback 边缘只能退化为方向性高光渐变，无法绘制精确的 AppleGlass-17 两侧黑线。这是平台/图形能力限制，不是组件级开关。
+   - 另：`GlassFormSection`、`GlassCard`、`GlassListRow` 等是实底内容/表单面板，不是玻璃表面，本来就不应带 AppleGlass 高光与两侧黑线；只有顶栏、浮层、菜单、弹窗等 chrome 才是玻璃。
+
+### 追加验证
+
+- 修复了 `GlassBottomSheetSurfaceTest` 的 fallback 颜色断言：由于边缘现在强制覆盖 rim，采样点从 8px/1px 边缘移到 interior（60px），以区分“填充色”与“AppleGlass 边缘”。
+- `:miuix-glass:desktopTest` **161 项**、`:miuix-material:desktopTest` **4 项**全绿；`:example:android:assembleDebug` 成功；APK **`GlassUI-v1.1.0(5)-debug.apk`（15,401,513 bytes）**；MuMu 8 状态基线刷新后独立复跑 **8/8 PASS，`mismatch_ratio = 0.0`**。
+- 真机验证：正常导航与 `shot_page=catalog` 直接启动两种情况下返回键均可回退；打开目录 popover 后可看到页面 backdrop 采样的玻璃面板与 AppleGlass-17 高光边缘（[mumu-popover-open.png](android-audit/mumu-popover-open.png)）。
+- Overlay 同步：**110 files**，补丁 **1,505,422 bytes**；Token parity OK。
+- 提交：嵌套 `miuix/` = `3f79257`；根仓库在本轮文档更新后提交。

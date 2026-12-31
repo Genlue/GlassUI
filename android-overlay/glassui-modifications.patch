@@ -1796,10 +1796,10 @@ index 63fb749..7f9c0a7 100644
                      scrollBehavior = topAppBarScrollBehavior,
 diff --git a/example/shared/src/commonMain/kotlin/LiquidGlassCatalogPage.kt b/example/shared/src/commonMain/kotlin/LiquidGlassCatalogPage.kt
 new file mode 100644
-index 0000000..f237156
+index 0000000..469c7b6
 --- /dev/null
 +++ b/example/shared/src/commonMain/kotlin/LiquidGlassCatalogPage.kt
-@@ -0,0 +1,945 @@
+@@ -0,0 +1,954 @@
 +// Copyright 2026, compose-miuix-ui contributors
 +// SPDX-License-Identifier: Apache-2.0
 +
@@ -1849,6 +1849,7 @@ index 0000000..f237156
 +import androidx.compose.ui.unit.sp
 +import kotlinx.coroutines.delay
 +import kotlinx.coroutines.launch
++import navigation.Route
 +import top.yukonga.miuix.kmp.basic.Text
 +import top.yukonga.miuix.kmp.blur.layerBackdrop
 +import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -1880,6 +1881,7 @@ index 0000000..f237156
 +import top.yukonga.miuix.kmp.glass.GlassDonutChart
 +import top.yukonga.miuix.kmp.glass.GlassDropZone
 +import top.yukonga.miuix.kmp.glass.GlassEditModeBar
++import top.yukonga.miuix.kmp.glass.GlassEffectContainer
 +import top.yukonga.miuix.kmp.glass.GlassEmptyState
 +import top.yukonga.miuix.kmp.glass.GlassFilterChips
 +import top.yukonga.miuix.kmp.glass.GlassFormSection
@@ -2053,10 +2055,13 @@ index 0000000..f237156
 +        }
 +    }
 +
-+    Box(
++    // Every floating surface inside this page (popovers, menus, pickers) defaults to the page
++    // backdrop through GlassEffectContainer; without this provider they fell back to opaque panels.
++    GlassEffectContainer(
 +        modifier = Modifier
 +            .fillMaxSize()
 +            .background(pageBg),
++        backdrop = backdrop,
 +    ) {
 +        LazyColumn(
 +            state = listState,
@@ -2591,7 +2596,11 @@ index 0000000..f237156
 +                horizontalArrangement = Arrangement.SpaceBetween,
 +            ) {
 +                GlassIconButton(
-+                    onClick = { navigator.pop() },
++                    onClick = {
++                        // A direct catalog launch (e.g. shot_page) has a single-entry back stack;
++                        // never leave the top-left back control as a no-op.
++                        if (navigator.backStackSize() > 1) navigator.pop() else navigator.replace(Route.Main)
++                    },
 +                    backdrop = chromeBackdrop,
 +                    contentDescription = "返回",
 +                    size = 44.dp,
@@ -5180,10 +5189,10 @@ index 0000000..ee021ae
 +    second: Backdrop,
 +): Backdrop = remember(first, second) { CombinedBackdrop(first, second) }
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/Glass.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/Glass.kt
-index 91ae794..8c3d150 100644
+index 91ae794..306aa55 100644
 --- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/Glass.kt
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/Glass.kt
-@@ -3,613 +3,191 @@
+@@ -3,613 +3,198 @@
  
  package top.yukonga.miuix.kmp.glass
  
@@ -5447,6 +5456,13 @@ index 91ae794..8c3d150 100644
 +                    Modifier
 +                },
 +            )
++            .then(
++                if (resolved.strokeEnabled) {
++                    Modifier.glassFallbackEdge(shape, isDark, resolved.highlightFactor * alpha.fastCoerceIn(0f, 1f))
++                } else {
++                    Modifier
++                },
++            )
 +    } else {
 +        this.drawBackdrop(
 +            backdrop = backdrop,
@@ -5558,8 +5574,7 @@ index 91ae794..8c3d150 100644
      }
  
 -    override fun requiresOffscreenCompositing(size: Size, density: Density): Boolean = glassShape.requiresContinuousMask(size, density)
-+    override fun requiresOffscreenCompositing(size: androidx.compose.ui.geometry.Size, density: androidx.compose.ui.unit.Density): Boolean = false
- 
+-
 -    override fun drawFront(scope: DrawScope) {
 -        with(scope) {
 -            // Stroke and rim share one silhouette pass; the mask only runs when continuous
@@ -5588,7 +5603,8 @@ index 91ae794..8c3d150 100644
 -            }
 -        }
 -    }
--
++    override fun requiresOffscreenCompositing(size: androidx.compose.ui.geometry.Size, density: androidx.compose.ui.unit.Density): Boolean = false
+ 
 -    override fun hasSameBackdropEffects(other: BackdropPipeline): Boolean = other is GlassPipeline &&
 -        other.glassShape == glassShape &&
 -        other.style == style &&
@@ -5908,7 +5924,7 @@ index 91ae794..8c3d150 100644
      shadow: GlassShadow,
      alpha: () -> Float,
  ): Modifier = dropShadow(shape) {
-@@ -620,16 +198,14 @@ internal fun Modifier.fallbackGlassShadow(
+@@ -620,16 +205,14 @@ internal fun Modifier.fallbackGlassShadow(
      this.alpha = alpha().fastCoerceIn(0f, 1f)
  }
  
@@ -6260,10 +6276,10 @@ index e6abe69..6a3c83d 100644
  }
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassButton.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassButton.kt
 new file mode 100644
-index 0000000..ac9e75c
+index 0000000..9ae2c5e
 --- /dev/null
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassButton.kt
-@@ -0,0 +1,661 @@
+@@ -0,0 +1,663 @@
 +// Copyright 2026, compose-miuix-ui contributors
 +// SPDX-License-Identifier: Apache-2.0
 +
@@ -6448,6 +6464,7 @@ index 0000000..ac9e75c
 +                .clip(surfaceShape)
 +                .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4))
 +                .border(0.6.dp, LiquidGlassTokens.hairline(isDark), surfaceShape)
++                .glassFallbackEdge(surfaceShape, isDark, if (appearsActive) 1f else LiquidGlassTokens.InactiveSpecularFactor)
 +                .then(if (pressed) Modifier.background(Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f)) else Modifier)
 +        }
 +    }
@@ -6895,6 +6912,7 @@ index 0000000..ac9e75c
 +            .clip(groupShape)
 +            .background(LiquidGlassTokens.inputFill(isDark))
 +            .border(0.6.dp, LiquidGlassTokens.hairline(isDark), groupShape)
++            .glassFallbackEdge(groupShape, isDark, 1f)
 +    }
 +    Row(
 +        modifier = modifier
@@ -7369,16 +7387,17 @@ index 0000000..c252b3e
 +}
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassContextMenu.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassContextMenu.kt
 new file mode 100644
-index 0000000..3333318
+index 0000000..429751d
 --- /dev/null
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassContextMenu.kt
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,260 @@
 +// Copyright 2026, compose-miuix-ui contributors
 +// SPDX-License-Identifier: Apache-2.0
 +
 +package top.yukonga.miuix.kmp.glass
 +
 +import androidx.compose.animation.AnimatedVisibility
++import androidx.compose.animation.core.MutableTransitionState
 +import androidx.compose.animation.core.spring
 +import androidx.compose.animation.fadeIn
 +import androidx.compose.animation.fadeOut
@@ -7401,6 +7420,7 @@ index 0000000..3333318
 +import androidx.compose.foundation.shape.CornerSize
 +import androidx.compose.runtime.Composable
 +import androidx.compose.runtime.Immutable
++import androidx.compose.runtime.LaunchedEffect
 +import androidx.compose.runtime.getValue
 +import androidx.compose.runtime.remember
 +import androidx.compose.ui.Alignment
@@ -7469,7 +7489,15 @@ index 0000000..3333318
 +    cornerRadius: Dp = GlassSurfaceRole.ContextMenu.cornerRadiusDp.dp,
 +    glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.ContextMenu),
 +) {
-+    if (!expanded || items.isEmpty()) return
++    // A Popup is composed only while it is visible; AnimatedVisibility(visible = true) therefore has no
++    // first-frame transition. Drive it from a MutableTransitionState so opening gets the menuEnter
++    // fade/scale, and keep the popup composed until the exit transition finishes.
++    val visibleState = remember { MutableTransitionState(false) }
++    LaunchedEffect(expanded, items.isNotEmpty()) {
++        visibleState.targetState = expanded && items.isNotEmpty()
++    }
++    if (!expanded && !visibleState.currentState) return
++    if (items.isEmpty()) return
 +    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
 +    val shape = remember(cornerRadius) {
 +        LiquidSquircleShape(CornerSize(cornerRadius), LiquidGlassTokens.CornerSmoothing)
@@ -7511,7 +7539,7 @@ index 0000000..3333318
 +        properties = PopupProperties(focusable = true),
 +    ) {
 +        AnimatedVisibility(
-+            visible = true,
++            visibleState = visibleState,
 +            enter = fadeIn(GlassMotion.contentFadeIn()) +
 +                scaleIn(GlassMotion.menuEnter(), initialScale = 0.92f),
 +            exit = fadeOut(GlassMotion.contentFadeOut()) +
@@ -9985,10 +10013,10 @@ index 75dc696..9bebc5a 100644
          fallback = if (effectiveBackdrop == null) Modifier.clip(shape).background(containerColor) else null,
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdown.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdown.kt
 new file mode 100644
-index 0000000..449ef67
+index 0000000..f44d43a
 --- /dev/null
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdown.kt
-@@ -0,0 +1,340 @@
+@@ -0,0 +1,347 @@
 +// Copyright 2026, compose-miuix-ui contributors
 +// SPDX-License-Identifier: Apache-2.0
 +
@@ -10017,6 +10045,7 @@ index 0000000..449ef67
 +import androidx.compose.foundation.selection.selectable
 +import androidx.compose.foundation.selection.selectableGroup
 +import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
 +import androidx.compose.runtime.getValue
 +import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.runtime.remember
@@ -10238,7 +10267,13 @@ index 0000000..449ef67
 +        onDismissRequest = onDismissRequest,
 +    ) {
 +        val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-+        val appearProgress by animateFloatAsState(if (expanded) 1f else 0f, label = "glassMenuAppear")
++        var appeared by remember { mutableStateOf(false) }
++        LaunchedEffect(Unit) { appeared = true }
++        val appearProgress by animateFloatAsState(
++            targetValue = if (appeared) 1f else 0f,
++            animationSpec = GlassMotion.menuEnter(),
++            label = "glassMenuAppear",
++        )
 +        val shape = remember { LiquidSquircleShape(GlassSurfaceRole.ContextMenu.cornerRadiusDp.dp) }
 +        val reduced = LocalReduceTransparency.current
 +        val active = LocalAppearsActive.current
@@ -11227,10 +11262,10 @@ index a6b1637..0000000
 -}
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassEffectContainer.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassEffectContainer.kt
 new file mode 100644
-index 0000000..b2669df
+index 0000000..b6d145e
 --- /dev/null
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassEffectContainer.kt
-@@ -0,0 +1,484 @@
+@@ -0,0 +1,491 @@
 +// Copyright 2026, compose-miuix-ui contributors
 +// SPDX-License-Identifier: Apache-2.0
 +
@@ -11691,6 +11726,13 @@ index 0000000..b2669df
 +                color = Color.White.copy(alpha = if (isDark) 0.16f else 0.36f),
 +                shape = shape,
 +            )
++            .then(
++                if (resolved.strokeEnabled) {
++                    Modifier.glassFallbackEdge(shape, isDark, resolved.highlightFactor)
++                } else {
++                    Modifier
++                },
++            )
 +            .graphicsLayer {
 +                if (glass.interactive) {
 +                    val scale = 1f + 0.035f * pressProgress
@@ -11714,6 +11756,36 @@ index 0000000..b2669df
 +                Modifier
 +            },
 +        )
++}
+diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassFallbackEdge.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassFallbackEdge.kt
+new file mode 100644
+index 0000000..3c5a307
+--- /dev/null
++++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassFallbackEdge.kt
+@@ -0,0 +1,24 @@
++// Copyright 2026, compose-miuix-ui contributors
++// SPDX-License-Identifier: Apache-2.0
++
++package top.yukonga.miuix.kmp.glass
++
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.graphics.Shape
++import top.yukonga.miuix.kmp.material.drawLiquidBloomStroke
++
++/**
++ * AppleGlass-17 highlight / side-darkening overlay for fallback glass surfaces that have no
++ * sampled backdrop (solid fallback, a popup without a backdrop, or a missing runtime shader on
++ * the effect path). The real shader draws the exact edge; without runtime shader support
++ * [drawLiquidBloomStroke] falls back to its directional specular gradient.
++ */
++internal fun Modifier.glassFallbackEdge(shape: Shape, isDark: Boolean, alpha: Float): Modifier {
++    if (alpha <= 0.001f) return this
++    val edgeAlpha = alpha.coerceIn(0f, 1f)
++    return drawWithContent {
++        drawContent()
++        drawLiquidBloomStroke(shape = shape, alpha = edgeAlpha, isDark = isDark)
++    }
 +}
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassFloatingActionButton.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassFloatingActionButton.kt
 index ab2495f..0ea3608 100644
@@ -11903,7 +11975,7 @@ index 156d0b5..31925be 100644
                  shading = false,
                  fallback = if (backdrop == null || !isRuntimeShaderSupported()) {
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconButton.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconButton.kt
-index b71dca4..ee489bc 100644
+index b71dca4..3006fcd 100644
 --- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconButton.kt
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconButton.kt
 @@ -11,68 +11,50 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -11994,7 +12066,7 @@ index b71dca4..ee489bc 100644
      content: @Composable () -> Unit,
  ) {
      val interactionSource = remember { MutableInteractionSource() }
-@@ -88,131 +70,92 @@ fun GlassIconButton(
+@@ -88,129 +70,82 @@ fun GlassIconButton(
      GlassButtonSurface(
          backdrop = materialContext?.buttonBackdrop ?: backdrop ?: headerContext?.buttonBackdrop,
          surfaceAlpha = surfaceAlpha * (headerContext?.alpha ?: 1f),
@@ -12105,9 +12177,10 @@ index b71dca4..ee489bc 100644
 +            .glassShadow(shape, shadow) { opacity },
          contentAlignment = Alignment.Center,
      ) {
--        Box(
--            modifier = Modifier
--                .matchParentSize()
++        // glassPanel also handles a missing backdrop (solid fallback) and keeps the AppleGlass edge.
+         Box(
+             modifier = Modifier
+                 .matchParentSize()
 -                .graphicsLayer { alpha = progress?.value ?: 1f }
 -                .then(
 -                    if (effectiveBackdrop != null) {
@@ -12152,34 +12225,18 @@ index b71dca4..ee489bc 100644
 -                                drawGlassMask(shape)
 -                            }
 -                    },
--                ),
--        )
-+        if (backdrop != null) {
-+            Box(
-+                modifier = Modifier
-+                    .matchParentSize()
-+                    .glassPanel(
-+                        backdrop = backdrop,
-+                        shape = shape,
-+                        glass = material,
-+                        alpha = opacity,
-+                        shadow = null,
-+                        shading = true,
-+                        fallback = Modifier.clip(shape).background(fill.copy(alpha = fill.alpha * opacity)),
-+                    ),
-+            )
-+        } else {
-+            Box(
-+                modifier = Modifier
-+                    .matchParentSize()
-+                    .clip(shape)
-+                    .background(fill.copy(alpha = fill.alpha * opacity)),
-+            )
-+        }
++                .glassPanel(
++                    backdrop = backdrop,
++                    shape = shape,
++                    glass = material,
++                    alpha = opacity,
++                    shadow = null,
++                    shading = true,
++                    fallback = Modifier.clip(shape).background(fill.copy(alpha = fill.alpha * opacity)),
+                 ),
+         )
          if (interactionSource != null) {
-             val indication = remember(pressedOverlay) {
-                 MiuixIndication(
-@@ -228,6 +171,25 @@ internal fun GlassButtonSurface(
+@@ -228,6 +163,25 @@ internal fun GlassButtonSurface(
                      .indication(interactionSource, indication),
              )
          }
@@ -13250,7 +13307,7 @@ index ebf7110..c0c5dee 100644
 +    fun contentFadeOut(): FiniteAnimationSpec<Float> = tween(durationMillis = 160, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f))
  }
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassNavigationBar.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassNavigationBar.kt
-index 7268074..e791de6 100644
+index 7268074..5e71a52 100644
 --- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassNavigationBar.kt
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassNavigationBar.kt
 @@ -7,25 +7,32 @@ package top.yukonga.miuix.kmp.glass
@@ -13690,7 +13747,7 @@ index 7268074..e791de6 100644
                  val blurPx = ((1f - visibility) * GlassMotion.NAV_HIDE_BLUR_DP).dp.toPx()
                  renderEffect = if (blurPx > 0.5f) BlurEffect(blurPx, blurPx, TileMode.Decal) else null
              },
-@@ -362,172 +375,183 @@ fun GlassNavigationBar(
+@@ -362,172 +375,190 @@ fun GlassNavigationBar(
      ) {
          Box(
              modifier = Modifier
@@ -13878,6 +13935,13 @@ index 7268074..e791de6 100644
 +                            Modifier
 +                                .clip(barShape)
 +                                .background(if (resolved.isSolidFallback) configuredFill else MiuixTheme.colorScheme.surfaceContainer)
++                                .then(
++                                    if (resolved.strokeEnabled) {
++                                        Modifier.glassFallbackEdge(barShape, isDark, activeFactor * clampedAlpha)
++                                    } else {
++                                        Modifier
++                                    },
++                                )
 +                        },
 +                    ),
 +            )
@@ -14016,7 +14080,7 @@ index 7268074..e791de6 100644
                              interactionEnabled = interactionEnabled,
                              onSelect = onSelectState,
                              iconGeneration = iconGeneration,
-@@ -535,51 +559,146 @@ fun GlassNavigationBar(
+@@ -535,51 +566,146 @@ fun GlassNavigationBar(
                      }
                  }
              }
@@ -14185,7 +14249,7 @@ index 7268074..e791de6 100644
              .then(
                  if (interactionEnabled) {
                      Modifier
-@@ -612,35 +731,109 @@ private fun androidx.compose.foundation.layout.RowScope.GlassNavigationBarItemCo
+@@ -612,35 +738,109 @@ private fun androidx.compose.foundation.layout.RowScope.GlassNavigationBarItemCo
              ),
          contentAlignment = Alignment.Center,
      ) {
@@ -15130,10 +15194,10 @@ index 0000000..314a622
 +    }
 +}
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPanel.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPanel.kt
-index ce92967..47a28d4 100644
+index ce92967..98dacb4 100644
 --- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPanel.kt
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPanel.kt
-@@ -3,97 +3,86 @@
+@@ -3,97 +3,90 @@
  
  package top.yukonga.miuix.kmp.glass
  
@@ -15235,6 +15299,10 @@ index ce92967..47a28d4 100644
 +            solid
 +        } else {
 +            result.then(fallback)
++        }
++        if (resolved.strokeEnabled) {
++            // Even without a backdrop, glass keeps the mandatory AppleGlass-17 edge.
++            result = result.glassFallbackEdge(shape, isDark, resolved.highlightFactor * alpha.coerceIn(0f, 1f))
 +        }
 +        result
 +    } else {
@@ -19303,10 +19371,10 @@ index d9dd4f5..0000000
 -}
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassSwiftUIExtras.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassSwiftUIExtras.kt
 new file mode 100644
-index 0000000..2c905f3
+index 0000000..57e6a44
 --- /dev/null
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassSwiftUIExtras.kt
-@@ -0,0 +1,726 @@
+@@ -0,0 +1,716 @@
 +// Copyright 2026, compose-miuix-ui contributors
 +// SPDX-License-Identifier: Apache-2.0
 +
@@ -19813,23 +19881,13 @@ index 0000000..2c905f3
 +                        trigger { expanded = true }
 +                    }
 +                } else {
-+                    val interactionSource = remember { MutableInteractionSource() }
-+                    Box(
-+                        modifier = Modifier
-+                            .size(actionSize)
-+                            .glassEffect(
-+                                glass = LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome).interactive(),
-+                                shape = CircleShape,
-+                                backdrop = backdrop,
-+                                interactionSource = interactionSource,
-+                            )
-+                            .clickable(
-+                                role = Role.Button,
-+                                interactionSource = interactionSource,
-+                                indication = null,
-+                            ) { expanded = !expanded }
-+                            .semantics { contentDescription = "More" },
-+                        contentAlignment = Alignment.Center,
++                    // Use the same GlassIconButton as every other chrome action so the overflow trigger
++                    // shares its press spring, edge, refraction and accessible click node.
++                    GlassIconButton(
++                        onClick = { expanded = !expanded },
++                        backdrop = backdrop,
++                        contentDescription = "More",
++                        size = actionSize,
 +                    ) {
 +                        GlassSymbols.More(color = ink, size = 18.dp)
 +                    }
@@ -24011,7 +24069,7 @@ index 339393b..a729502 100644
  
      private class RecordingShaderCache : RuntimeShaderCache {
 diff --git a/miuix-glass/src/desktopTest/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheetSurfaceTest.kt b/miuix-glass/src/desktopTest/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheetSurfaceTest.kt
-index 0255205..3573630 100644
+index 0255205..c3a407d 100644
 --- a/miuix-glass/src/desktopTest/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheetSurfaceTest.kt
 +++ b/miuix-glass/src/desktopTest/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheetSurfaceTest.kt
 @@ -15,6 +15,7 @@ import androidx.compose.ui.draw.drawBehind
@@ -24051,7 +24109,22 @@ index 0255205..3573630 100644
                  OverlayBottomSheet(
                      show = show.value,
                      modifier = Modifier.testTag("sheet"),
-@@ -160,12 +159,12 @@ class GlassBottomSheetSurfaceTest {
+@@ -138,9 +137,12 @@ class GlassBottomSheetSurfaceTest {
+         waitForIdle()
+         val pixels = onNodeWithTag("sheet").captureToImage().toPixelMap()
+         assertEquals(44.dp, scope?.cornerRadius)
+-        assertColorNear(fill, pixels[8, pixels.height / 2])
++        // The AppleGlass-17 edge is now mandatory on the fallback surface too, so sample a little
++        // further inside the sheet instead of the rim highlight band.
++        assertColorNear(fill, pixels[60, pixels.height / 2])
+         assertTrue(pixels[1, 1] != fill)
+-        assertColorNear(fill, pixels[1, pixels.height - 2])
++        // The rim now carries the AppleGlass edge on the bottom as well; check the flat interior.
++        assertColorNear(fill, pixels[60, pixels.height - 60])
+         runOnIdle { owner.input.backCompleted() }
+         waitForIdle()
+         onNodeWithText("Close").assertExists()
+@@ -160,12 +162,12 @@ class GlassBottomSheetSurfaceTest {
      }
  
      @Test
@@ -24067,7 +24140,7 @@ index 0255205..3573630 100644
          val dim = mutableStateOf(true)
          var scope: BottomSheetSurfaceScope? = null
          setContent {
-@@ -173,7 +172,7 @@ class GlassBottomSheetSurfaceTest {
+@@ -173,7 +175,7 @@ class GlassBottomSheetSurfaceTest {
                  MiuixTheme(colors = if (isDark) darkColorScheme() else lightColorScheme()) {
                      val backdrop = rememberLayerBackdrop()
                      Box(Modifier.fillMaxSize().layerBackdrop(backdrop).drawBehind { drawRect(Color(0xFF808080)) })
@@ -24076,7 +24149,7 @@ index 0255205..3573630 100644
                      OverlayBottomSheet(
                          show = true,
                          modifier = Modifier.testTag("sheet"),
-@@ -197,9 +196,9 @@ class GlassBottomSheetSurfaceTest {
+@@ -197,9 +199,9 @@ class GlassBottomSheetSurfaceTest {
          }
          waitForIdle()
          val pixels = onNodeWithTag("sheet").captureToImage().toPixelMap()
@@ -24088,7 +24161,7 @@ index 0255205..3573630 100644
          assertColorNear(center, pixels[8, pixels.height / 2], tolerance = 4f / 255f)
          assertEquals(GlassBottomSheetDefaults.ScrimColor, scope?.scrimColor?.value)
          runOnIdle { dim.value = false }
-@@ -230,8 +229,7 @@ class GlassBottomSheetSurfaceTest {
+@@ -230,8 +232,7 @@ class GlassBottomSheetSurfaceTest {
                      motion = SheetMotion.Glass,
                      surface = glassBottomSheetSurface(
                          backdrop,
@@ -24098,7 +24171,7 @@ index 0255205..3573630 100644
                      ),
                  ) {
                      Box(Modifier.height(280.dp))
-@@ -247,13 +245,19 @@ class GlassBottomSheetSurfaceTest {
+@@ -247,13 +248,19 @@ class GlassBottomSheetSurfaceTest {
          waitForIdle()
          val openingTop = onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top
          val opening = onRoot().captureToImage().toPixelMap()
@@ -24120,7 +24193,7 @@ index 0255205..3573630 100644
      }
  
      @Test
-@@ -264,7 +268,7 @@ class GlassBottomSheetSurfaceTest {
+@@ -264,7 +271,7 @@ class GlassBottomSheetSurfaceTest {
              DialogTestHost {
                  val backdrop = rememberLayerBackdrop()
                  Box(Modifier.fillMaxSize().layerBackdrop(backdrop).drawBehind { drawRect(Color(0xFF808080)) })
@@ -24129,7 +24202,7 @@ index 0255205..3573630 100644
                  OverlayBottomSheet(
                      show = show.value,
                      modifier = Modifier.testTag("sheet"),
-@@ -289,8 +293,8 @@ class GlassBottomSheetSurfaceTest {
+@@ -289,8 +296,8 @@ class GlassBottomSheetSurfaceTest {
          }
          waitForIdle()
          val pixels = onRoot().captureToImage().toPixelMap()
@@ -24140,7 +24213,7 @@ index 0255205..3573630 100644
          sheet.performTouchInput { up() }
          waitForIdle()
          assertEquals(0, finished)
-@@ -319,7 +323,7 @@ class GlassBottomSheetSurfaceTest {
+@@ -319,7 +326,7 @@ class GlassBottomSheetSurfaceTest {
                      sheetMaxWidth = 340.dp,
                      outsideMargin = DpSize(0.dp, 0.dp),
                      dimColor = GlassBottomSheetDefaults.ScrimColor,
@@ -24149,7 +24222,7 @@ index 0255205..3573630 100644
                  ) {
                      Box(Modifier.height(240.dp))
                  }
-@@ -334,11 +338,11 @@ class GlassBottomSheetSurfaceTest {
+@@ -334,11 +341,11 @@ class GlassBottomSheetSurfaceTest {
          waitForIdle()
          val pixels = onRoot().captureToImage().toPixelMap()
          val x = pixels.width / 2

@@ -134,28 +134,20 @@ internal fun GlassButtonSurface(
             .glassShadow(shape, shadow) { opacity },
         contentAlignment = Alignment.Center,
     ) {
-        if (backdrop != null) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .glassPanel(
-                        backdrop = backdrop,
-                        shape = shape,
-                        glass = material,
-                        alpha = opacity,
-                        shadow = null,
-                        shading = true,
-                        fallback = Modifier.clip(shape).background(fill.copy(alpha = fill.alpha * opacity)),
-                    ),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(shape)
-                    .background(fill.copy(alpha = fill.alpha * opacity)),
-            )
-        }
+        // glassPanel also handles a missing backdrop (solid fallback) and keeps the AppleGlass edge.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .glassPanel(
+                    backdrop = backdrop,
+                    shape = shape,
+                    glass = material,
+                    alpha = opacity,
+                    shadow = null,
+                    shading = true,
+                    fallback = Modifier.clip(shape).background(fill.copy(alpha = fill.alpha * opacity)),
+                ),
+        )
         if (interactionSource != null) {
             val indication = remember(pressedOverlay) {
                 MiuixIndication(

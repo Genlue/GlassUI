@@ -137,9 +137,12 @@ class GlassBottomSheetSurfaceTest {
         waitForIdle()
         val pixels = onNodeWithTag("sheet").captureToImage().toPixelMap()
         assertEquals(44.dp, scope?.cornerRadius)
-        assertColorNear(fill, pixels[8, pixels.height / 2])
+        // The AppleGlass-17 edge is now mandatory on the fallback surface too, so sample a little
+        // further inside the sheet instead of the rim highlight band.
+        assertColorNear(fill, pixels[60, pixels.height / 2])
         assertTrue(pixels[1, 1] != fill)
-        assertColorNear(fill, pixels[1, pixels.height - 2])
+        // The rim now carries the AppleGlass edge on the bottom as well; check the flat interior.
+        assertColorNear(fill, pixels[60, pixels.height - 60])
         runOnIdle { owner.input.backCompleted() }
         waitForIdle()
         onNodeWithText("Close").assertExists()
