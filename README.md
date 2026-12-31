@@ -1,83 +1,72 @@
-# GlassUI — Liquid Glass Cross-Platform Design System (v1.1.0)
+# GlassUI — Liquid Glass Cross-Platform Design System (v2.0.0)
 
-Native **macOS SwiftUI 27 × Android GlassUI (KMP) × Windows D3D11/HLSL** Liquid Glass component specification and implementation.
+Native **Windows D3D11/HLSL (`glass-native/`) × Android/KMP AGSL (`glassui/`) × macOS SwiftUI 27 规范** Liquid Glass 组件库。
 
-> Canonical 3-platform contract: [SWIFTUI27_MAPPING.md](SWIFTUI27_MAPPING.md)  
-> Windows usage & SwiftUI 27 mapping guide: [docs/WINDOWS_GLASSUI_SWIFTUI27.md](docs/WINDOWS_GLASSUI_SWIFTUI27.md)
-
-![Overview Light](docs/images/overview-light.png)
-
-| Dark Mode | Sidebar Top Pyramid Blur | ScrollEdge + macOS Overlay Scrollbar |
-| :---: | :---: | :---: |
-| ![Overview Dark](docs/images/overview-dark.png) | ![Sidebar Pyramid Dark](docs/images/sidebar-pyramid-dark.png) | ![Controls Scrollbar Dark](docs/images/controls-scrollbar-dark.png) |
+- 双端对齐与使用指南：[docs/WINDOWS_GLASSUI_SWIFTUI27.md](docs/WINDOWS_GLASSUI_SWIFTUI27.md)
+- 跨端契约与 macOS SwiftUI 27 规范：[SWIFTUI27_MAPPING.md](SWIFTUI27_MAPPING.md)
 
 ---
 
 ## Repository Structure
 
-| Path | Description |
-| :--- | :--- |
-| `glass-native/glass-core` | Zero-dependency pure Rust shared tokens, theme contract, spring physics (`SpringValue`), layout, and C ABI (`glass_core.dll`) |
-| `glass-native/glass-win` | Native Windows D3D11 + Direct2D + DirectWrite + DirectComposition + 11 HLSL shaders (zero JVM, zero Skia, zero WebView2) |
-| `glass-native/glass-ui` | Reusable SwiftUI 27 component library (`GlassButton`, `GlassToolbar`, `GlassEffectContainer` GPU `smin`, `GlassToggle`, `GlassSlider`, `GlassSegmentedPicker`, `GlassTextField`/`Search`/`Secure` + IMM32 CJK IME, `GlassStepper`, `GlassPicker`, `GlassColorPicker`, `GlassProgressView`, `GlassGauge`, `GlassPopover`, `GlassSheet`, `GlassAlert`, `GlassTooltip`, `GlassDisclosureGroup`, `GlassScrollbar`, `TrafficLights`, `HistoryNavCapsule`, `DockedSidebar`) |
-| `glass-native/glass-demo` | Interactive 4-page showcase gallery (`概览 / 组件库 / 光学材质 / 三端映射`) with live inspector and headless `--shot` PNG capture |
-| `android-overlay/` | Exported 1460 renamed/modified Kotlin files + full patch (6,312,961 bytes) from the Android/KMP source tree (`glassui/`; see [android-overlay/UPSTREAM.md](android-overlay/UPSTREAM.md)) |
-| `SWIFTUI27_MAPPING.md` | Canonical 1:1 token, component, auto-contrast, and macOS SwiftUI 27 accent-override specification |
-
----
-
-## Platform Readiness & Mapping Status (v1.1.0)
-
-| Platform | Status | Mapping Alignment | Notes |
-| :--- | :--- | :--- | :--- |
-| **Windows Native (`glass-native`)** | **Ready** (Release build clean, zero warnings) | **1:1 Aligned** | Pure vertical `0°` SDF highlights, `followSystemAccent = false`, pure circle capsules, `7.5 dp` airy shadows, press-to-glassify thumbs, macOS 27 Liquid Glass traffic lights, ScrollEdge blur bar + gray-tinted `< \| >` capsule, sidebar 5-level progressive pyramid blur, `NSScroller.Style.overlay` scrollbar, IMM32 CJK IME |
-| **Android / KMP (`android-overlay/`)** | **Ready** (MuMu Android 15 `emulator-5556`, 1080×1920 @ 480 dpi; package `com.glassui.gallery.debug`) | **1:1 Aligned** | Single `LiquidGlass` AppleGlass-17 core: **mandatory highlight + side-darkening edge**, and one **AppleGlass-17 rounded corner field** (`nativeGlassRoundedField` / `agRoundedField`) shared by the KMP clip path, AGSL refraction and edge optics — full-radius capsule icons collapse to true circles. Container children use Windows-style concentric corners (`glassConcentricShape` / `LiquidGlassTokens.concentricRadius`, inner = outer − inset) for menus, pickers and TabBar lenses. Roles from `glass-core/src/tokens.rs`; clarity 0–1 continuous/monotonic; `GlassScene(pageContent, overlayContent)` anti-self-sampling; 44dp top-bar buttons with 20dp glyphs; sortable multi-select table; HSV(A)+hex+palette-eyedropper color picker; draggable split view; responsive toolbar overflow; shared press physics; single `GlassIcons.Symbol` icon source; neutral Chinese-localized component gallery (no iOS-only scenes or style-jargon placeholder copy); bilingual component docs; **159 glass tests + 4 material tests**, `:docs:demo:compileKotlinWasmJs` green, 8/8 refreshed MuMu visual baselines at `mismatch_ratio = 0.0`, and APK `GlassUI-v1.1.0(6)-debug.apk` (14,958,439 bytes) |
-| **macOS Native (SwiftUI 27)** | **Spec Only** | **1:1 Spec Defined** | Complete contract, 8 preset accent colors, JSON schema, and 5 macOS accent-color traps documented in [SWIFTUI27_MAPPING.md](SWIFTUI27_MAPPING.md); standalone `Package.swift` / Xcode project not yet created |
-
----
-
-## Quick Start (Android / MuMu)
-
-```powershell
-# Unit/UI regression tests + debug APK
-cd glassui
-.\gradlew.bat :glassui-glass:desktopTest :example:android:assembleDebug
-
-# Install on a connected MuMu instance (e.g. emulator-5556)
-.\gradlew.bat :example:android:installDebug
-
-# Token parity, overlay parity, visual regression
-cd ..
-python tools/sync_glass_tokens.py --check
-python tools/sync_android_overlay.py --check
-python tools/android_visual_regression.py --serial emulator-5556
+```text
+GlassUI/
+├── glass-native/          # Windows 端（纯 Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL）
+│   ├── glass-core/        # 共享 Token、主题契约、弹簧物理与布局数学
+│   ├── glass-win/         # 渲染引擎、HLSL 着色器与 SmoothGlassPopup
+│   ├── glass-ui/          # Windows SwiftUI 27 组件库
+│   └── glass-demo/        # Windows 示例与 --shot 无头截图工具
+├── glassui/               # Android / KMP 端（完整可独立构建 Gradle 工程）
+│   ├── glassui-material/  # LiquidGlass、12 角色生成表、AppleGlass-17 圆角与 AGSL/SkSL 着色器
+│   ├── glassui-blur/      # Backdrop、liquidVibrancyBlur、全分辨率 frostedBackdropBlur
+│   ├── glassui-glass/     # 全部 Glass* 组件、GlassScene、GlassLayeredSurface、自动反色滞回
+│   ├── glassui-squircle/  # 连续超椭圆与同心圆角几何
+│   ├── glassui-icons-symbol/ # 统一可变符号图标库（GlassIcons.Symbol）
+│   └── example/android/   # 纯 GlassUI 展示应用（首页/图标/色彩/排版/设置）
+├── docs/                  # 双端对齐文档与 Android 视觉回归基线
+├── tools/                 # Token 同步与 MuMu 视觉回归脚本
+├── README.md
+└── SWIFTUI27_MAPPING.md
 ```
 
-See [docs/ANDROID_GLASS_AUDIT.md](docs/ANDROID_GLASS_AUDIT.md) for the completed audit and corner-system port, [docs/ANDROID_COMPONENT_AUDIT.md](docs/ANDROID_COMPONENT_AUDIT.md) for the component-by-component SwiftUI 27 mapping, interactions and motion review, and [glassui/docs/components/glass/index.md](glassui/docs/components/glass/index.md) for the component documentation.
-
-### Naming
-
-GlassUI naming is used throughout the Android/KMP deliverable: application id `com.glassui.gallery`, label `GlassUI`, `rootProject.name = GlassUI`, entry point `com.glassui.gallery.MainActivity`, Gradle modules `glassui-*`, package `top.yukonga.glassui.*`, theme `GlassTheme`, icon API `GlassIcons.Symbol`, nested checkout `glassui/`, and patch `android-overlay/glassui-modifications.patch`. Only Apache-2.0 copyright notices and the upstream attribution URL (see the license note below) retain the original project name.
-
 ---
 
-## Quick Start (Windows)
+## Quick Start
+
+### Android / KMP (`glassui/`)
+
+```powershell
+cd glassui
+.\gradlew.bat :glassui-blur:desktopTest :glassui-glass:desktopTest :glassui-material:desktopTest :example:android:assembleDebug
+
+# Token 校验与 MuMu 视觉回归
+cd ..
+python tools/sync_glass_tokens.py --check
+python tools/android_visual_regression.py --serial 127.0.0.1:16416
+```
+
+### Windows Native (`glass-native/`)
 
 ```powershell
 cd glass-native
 cargo build --release
-
-# Launch interactive demo
 .\target\release\glass-demo.exe
-
-# Headless screenshot verification
-.\target\release\glass-demo.exe --page 1 --dark --scroll 420 --sidebar-scroll 110 --hover-scrollbar --shot check.png
 ```
 
-Supported CLI flags: `--dark`, `--accent 0..7`, `--page 0..3`, `--collapsed`, `--hover-lights`, `--inactive`, `--grab-slider`, `--unfused`, `--scroll <dp>`, `--sidebar-scroll <dp>`, `--show-scrollbar`, `--hover-scrollbar`, `--popover`, `--sheet`, `--alert`, `--picker`, `--focus-input`, `--palette`, `--context-menu`, `--toast`, `--shot <path>`.
+---
+
+## v2.0.0 Highlights
+
+- **唯一光学来源**：`AppleGlass-17`（高斯模糊替代汽化，所有非 `Identity` 玻璃强制叠加高光与两侧黑线）。
+- **唯一圆角与色彩来源**：Windows `glass-native` 源码（`glass-core/src/tokens.rs` → `tools/sync_glass_tokens.py` 自动生成 Android token，无圆角/模糊虚假开关）。
+- **分层采样**：Android `GlassLayeredSurface` 确保弹窗上层玻璃采样经过下层处理，避免未模糊背景穿透。
+- **全分辨率顶部模糊栏**：新增 `Modifier.frostedBackdropBlur`（Android 原生 `RenderEffect.createBlurEffect`，`downscaleFactor = 1f`），消除 480dpi 下 `11.31×` 降采样块状伪影。
+- **防频闪自动反色**：`rememberAutoContrastInkColor` 采样处理后的 sibling 下层表面，配合 EMA + 施密特滞回 + `240ms` 最短保持时间。
+- **API 收敛与纯 GlassUI 展示应用**：收敛 `GlassSplitLayout`、迁移至 `TextFieldState`、标记冗余遗留 API `@Deprecated`（`GlassDialog` / `GlassTopAppBar` / `GlassDropdownField`），展示应用 5 个主 tab 与主题设置全部纯 GlassUI 化。
+- **仓库整理**：移除冗余 `android-overlay/`、`LiquidTab/`、嵌套 `.git`、旧版截图及上游 CI 文件，根仓库直接包含完整的 Windows + Android 双端工程。
 
 ---
 
 ## License
 
-Apache-2.0. Android/KMP overlay derives from [compose-miuix-ui/glassui](https://github.com/compose-miuix-ui/miuix) (Apache-2.0); optical reference inspired by [LiquidTab](https://github.com/big-dictator/LiquidTab).
+Apache-2.0. Android/KMP 实现源自 [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix)（Apache-2.0）并重构为 GlassUI 命名与光学体系；光学参考来自 [LiquidTab](https://github.com/big-dictator/LiquidTab)。

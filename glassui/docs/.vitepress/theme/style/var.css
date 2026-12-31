@@ -1,0 +1,83 @@
+:root {
+
+    /* 亮色模式主题色系统 */
+    --glassui-color-primary: #3482FF;
+    --glassui-color-primary-container: #5D9BFF;
+    --glassui-color-on-tertiary-container: #3482FF;
+    --glassui-color-outline: #D9D9D9;
+    --glassui-color-divider-line: #E0E0E0;
+
+    /* 主要字体 */
+    --vp-font-family-base: 'MiSans VF', 'Inter', ui-sans-serif, system-ui, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* 主要主题色 */
+    --vp-c-brand-1: var(--glassui-color-primary);
+    --vp-c-brand-2: var(--glassui-color-primary-container);
+    --vp-c-brand-3: var(--glassui-color-on-tertiary-container);
+    --vp-c-brand-soft: color-mix(in srgb, var(--glassui-color-primary) 12%, transparent);
+
+    /* 滑块关键点（对应 GlassTheme.colorScheme.sliderKeyPoint） */
+    --glassui-slider-key-point: rgba(163, 179, 205, 0.3);
+    --glassui-slider-key-point-foreground: #6EB5FF;
+    --glassui-slider-background: rgba(0, 0, 0, 0.06);
+
+    /* 搜索框（对应 GlassTheme.colorScheme.surfaceContainerHigh / onSurfaceContainerHigh） */
+    --glassui-color-surface-container-high: #F0F0F0;
+    --glassui-color-on-surface-container-high: #A2A2A2;
+    --glassui-icon-card-surface: #F6F6F6;
+
+    /* 边框和分隔线颜色 */
+    --vp-c-divider: var(--glassui-color-divider-line);
+    --vp-c-gutter: var(--glassui-color-outline);
+
+    /* hero logo 背景颜色 */
+    --vp-home-hero-image-background-image: linear-gradient(to right bottom, var(--glassui-color-primary), var(--glassui-color-primary-container));
+    --vp-home-hero-image-filter: blur(40px);
+
+    /* 搜索框边框描边颜色 */
+    @media (min-width: 960px) {
+        .DocSearch-Button {
+            border: 1px solid var(--glassui-color-outline);
+        }
+    }
+
+}
+
+/* 深色模式主题色 */
+.dark {
+    --glassui-color-primary: #277AF7;
+    --glassui-color-primary-container: #338FE4;
+    --glassui-color-on-tertiary-container: #277AF7;
+    --glassui-color-outline: #404040;
+    --glassui-color-divider-line: #393939;
+    --vp-c-brand-soft: color-mix(in srgb, var(--glassui-color-primary) 18%, transparent);
+    --glassui-slider-key-point: rgba(122, 138, 166, 0.3);
+    --glassui-slider-key-point-foreground: #5DAAFF;
+    --glassui-slider-background: rgba(255, 255, 255, 0.15);
+    --glassui-color-surface-container-high: #292929;
+    --glassui-color-on-surface-container-high: #666666;
+    --glassui-icon-card-surface: #242424;
+}
+
+/* 标题颜色 */
+.VPDoc h1 {
+    background: linear-gradient(120deg, var(--glassui-color-primary), var(--glassui-color-primary-container));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+/* Medium Zoom */
+.medium-zoom-overlay {
+    z-index: 30;
+}
+
+.medium-zoom-image {
+    z-index: 9999 !important;
+}
+
+/* Nólëbase Integrations */
+.VPSocialLinks.VPNavBarSocialLinks.social-links {
+    margin-right: 0;
+}

@@ -1,0 +1,29 @@
+// Copyright 2025, compose-miuix-ui contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package navigation
+
+import kotlinx.serialization.Serializable
+import top.yukonga.glassui.kmp.nav.core.NavKey
+
+/**
+ * Type-safe navigation keys for the app, backed by glassui-nav.
+ * Each destination is a NavKey (data object/data class) and can be saved/restored in the back stack.
+ */
+@Serializable
+sealed interface Route : NavKey {
+    @Serializable
+    data object Main : Route
+
+    @Serializable
+    data object About : Route
+
+    @Serializable
+    data object ThemeSettings : Route
+
+    @Serializable
+    data object License : Route
+
+    @Serializable
+    data object LiquidCatalog : Route
+}

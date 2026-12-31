@@ -4,13 +4,14 @@ glass-native/target-*/
 glass-native/shots/
 **/build/
 **/.gradle/
+**/.kotlin/
 **/.idea/
 *.log
 *.iml
 *.exp
 *.pdb
 local.properties
+.DS_Store
 
-# Local upstream reference checkouts (exported cleanly under android-overlay/)
+# External reference checkouts (not part of GlassUI)
 /LiquidTab/
-/glassui/

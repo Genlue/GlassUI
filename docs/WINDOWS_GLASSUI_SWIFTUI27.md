@@ -1,33 +1,38 @@
-# Windows 端 GlassUI 使用文档与 SwiftUI 27 映射指南
+# Windows / Android 双端 GlassUI 使用文档与 SwiftUI 27 映射指南
 
-> 适用工程：`glass-native/`（`glass-core` + `glass-win` + `glass-ui`）  
-> 渲染栈：**纯 Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL**（零 WebView2、零 Skia、零 JVM）  
-> 跨端契约参考：[SWIFTUI27_MAPPING.md](../SWIFTUI27_MAPPING.md)
+> 适用工程：
+> - **Windows 原生**：`glass-native/`（`glass-core` + `glass-win` + `glass-ui`），纯 **Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL**（零 WebView2、零 Skia、零 JVM）
+> - **Android / KMP**：`glassui/`（`glassui-core` + `glassui-material` + `glassui-blur` + `glassui-glass` + `glassui-squircle` + `glassui-icons-symbol` 等），Android 渲染走 **AGSL + 原生 `RenderEffect.createBlurEffect`**（Skiko/Desktop 复用同一份 `commonMain`）
+> - **跨端契约参考**：[SWIFTUI27_MAPPING.md](../SWIFTUI27_MAPPING.md)  
+> - **光学唯一来源**：`AppleGlass-17`（高斯模糊替代汽化，所有非 `Identity` 玻璃强制叠加高光与两侧黑线）  
+> - **圆角与色彩唯一来源**：Windows `glass-native` 源码（`glass-core/src/tokens.rs`、`theme.rs`、`glass-ui/src/*.rs`），Android token 由 `tools/sync_glass_tokens.py` 自动生成。
 
 ---
 
 ## 1. 参数开放原则（必读）
 
 > [!IMPORTANT]
-> **面向接入 GlassUI 的业务软件，仅开放「全局通透度 (`glass_clarity`)」这一项光学参数调节。**  
+> **面向接入 GlassUI 的业务软件，Windows 与 Android 双端均仅开放「全局通透度 (`glass_clarity` / `clarity`)」这一项光学参数调节。**  
 > 组件库内部已将 12 类表面角色（`DesktopWidget`、`Chrome`、`Sidebar`、`ContextMenu`、`Popover`、`Modal`、`Toast`、`ControlLens`、`TabBar`、`Toolbar`、`Inspector`、`InputGlass`）的模糊区间、遮罩色、折射强度、色散、圆角、高光与按压透镜参数锁定为出厂默认值。  
-> `glass-demo` 中的「参数调节」页面仅作为组件库研发调试台使用；**业务软件不应向用户暴露分角色参数、折射/色散/高光/遮罩色等细粒度调参界面。**
+> `glass-demo` 中的「参数调节」页面仅作为组件库研发调试台使用；**业务软件不应向用户暴露分角色参数、折射/色散/高光/遮罩色、圆角算法开关等细粒度调参界面。**
 
 ### 业务软件允许调用的外观接口
 
-| API (`glass_core::ThemeConfig`) | 类型 / 取值范围 | 说明 |
-| :--- | :--- | :--- |
-| `theme.set_glass_clarity(value)` | `f32`（`0.0..=1.0`） | **唯一开放的玻璃光学参数**：`0.0` 最通透（Ultra-Clear） / `0.5` 标准（Regular 默认） / `1.0` 高对比着色（Tinted） |
-| `theme.color_mode` | `ColorMode::{Light, Dark, System}` | 浅色 / 深色 / 跟随系统 |
-| `theme.accent_hex` | `u32`（如 `0x3482FF`） | 应用强调色；默认强制 `follow_system_accent = false` |
-| `theme.appears_active` | `bool` | 窗口激活态（接入 `WM_ACTIVATE`，见第 4 节） |
-| `theme.reduce_transparency` | `bool` | 无障碍降低透明度（对应 macOS `Reduce Transparency`） |
+| Windows (`glass_core::ThemeConfig`) | Android (`GlassUITheme` / `GlassTheme`) | 类型 / 取值范围 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `theme.set_glass_clarity(value)` | `clarity` | `f32` / `Float`（`0.0..=1.0`） | **唯一开放的玻璃光学参数**：`0.0` 最通透（Ultra-Clear） / `0.5` 标准（Regular 默认） / `1.0` 高对比着色（Tinted） |
+| `theme.color_mode` | `ThemeController`（`System` / `Light` / `Dark`） | 枚举 | 浅色 / 深色 / 跟随系统（无 Monet 动态取色） |
+| `theme.accent_hex` | 覆盖 `GlassTheme.colorScheme.primary` | `u32` / `Color`（如 `0x3482FF`） | 应用强调色；默认强制不跟随系统壁纸/强调色 |
+| `theme.appears_active` | `appearsActive` | `bool` / `Boolean` | 窗口激活态（Windows 接 `WM_ACTIVATE`，Android 接 `Activity.onWindowFocusChanged`） |
+| `theme.reduce_transparency` | `reduceTransparency` | `bool` / `Boolean` | 无障碍降低透明度（对应 macOS `Reduce Transparency`） |
 
-> 即使在 `glass_clarity = 0.0` 时，`ContextMenu`、`Popover`、`Modal` 等关键文字浮层仍保留组件库锁定的最小可读模糊，业务软件无需自行兜底。
+> 即使在 `clarity = 0.0` 时，`ContextMenu`、`Popover`、`Modal` 等关键文字浮层仍保留组件库锁定的最小可读模糊，业务软件无需自行兜底。
 
 ---
 
 ## 2. 工程架构与依赖接入
+
+### 2.1 Windows 原生 (`glass-native/`)
 
 | Crate | 职责 | 是否供业务软件直接依赖 |
 | :--- | :--- | :--- |
@@ -45,11 +50,24 @@ glass-win  = { path = "../glass-native/glass-win" }
 glass-ui   = { path = "../glass-native/glass-ui" }
 ```
 
+### 2.2 Android / KMP (`glassui/`)
+
+| Gradle 模块 | 职责 | 是否供业务软件直接依赖 |
+| :--- | :--- | :--- |
+| `:glassui-core` | 基础原语、颜色与排版基础设施 | 是（通常传递依赖） |
+| `:glassui-material` | `LiquidGlass`、`GlassSurfaceRole`、生成表 `GlassTokensGenerated.kt`、`LiquidGlassTokens`、`LiquidSquircleShape`、AGSL/SkSL 着色器（含 `AUTO_CONTRAST_SHADER`） | 是 |
+| `:glassui-blur` | `Backdrop`、`LayerBackdrop`、`drawBackdrop`、`liquidVibrancyBlur`、`frostedBackdropBlur`（Android 原生全分辨率 `RenderEffect.createBlurEffect`） | 是 |
+| `:glassui-glass` | 全部 `Glass*` 声明式组件、`GlassScene`、`GlassLayeredSurface`、`GlassUITheme`、`GlassMotion`、`rememberAutoContrastInkColor` | **是（主入口）** |
+| `:glassui-squircle` | 连续超椭圆/同心圆角几何实现（覆盖全库圆角算法，无开关） | 是 |
+| `:glassui-icons-symbol` | 统一可变符号图标库（`GlassIcons.Symbol` / `GlassSymbols`） | 是 |
+| `:glassui-ui` / `:glassui-preference` / `:glassui-nav` / `:glassui-window` | 主题宿主、基础排版文本、导航与窗口能力 | 按需 |
+| `:example:shared` / `:example:android` | 纯 GlassUI 展示应用（5 个 tab：`首页`/`图标`/`色彩`/`排版`/`设置` + 主题设置/关于） | 否（仅作参考） |
+
 ---
 
 ## 3. 最小接入示例
 
-### 3.1 初始化引擎与主题
+### 3.1 Windows：初始化引擎与主题
 
 ```rust
 use glass_core::{ColorMode, GlassSurfaceRole, ThemeConfig};
@@ -125,9 +143,78 @@ WM_ACTIVATE => {
 3. **中文 IME 支持**：在 `WM_CHAR` / `WM_IME_STARTCOMPOSITION` / `WM_IME_COMPOSITION` / `WM_IME_ENDCOMPOSITION` 中调用 `glass_ui::{position_ime_candidate, read_ime_comp_str, read_ime_cursor, read_ime_result_str}` 并配合 `TextInputState`。
 4. **退出清理顺序**：若启用了 `smooth_liquid::glass_worker`，严格按 `stop_glass()` → 释放 `SmoothGlassPopup` / 侧栏透镜 → `LiquidGpu::close()` 顺序释放资源。
 
+### 3.4 Android / Compose：最小接入示例
+
+```kotlin
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
+import top.yukonga.glassui.kmp.glass.GlassButton
+import top.yukonga.glassui.kmp.glass.GlassButtonStyle
+import top.yukonga.glassui.kmp.glass.GlassScene
+import top.yukonga.glassui.kmp.glass.GlassTopBlurBar
+import top.yukonga.glassui.kmp.glass.GlassUITheme
+import top.yukonga.glassui.kmp.glass.LocalGlassChromeBackdrop
+import top.yukonga.glassui.kmp.glass.isGlassDarkTheme
+import top.yukonga.glassui.kmp.material.LiquidGlassTokens
+import top.yukonga.glassui.kmp.theme.GlassTheme
+
+@Composable
+fun MyGlassScreen(
+    clarity: Float = 0.5f,
+    reduceTransparency: Boolean = false,
+    appearsActive: Boolean = true,
+) {
+    GlassTheme {
+        GlassUITheme(
+            clarity = clarity,
+            reduceTransparency = reduceTransparency,
+            appearsActive = appearsActive,
+        ) {
+            val isDark = isGlassDarkTheme()
+            val backdrop = rememberLayerBackdrop()
+
+            GlassScene(
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxSize().background(LiquidGlassTokens.pageBackground(isDark)),
+                pageContent = {
+                    // 注意：pageContent 内严禁把同一个 backdrop 传给子玻璃组件（自采样保护会跳过绘制）
+                    // 页面主体列表/卡片/表单保持实体可读表面
+                },
+                overlayContent = {
+                    GlassTopBlurBar(
+                        backdrop = backdrop,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        blurRadius = 22f,
+                    ) {
+                        val chromeBackdrop = LocalGlassChromeBackdrop.current ?: backdrop
+                        GlassButton(
+                            text = "保存",
+                            onClick = { /* ... */ },
+                            style = GlassButtonStyle.Prominent,
+                            backdrop = chromeBackdrop,
+                        )
+                    }
+                },
+            )
+        }
+    }
+}
+```
+
+Android 宿主必接项：
+1. **窗口失焦态**：在 `MainActivity.onWindowFocusChanged(hasFocus)` 更新 `appearsActive`，传给 `GlassUITheme(appearsActive = ...)`。
+2. **严禁自采样**：`GlassScene.pageContent` 内正在录制 `backdrop`，内部控件（如 `GlassSegmentedTabRow` / `GlassTabRow`）应传 `backdrop = null` 或独立的 sibling `LayerBackdrop`；`overlayContent` 与悬浮栏则采样 `LocalGlassSceneBackdrop` / `LocalGlassChromeBackdrop`。
+3. **统一深浅判断**：统一调用公共 `isGlassDarkTheme()`，不要在业务页散落 `background.luminance() < 0.5f`。
+
 ---
 
-## 4. 可溢出窗口浮层 (`SmoothGlassPopup`) 使用指南
+## 4. 浮层与分层采样指南
+
+### 4.1 Windows：可溢出窗口浮层 (`SmoothGlassPopup`)
 
 所有非页面内固定的浮层（菜单、下拉选择器、日历、时间选择、锚定气泡、取色面板、Tooltip）均支持通过 `SmoothGlassPopup` 作为独立 `WS_POPUP` 顶层浮窗渲染，**可自由溢出主窗口边界，仅避让桌面显示器工作区 `rcWork`**。
 
@@ -168,109 +255,132 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 });
 ```
 
+### 4.2 Android：分层合成浮层 (`GlassLayeredSurface`)
+
+在 Android 上，`GlassAlert`、`GlassConfirmationDialog`、`GlassSheet`、`GlassPopover`、`GlassFullScreenCover` 与 `GlassTopBlurBar` 均采用**先合成下层、再供上层采样**的兄弟层结构，杜绝弹窗上的玻璃按钮直接穿透采样到底层未模糊页面：
+
+1. 下层玻璃表面（模糊 + 遮罩 + 折射 + `AppleGlass-17` 高光/侧边黑线）绘制为**兄弟层**，并记录进独立的 `compositedBackdrop: LayerBackdrop`。
+2. `GlassLayeredSurface` 通过 `LocalGlassEffectContainer`、`LocalGlassSceneBackdrop`、`LocalGlassChromeBackdrop` 向内容插槽下发该 `compositedBackdrop`（`nestedBackdrop`）。
+3. 弹窗/顶栏内的子玻璃按钮、分段选择器、文本反色（`rememberAutoContrastInkColor`）只读取**经过下层处理后的表面**，既不自采样也不穿透。
+4. 如需自定义带遮罩的弹窗背景，直接复用 `GlassLayeredSurface(backdrop, shape, glass, scrimColor = ...) { nestedBackdrop -> ... }`，内部已内置 `ScrimBackdrop` 处理压暗层。
+
 ---
 
-## 5. SwiftUI 27 ↔ Windows `glass-ui` 完整组件映射表
+## 5. SwiftUI 27 ↔ Windows `glass-ui` ↔ Android `glassui-glass` 完整组件映射表
+
+> 约定：`—` 表示 Android 端按 SwiftUI 27 严格裁剪未保留；标注 **`@Deprecated`** 的组件仅保留兼容壳，新代码请使用推荐替代项。
 
 ### 5.1 按钮、工具栏与液态融合
 
-| SwiftUI 27 | Windows `glass-ui` | 所在模块 | 说明 |
+| SwiftUI 27 | Windows `glass-ui` | Android `glassui-glass` | 说明 |
 | :--- | :--- | :--- | :--- |
-| `Button` `.buttonStyle(.glass / .glassProminent / .bordered / .destructive)` | `GlassButton` + `GlassButtonStyle` | `button.rs` | 统一 `PressFeedback` 深按压回弹 + 按压内衬遮罩 |
-| `Button` (圆形图标) | `GlassIconButton` | `button.rs` | 支持 9 点 GPU 自动反色 |
-| `.toolbar` 分组胶囊 | `GlassToolbar::draw` | `toolbar.rs` | 与顶部铬层共享同一材质（`Chrome`），整体联动微缩 |
-| `.toolbar` 响应式溢出 / `visibilityPriority` / `topBarPinnedTrailing` / `toolbarMinimizeBehavior` | `GlassToolbar::draw_responsive` + `GlassOverflowMenu` | `toolbar.rs` | 支持窄窗折叠溢出至 `...` 浮层（可溢出窗口） |
-| `GlassEffectContainer` | `GlassEffectContainer` | `container.rs` | GPU HLSL `smin` 多项式平滑融合，支持按压态联动 |
-| `CopyLink` / `ShareLink` / `HelpLink` | `GlassActionButtons`（`draw_action_animated` / `draw_help`） | `pickers_ext.rs` | 语义动作胶囊与圆形 `?` 帮助按钮 |
+| `Button` `.buttonStyle(.glass / .glassProminent / .bordered / .destructive)` | `GlassButton` + `GlassButtonStyle` (`button.rs`) | `GlassButton` + `GlassButtonStyle` (`GlassButton.kt`) | 双端统一按压回弹；Android 亮色 `Tinted` 自动压暗保证对比度 |
+| `Button` (圆形图标) | `GlassIconButton` (`button.rs`) | `GlassIconButton` (`GlassIconButton.kt`) | 支持自动反色；Android 采样独立 sibling `buttonSurfaceBackdrop` |
+| `.toolbar` 分组胶囊 | `GlassToolbar::draw` (`toolbar.rs`) | `GlassControlGroup` (`GlassButton.kt`) | 与铬层统一材质与按压联动 |
+| `.toolbar` 响应式溢出 / `visibilityPriority` / `topBarPinnedTrailing` | `GlassToolbar::draw_responsive` + `GlassOverflowMenu` (`toolbar.rs`) | `GlassToolbarOverflowMenu` (`GlassSwiftUIExtras.kt`) | 支持窄屏折叠溢出至 `...` 浮层，尾部项固定 |
+| `GlassEffectContainer` | `GlassEffectContainer` (`container.rs`) | `GlassEffectContainer` / `GlassFusionContainer` (`GlassEffectContainer.kt`) | GPU `smin` 多项式平滑融合；Android 另提供 `GlassScene` (`GlassScene.kt`) 分离页面与 overlay backdrop |
+| `CopyLink` / `ShareLink` / `HelpLink` | `GlassActionButtons` (`pickers_ext.rs`) | `GlassLink` (`GlassButton.kt`) | Android 已精简非标准变体，主线统一 `GlassButton` / `GlassLink` |
 
 ### 5.2 窗口铬层与分栏布局
 
-| SwiftUI 27 / AppKit | Windows `glass-ui` | 所在模块 | 说明 |
+| SwiftUI 27 / AppKit | Windows `glass-ui` | Android `glassui-glass` | 说明 |
 | :--- | :--- | :--- | :--- |
-| macOS 窗口红绿灯 | `TrafficLights` | `chrome.rs` | `14 dp` 直径 / `23 dp` 间距；失焦 **50% 透明**（浅色加深、深色改浅），悬停同步显示 `× − +` |
-| 侧边栏折叠胶囊 | `SidebarToggleCapsule` | `chrome.rs` | 展开位于侧栏右上（右边距 `14 dp`），收起弹簧滑至红绿灯右侧；失焦强调图标失色 |
-| 工具栏前进后退 `< \| >` | `HistoryNavCapsule` | `chrome.rs` | 与侧栏缝隙保持 `14 dp` 对齐，单侧独立按压遮罩与箭头缩放 |
-| `NavigationSplitView` 侧边栏 | `DockedSidebar` | `chrome.rs` | 支持滚轮滚动、顶部 5 级渐进模糊金字塔、失焦强调图标失色 |
-| `.inspector(isPresented:)` | `GlassInspector` + `InspectorFrame` | `inspector.rs` | 右侧停靠玻璃检视面板，含关闭按钮与拖拽分隔柄 |
-| `HSplitView` 分隔条 | `GlassSplitHandle` | `navigation.rs` | 悬停/拖动高亮竖向分隔手柄 |
-| `NSScroller.Style.overlay` | `GlassScrollbar` + `ScrollbarState` | `scrollbar.rs` | 悬停展开、空闲自动淡出的覆盖式滚动条 |
+| macOS 窗口红绿灯 | `TrafficLights` (`chrome.rs`) | — | 桌面窗口专属，Android 不适用 |
+| 侧边栏折叠胶囊 / 前进后退 `< \| >` | `SidebarToggleCapsule` / `HistoryNavCapsule` (`chrome.rs`) | —（业务栏用 `GlassIconButton`） | 桌面窗口铬层专属 |
+| `NavigationSplitView` 侧边栏 | `DockedSidebar` (`chrome.rs`) | `GlassNavigationRail` (`GlassNavigationRail.kt`) | 展开/收起过渡与失焦态联动 |
+| `NavigationSplitView` 三栏分屏 | `SplitViewLayout` (`glass-core`) | `GlassSplitView` + `GlassSplitLayout` (`GlassSplitView.kt`) | Android 已将 7 个间距/圆角/宽度约束参数收敛进 `GlassSplitLayout` |
+| `.inspector(isPresented:)` | `GlassInspector` + `InspectorFrame` (`inspector.rs`) | `GlassInspector` (`GlassSplitView.kt`) | 右侧浮动玻璃检视面板 |
+| `HSplitView` 分隔条 | `GlassSplitHandle` (`navigation.rs`) | `GlassSplitHandle` (`GlassNavigationViews.kt`) | 可拖拽竖向分隔手柄 |
+| `.scrollEdgeEffectStyle` 顶部模糊栏 | 5 级渐进模糊金字塔 | `GlassTopBlurBar` (`GlassTopBlurBar.kt`) / `GlassScrollEdgeBar` (`GlassSwiftUIExtras.kt`) / `GlassTopAppBar` **`@Deprecated`** | Android 已统一改用原生全分辨率 `frostedBackdropBlur`（`downscaleFactor = 1f`），`GlassTopAppBar` 引导迁至 `GlassTopBlurBar` |
+| `NSScroller.Style.overlay` | `GlassScrollbar` + `ScrollbarState` (`scrollbar.rs`) | — | 桌面覆盖式滚动条，Android 已移除 |
 
 ### 5.3 基础输入与选择器
 
-| SwiftUI 27 | Windows `glass-ui` | 所在模块 | 说明 |
+| SwiftUI 27 | Windows `glass-ui` | Android `glassui-glass` | 说明 |
 | :--- | :--- | :--- | :--- |
-| `Toggle` (`.switch`) | `GlassToggle` | `controls.rs` | 静置白胶囊，按压放大为折射玻璃透镜 |
-| `Slider` | `GlassSlider` | `controls.rs` | 静置白胶囊，拖拽放大为折射色散水滴透镜 |
-| `Slider`（双滑块区间） | `GlassRangeSlider` | `advanced_inputs.rs` | 支持 `lo..=hi` 双端按压透镜 |
-| `Slider(in:step:)`（刻度） | `GlassTickSlider` | `advanced_inputs.rs` | 离散刻度点 + 弹簧滑移（`draw_animated`） |
-| `Picker(.segmented)` | `GlassSegmentedPicker` | `controls.rs` | 弹性滑块 + 严格同心胶囊圆角 |
-| `Picker(.menu)` | `GlassPicker` | `selectors.rs` | **选中项重合锚定**：展开时当前项正对触发按钮，支持 `SmoothGlassPopup` 溢出窗口 |
-| `Stepper` | `GlassStepper` | `selectors.rs` | 胶囊 `− \| +`，独立半边按压遮罩与同心圆角 |
-| `TextField` | `GlassTextField` | `input.rs` | 支持光标、选区、剪贴板、校验态及 IMM32 中文 IME |
-| `searchable` | `GlassSearchField` | `input.rs` | 胶囊搜索框（`InputGlass` 角色）+ 清除按钮 |
-| `SecureField` | `GlassSecureField` | `input.rs` | 密码遮掩、明文切换、强度提示 |
-| `TextEditor` | `GlassTextEditor` | `forms.rs` | 多行编辑，复用 `TextInputState` 与中文 IME |
-| `ComboBox` | `GlassComboBox` | `advanced_inputs.rs` | 可编辑输入 + 玻璃补全下拉（可溢出窗口） |
-| `TokenField` | `GlassTokenField` | `advanced_inputs.rs` | 胶囊标签输入，严格同心外框与子胶囊圆角 |
-| `WheelPicker`（数值滚轮） | `GlassNumberPicker` | `advanced_inputs.rs` | 垂直滚轮动画 + 均匀同心内衬 |
-| `DatePicker` | `GlassDatePicker` | `widgets.rs` | 紧凑触发器 + 基于 `CalendarMath` 的真实翻月日历浮层（可溢出窗口） |
-| `MultiDatePicker` | `GlassMultiDatePicker` | `pickers_ext.rs` | 多选与连续区间日期网格 |
-| `DatePicker(.hourAndMinute)` | `GlassTimePicker` | `pickers_ext.rs` | 紧凑 `HH:MM` + 步进浮层（可溢出窗口） |
-| `ColorPicker` | `GlassColorPicker` / `GlassColorPickerPanel` | `selectors.rs` / `color_picker.rs` | 8 预设色板 + HSV(A) 浮层取色器与吸管（可溢出窗口） |
-| Rating（五星评分） | `GlassRating` | `pickers_ext.rs` | 悬停预览 + 点击弹跳动效 |
+| `Toggle` (`.switch`) | `GlassToggle` (`controls.rs`) | `GlassToggle` (`GlassControls.kt`) | 静置白胶囊，按压放大为折射玻璃透镜 |
+| `Slider` | `GlassSlider` (`controls.rs`) | `GlassSlider` (`GlassControls.kt`) | 静置白胶囊，拖拽放大为折射色散水滴透镜 |
+| `Slider`（双滑块 / 刻度） | `GlassRangeSlider` / `GlassTickSlider` (`advanced_inputs.rs`) | — | Android 已按 SwiftUI 27 原语裁剪 |
+| `Picker(.segmented)` | `GlassSegmentedPicker` (`controls.rs`) | `GlassSegmentedPicker` (`GlassControls.kt`) | 弹性滑块 + 严格同心胶囊圆角 |
+| `Picker(.menu)` | `GlassPicker` (`selectors.rs`) | `GlassPicker` (`GlassSelectors.kt`) / `GlassDropdownField` **`@Deprecated`** | **选中项重合锚定**弹出与退场动画；`GlassDropdownField` 已引导迁至 `GlassPicker` |
+| `Picker(.inline)` | — | `GlassInlinePicker` (`GlassSelectors.kt`) | 内联列表选择 |
+| `Stepper` | `GlassStepper` (`selectors.rs`) | `GlassStepper` (`GlassSelectors.kt`) | 胶囊 `− \| +`，滚动数字动效与左右独立按压形变 |
+| `TextField` | `GlassTextField` (`input.rs`) | `GlassTextField` (`GlassTextField.kt`) | 统一推荐使用 `TextFieldState` 重载（示例页已清除旧 `value=` 调用） |
+| `searchable` | `GlassSearchField` (`input.rs`) | `GlassSearchField` / `GlassSearchScopeBar` (`GlassInputs.kt`) / `GlassSearchOverlay` (`GlassSearchOverlay.kt`) | 胶囊搜索框、范围条与全屏搜索覆盖层 |
+| `SecureField` | `GlassSecureField` (`input.rs`) | `GlassSecureField` (`GlassInputs.kt`) | 密码遮掩与明文切换 |
+| `TextEditor` | `GlassTextEditor` (`forms.rs`) | `GlassTextEditor` (`GlassInputs.kt`) | 多行文本编辑 |
+| `ComboBox` / `TokenField` | `GlassComboBox` / `GlassTokenField` (`advanced_inputs.rs`) | — | Android 已裁剪 |
+| `WheelPicker`（滚轮） | `GlassNumberPicker` (`advanced_inputs.rs`) | `GlassWheelPicker` / `GlassNumberPicker` (`GlassSelectors.kt`) | 3D 垂直滚轮惯性回弹 + 均匀同心内衬 |
+| `DatePicker` | `GlassDatePicker` (`widgets.rs`) | `GlassDatePicker` (`GlassSelectors.kt`) | 紧凑触发器 + 日历浮层 |
+| `MultiDatePicker` | `GlassMultiDatePicker` (`pickers_ext.rs`) | `GlassMultiDatePicker` (`GlassSelectors.kt`) | 多选日期网格（选中日高对比度文字） |
+| `DatePicker(.hourAndMinute)` | `GlassTimePicker` (`pickers_ext.rs`) | `GlassTimePicker` (`GlassSelectors.kt`) | 时分滚轮选择 |
+| `ColorPicker` | `GlassColorPicker` / `GlassColorPickerPanel` (`selectors.rs` / `color_picker.rs`) | `GlassColorPicker` (`GlassSelectors.kt`) | 8 预设色板 + HSV(A) 面板 + `TextFieldState` Hex 输入 + 色板吸管 |
+| Rating（五星评分） | `GlassRating` (`pickers_ext.rs`) | — | Android 已裁剪 |
 
 ### 5.4 表单、原语与指示器
 
-| SwiftUI 27 | Windows `glass-ui` | 所在模块 | 说明 |
+| SwiftUI 27 | Windows `glass-ui` | Android `glassui-glass` | 说明 |
 | :--- | :--- | :--- | :--- |
-| `Toggle(.checkbox)` | `GlassCheckbox` | `forms.rs` | 勾选态平滑缩放过渡 |
-| `Picker(.radioGroup)` | `GlassRadioGroup` | `forms.rs` | 支持横向/纵向排列 |
-| `Form` / `Section` / `LabeledContent` | `GlassFormSection` / `GlassLabeledContent` | `forms.rs` | 内嵌分组表单卡片与键值行 |
-| `Label` / `Link` / `Divider` / 快捷键键帽 | `GlassLabel` / `GlassLink` / `GlassDivider` / `GlassKeyHint` | `forms.rs` | 统一图文与快捷键提示 |
-| `DisclosureGroup` | `GlassDisclosureGroup` | `popovers.rs` | 可折叠展开分组 |
-| `ProgressView`（线性 / 环形） | `GlassProgressView` | `selectors.rs` | 确定进度与不确定流光/旋转环 |
-| `Gauge` | `GlassGauge` | `selectors.rs` | 开放式圆弧仪表盘 |
-| `Avatar` / `Badge` / `FilterChips` | `GlassAvatar` / `GlassBadge` / `GlassFilterChips` / `GlassBadgeOverlay` | `widgets.rs` / `card.rs` / `data_views.rs` | 头像、角标、可切换筛选芯片 |
-| `ContentUnavailableView` / `StatusBanner` / Skeleton | `GlassEmptyState` / `GlassStatusBanner` / `GlassSkeleton` | `widgets.rs` | 空状态、提示横幅、骨架屏 |
-| `Card` / `SectionHeader` / `DesktopWidget` | `GlassCard` / `GlassSectionHeader` / `GlassDesktopWidget` | `card.rs` / `widgets.rs` | 卡片容器与桌面组件玻璃表面 |
+| `Toggle(.checkbox)` / `Picker(.radioGroup)` | `GlassCheckbox` / `GlassRadioGroup` (`forms.rs`) | — | Android 已按 SwiftUI 移动端规范裁剪 |
+| `Form` / `Section` / `LabeledContent` | `GlassFormSection` / `GlassLabeledContent` (`forms.rs`) | `GlassFormSection` / `GlassLabeledContent` (`GlassControls.kt`) | 内嵌分组表单卡片与键值行 |
+| `GroupBox` | — | `GlassGroupBox` (`GlassSwiftUIExtras.kt`) | 轻分组容器 |
+| `Label` / `Link` / `Divider` / 键帽 | `GlassLabel` / `GlassLink` / `GlassDivider` / `GlassKeyHint` (`forms.rs`) | `GlassLabel` / `GlassDivider` (`GlassControls.kt`) / `GlassLink` (`GlassButton.kt`) | Android 已移除桌面快捷键键帽 `GlassKeyHint` |
+| `DisclosureGroup` | `GlassDisclosureGroup` (`popovers.rs`) | `GlassDisclosureGroup` (`GlassPopovers.kt`) | 可折叠展开分组 |
+| `ProgressView`（线性 / 环形） | `GlassProgressView` (`selectors.rs`) | `GlassProgressView` / `GlassProgressSpinner` (`GlassSelectors.kt`) | 确定进度与不确定旋转指示器 |
+| `Gauge` | `GlassGauge` (`selectors.rs`) | `GlassGauge` / `GlassLinearGauge` (`GlassSelectors.kt`) | 开放式圆弧仪表盘与线性仪表 |
+| `Badge` / `EmptyState` / `refreshable` | `GlassBadge` / `GlassEmptyState` | `GlassBadge` / `GlassEmptyState` (`GlassDataViews.kt`) / `GlassPullToRefreshButton` (`GlassSwiftUIExtras.kt`) | Android 已移除 `GlassAvatar`/`GlassStatusBanner`/`GlassSkeleton`/`GlassFilterChips` |
+| `Card` / `SectionHeader` / `DesktopWidget` | `GlassCard` / `GlassSectionHeader` / `GlassDesktopWidget` (`card.rs` / `widgets.rs`) | `GlassCard`（遗留） / `GlassSectionHeader` (`GlassDataViews.kt`) | Android 新页面统一用 `GlassFormSection` |
 
 ### 5.5 导航、数据视图与图表
 
-| SwiftUI 27 | Windows `glass-ui` | 所在模块 | 说明 |
+| SwiftUI 27 | Windows `glass-ui` | Android `glassui-glass` | 说明 |
 | :--- | :--- | :--- | :--- |
-| `TabView`（悬浮胶囊） | `GlassTabView`（`draw` / `draw_ext`） | `navigation.rs` | 静息底槽 + 拖拽膨胀折射透镜合一，支持角标与 `prominent` 按钮 |
-| `NavigationPath` 面包屑 | `GlassBreadcrumbBar` | `navigation.rs` | 可点击胶囊路径栏 |
-| `List` 行 | `GlassListRow` | `navigation.rs` | 图标徽章、副标题、选中态与箭头 |
-| `Table` | `GlassTable`（`draw` / `draw_interactive`） | `navigation.rs` | 支持表头排序箭头、列分隔柄、多选复选框 |
-| `OutlineGroup` | `GlassTreeView` / `GlassTreeRow` | `navigation.rs` | 可展开缩进树形视图 |
-| `swipeActions` | `GlassSwipeRow` | `data_views.rs` | 轴对齐裁剪，左缩宽展现右侧操作胶囊 |
-| `onMove` 拖拽重排 | `GlassReorderList` | `data_views.rs` | 抓手手柄、拖动高亮与插入指示线 |
-| Accordion / Pagination | `GlassAccordion` / `GlassPagination` | `data_views.rs` | 弹簧展开手风琴与滑移圆点分页条 |
-| `AsyncImage` / `onDrop` | `GlassImageFrame` / `GlassDropZone` | `data_views.rs` | 加载态占位框架与虚线拖拽上传区 |
-| `LazyVGrid` | `GlassVirtualGrid` | `data_views.rs` | 配合 `GridLayout` 做视口裁剪 |
-| Swift Charts | `GlassBarChart` / `GlassAreaChart` / `GlassDonutChart` / `GlassSparkline` | `data_views.rs` / `widgets.rs` | 柱状、面积折线、圆环与迷你曲线 |
+| `TabView`（悬浮胶囊） | `GlassTabView` (`navigation.rs`) | `GlassNavigationBar` (`GlassNavigationBar.kt`) / `GlassTabView` (`GlassNavigationViews.kt`) | 静息底槽 + 拖拽折射透镜；Android 采样独立 `navSurfaceBackdrop` |
+| 胶囊/分段 Tab 行 | — | `GlassTabRow` / `GlassScrollableTabRow` / `GlassSegmentedTabRow` (`GlassTabRow.kt`) | `GlassSegmentedTabRow.backdrop` 可空；独立 `tabSurfaceBackdrop` 自动反色 |
+| `NavigationPath` 面包屑 | `GlassBreadcrumbBar` (`navigation.rs`) | — | Android 已裁剪 |
+| `List` 行 | `GlassListRow` (`navigation.rs`) | `GlassListRow` (`GlassNavigationViews.kt`) | 已移除多余 `horizontal = 12.dp`，在 `GlassFormSection` 内与开关/分隔线精确对齐 |
+| `Table` | `GlassTable` (`navigation.rs`) | `GlassTable` (`GlassNavigationViews.kt`) | 排序表头与选择态 |
+| `OutlineGroup` | `GlassTreeView` / `GlassTreeRow` (`navigation.rs`) | `GlassTreeView` (`GlassNavigationViews.kt`) | 可展开缩进树形视图 |
+| `swipeActions` | `GlassSwipeRow` (`data_views.rs`) | `GlassSwipeRow` (`GlassDataViews.kt`) | 滑动操作按钮（按背景亮度选黑/白字） |
+| `onMove` 拖拽重排 | `GlassReorderList` (`data_views.rs`) | `GlassReorderList` (`GlassDataViews.kt`) | 抓手拖拽排序列表 |
+| Accordion / Pagination | `GlassAccordion` / `GlassPagination` (`data_views.rs`) | — | Android 已裁剪 |
+| `AsyncImage` / `onDrop` | `GlassImageFrame` / `GlassDropZone` (`data_views.rs`) | `GlassImageFrame` / `GlassDropZone` (`GlassDataViews.kt`) | 图片占位框架与拖拽区 |
+| `LazyVGrid` | `GlassVirtualGrid` (`data_views.rs`) | —（直接使用 Compose `LazyVerticalGrid`） | — |
+| Swift Charts | `GlassBarChart` / `GlassAreaChart` / `GlassDonutChart` / `GlassSparkline` | `GlassBarChart` / `GlassAreaChart` / `GlassDonutChart` / `GlassSparkline` (`GlassDataViews.kt`) + `GlassHeatmapChart` / `GlassScatterChart` (`GlassSwiftUIExtras.kt`) | 柱状、面积、圆环、迷你曲线、热力图与散点图 |
 
-### 5.6 浮层与菜单（全部支持溢出窗口的标注为 ★）
+### 5.6 浮层与菜单（Windows 支持溢出窗口的标注为 ★；Android 均已接入 `GlassLayeredSurface` 分层采样）
 
-| SwiftUI 27 | Windows `glass-ui` | 所在模块 | 说明 |
+| SwiftUI 27 | Windows `glass-ui` | Android `glassui-glass` | 说明 |
 | :--- | :--- | :--- | :--- |
-| `.contextMenu` | `GlassContextMenu` ★ | `overlays.rs` | 右键菜单，支持 `CursorFlip` 避让桌面边界 |
-| `Menu` / `MenuBarExtra` | `GlassMenuButton` ★ / `GlassMenuBar` / `GlassSubmenu` ★ | `widgets.rs` / `overlays.rs` | `GlassMenuBar` 均匀 `3 dp` 边距；下拉与级联子菜单支持勾选与禁用态 |
-| `.popover` | `GlassPopover` ★ | `popovers.rs` | 锚定气泡，点外区域或 ESC 自动收起 |
-| `.help(_:)` | `GlassTooltip` ★ | `popovers.rs` | 延迟悬浮提示胶囊，`WS_EX_TRANSPARENT` 穿透点击 |
-| `.sheet` | `GlassSheet` | `popovers.rs` | 窗口居中模态弹层（固定于窗口内） |
-| `.alert` | `GlassAlert` | `popovers.rs` | 居中警告对话框（固定于窗口内） |
-| `.confirmationDialog` | `GlassConfirmationDialog` | `popovers.rs` | 动作确认弹层（固定于窗口内） |
-| 命令面板（`Ctrl+K`） | `GlassCommandPalette` | `overlays.rs` | 全局命令搜索面板（固定于窗口内） |
-| Toast 轻提示 | `GlassToast` | `overlays.rs` | 窗口底部悬浮提示（固定于窗口内） |
+| `.contextMenu` | `GlassContextMenu` ★ (`overlays.rs`) | `GlassContextMenu` (`GlassContextMenu.kt`) | 高亮行与快捷键按底色亮度保证可读 |
+| `Menu` / `MenuBarExtra` | `GlassMenuButton` ★ / `GlassMenuBar` / `GlassSubmenu` ★ | `GlassMenuButton` (`GlassButton.kt`) / `GlassIconMenu` (`GlassDropdown.kt`) | Android 已移除桌面 `GlassMenuBar` / `GlassSubmenu` |
+| `.popover` | `GlassPopover` ★ (`popovers.rs`) | `GlassPopover` (`GlassPopovers.kt`) | 锚定气泡，点外收起 |
+| `.help(_:)` | `GlassTooltip` ★ (`popovers.rs`) | `GlassTooltip` / `GlassTooltipBox` (`GlassTooltip.kt`) | 悬停/长按提示胶囊 |
+| `.sheet` | `GlassSheet` (`popovers.rs`) | `GlassSheet` (`GlassPopovers.kt`) / `GlassBottomSheet` (`GlassBottomSheet.kt`) | 模态弹层与多 detent 贴底 sheet |
+| `.fullScreenCover` | — | `GlassFullScreenCover` (`GlassPopovers.kt`) | 全屏模态页 |
+| `.alert` | `GlassAlert` (`popovers.rs`) | `GlassAlert` (`GlassPopovers.kt`) / `GlassDialog` **`@Deprecated`** | Android `GlassAlert` 支持 `message = ""`、可选 `onCancel` 与自定义 `content` 插槽，全面覆盖旧 `GlassDialog`（20 参数） |
+| `.confirmationDialog` | `GlassConfirmationDialog` (`popovers.rs`) | `GlassConfirmationDialog` (`GlassPopovers.kt`) | 动作确认弹层 |
+| 命令面板 / Toast | `GlassCommandPalette` / `GlassToast` (`overlays.rs`) | — | Android 已按 SwiftUI 27 裁剪 |
 
 ---
 
 ## 6. 视觉与渲染不变量
 
-1. **统一灰色液态玻璃色系**：`Chrome`、`TabBar`、`Toolbar`、`InputGlass` 统一使用浅色 `#FFFFFF` / 深色 `#717171`，深色选中态使用凹陷暗槽（`rgba(0,0,0,0.24)`）或实心强调色 + 白字保证可读性。
-2. **严格同心圆角**：所有嵌套子元素必须调用 `glass_ui::concentric_radius(outer_r, inset, inner_rect)` 计算内圆角，禁止硬编码与外框无关的圆角半径。
-3. **顶部铬层统一边距**：侧栏展开/收起胶囊右边距、内容区 `< | >` 左边距、右侧工具栏胶囊右边距均统一为 **`14 dp`**。
-4. **纯上下高光**：`0°` 垂直 SDF 外法线高光，零左右侧发光。
-5. **平滑滚动零文字颤抖**：引擎与浮窗的 `ID2D1DeviceContext` 均启用 `DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC` + `D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE`，全部 `DrawText` 均携带 `D2D1_DRAW_TEXT_OPTIONS_NO_SNAP`。
-6. **统一按压反馈**：所有按钮与铬层统一通过 `glass_core::PressFeedback` 驱动深按压、最短停留与弹性回弹。
+1. **统一灰色液态玻璃色系**：`Chrome`、`TabBar`、`Toolbar`、`InputGlass` 统一使用浅色 `#FFFFFF` / 深色 `#717171`；Android 由 `tools/sync_glass_tokens.py` 从 `glass-core/src/tokens.rs` 生成，禁止手改色值。
+2. **严格同心圆角**：Windows 调用 `glass_ui::concentric_radius(...)`，Android 调用 `LiquidGlassTokens.concentricRadius(...)` / `LiquidSquircleShape`（无圆角算法开关）。
+3. **顶部模糊栏全分辨率**：Android `GlassTopBlurBar`、`GlassTopAppBar`、`GlassScrollEdgeBar` 统一使用 `Modifier.frostedBackdropBlur`（Android 原生 `RenderEffect.createBlurEffect(..., CLAMP)`，`downscaleFactor = 1f`），不再使用会将 480dpi 顶栏降采样至 `11.31×` 的旧 `textureBlur` 路径；Skiko 侧 `MIN_LEVEL_SIGMA = 4.0f` 保持 3.25σ 核覆盖与约 2.8× 更高像素密度。
+4. **`AppleGlass-17` 强制边缘**：双端所有非 `Identity` 玻璃统一使用高斯模糊（替代汽化）并强制叠加高光与两侧黑线（`colorBias = -0.3`）；仅 `reduceTransparency` 按无障碍规范关闭。
+5. **自动反色防频闪与下层采样（Android）**：`rememberAutoContrastInkColor` 采样**处理后的 sibling 下层 `LayerBackdrop`**（非原始页面内容），内置 `LiquidAutoContrastHysteresis`（EMA `0.28f` + 施密特滞回死区 浅色 `0.14/0.28`、深色 `0.24/0.42` + `240ms` 最短保持时间），且跳过 `alpha <= 0.05f` 透明像素与 `LayerBackdrop.isCurrentlyRecording()` 自采样。
+6. **平滑滚动与统一按压反馈**：Windows 启用 `NATURAL_SYMMETRIC` + `NO_SNAP` 与 `PressFeedback`；Android 统一使用 `rememberGlassPressProgress` / `GlassMotion` 弹簧曲线。
+
+---
+
+## 7. Android 端当前验收快照（2026-12-31）
+
+| 检查项 | 结果 |
+| :--- | :--- |
+| 单元 / UI 测试 | `:glassui-blur:desktopTest`、`:glassui-glass:desktopTest`（163 项）、`:glassui-material:desktopTest` 全绿 |
+| Android 构建 | `:example:android:assembleDebug` 成功（`GlassUI-v1.1.0(6)-debug.apk`）；展示应用 5 个主 tab 与主题设置页为 **100% 纯 GlassUI** |
+| Token 同步与仓库结构 | `sync_glass_tokens.py --check` **OK**；`glass-native/`（Windows）与 `glassui/`（Android/KMP）双端完整工程直接纳入根仓库（已移除冗余 `android-overlay/` 与 `LiquidTab/`） |
+| MuMu 视觉回归 | `android_visual_regression.py --serial 127.0.0.1:16416` **8/8 PASS**（全部 `mismatch_ratio = 0.0`） |
+| 已知后续收敛项 | 在下个大版本移除已标记 `@Deprecated` 的 `GlassDialog`、`GlassTopAppBar`、`GlassDropdownField` 及旧 `GlassCard` / `TextField(value=...)` 重载；将 `AboutPage.kt` / `utils/PageUtils.kt` 迁移至纯 GlassUI |

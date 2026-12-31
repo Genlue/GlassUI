@@ -1,5 +1,5 @@
 {
-  "serial": "emulator-5556",
+  "serial": "127.0.0.1:16416",
   "package": "com.glassui.gallery.debug",
   "baseline_dir": "docs\\android-baselines\\mumu-5556",
   "results": [
@@ -7,7 +7,7 @@
       "name": "01-home-light",
       "passed": true,
       "mismatch_ratio": 0.0,
-      "mean_abs_diff": 0.0,
+      "mean_abs_diff": 1.3e-05,
       "size": "1080x1920",
       "threshold": 0.06,
       "max_ratio": 0.015
@@ -25,7 +25,7 @@
       "name": "03-catalog-light",
       "passed": true,
       "mismatch_ratio": 0.0,
-      "mean_abs_diff": 0.0,
+      "mean_abs_diff": 1.2e-05,
       "size": "1080x1920",
       "threshold": 0.06,
       "max_ratio": 0.015

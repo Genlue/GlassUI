@@ -50,19 +50,19 @@
 | 侧边导航栏 | `NavigationSplitView` Sidebar | `GlassNavigationRail` | 展开/收起过渡与失焦联动 |
 | 圆形玻璃按钮 | `Button { ... }.buttonStyle(.glass)` | `GlassIconButton` | 默认 44 dp、图标 20 dp、Chrome 角色、强制 AppleGlass-17 边缘与共享按压弹簧；非强调色图标自动反色，无障碍输出单个带标签可点击节点 |
 | 分段 / 药丸标签 | `Picker(.segmented)` / 胶囊 Tab | `GlassSegmentedTabRow` / `GlassTabRow` | 未选中标签自动反色，选中态保持强调色 |
-| 顶栏模糊栏 | `.scrollEdgeEffectStyle` | `GlassTopBlurBar` / `GlassTopAppBar` | 统一磨砂顶部模糊栏（已取消金字塔模糊），悬浮胶囊按钮严格压在模糊栏**上方**，底部渐变模糊全局关闭；栏上方胶囊必须采样 `LocalGlassChromeBackdrop`（页面 + 毛玻璃栏的合成结果），不能采样原始页面 backdrop，否则会出现胶囊压在模糊栏上却折射出未模糊内容的错位。顶栏返回 / 更多 / 加号统一为 44 dp `GlassIconButton`（20 dp 图标、水平省略号），按钮材质始终显示，只切换 backdrop 采样 |
+| 顶栏模糊栏 | `.scrollEdgeEffectStyle` | `GlassTopBlurBar`（推荐）/ `GlassScrollEdgeBar` / `GlassTopAppBar` **`@Deprecated`** | 统一磨砂顶部模糊栏，Android 已切换至全分辨率原生 `frostedBackdropBlur`（`downscaleFactor = 1f`）；悬浮胶囊按钮严格压在模糊栏**上方**并采样 `LocalGlassChromeBackdrop` |
 | 开关与滑块 | `Toggle(.switch)` / `Slider` | `GlassToggle` / `Switch`（经 `ProvideGlassSwitch` 全局接管）/ `GlassSlider` | `8 dp` 加粗滑条；静止态纯白实体胶囊，按压/拖拽瞬间通过自包含 `trackBackdrop` 折射轨道呈现 `AppleGlass-17` 放大透镜 |
 | 矢量图标 | SF Symbols | `GlassIcons.Symbol`（`GlassSymbols` 薄门面） | 统一使用 `glassui-icons-symbol` 可变符号库；禁止 Emoji / Unicode 符号及第二套手绘图标系统 |
 | GPU 融球容器 | `GlassEffectContainer(spacing:)` | `GlassFusionContainer` | 基于 `META_FUSION_SHADER` 多项式 `smin` 实时融合（最多 8 个胶囊/圆角矩形），附 `AppleGlass-17` 边缘高光与两侧黑线 |
-| 对话框 / 弹层 / 气泡 | `.alert` / `.sheet` / `.popover` / `Menu` | `glassDialogSurface` / `glassBottomSheetSurface` / `GlassPopover` / `GlassSheet` / `GlassAlert` / `GlassDropdownField` / `GlassIconMenu` | 统一的 AppleGlass 弹层与菜单体系；旧 `GlassPopup*` / `GlassDropdown*` 已删除 |
+| 对话框 / 弹层 / 气泡 | `.alert` / `.sheet` / `.popover` / `Menu` | `GlassAlert`（支持可选 `content` 插槽）/ `GlassConfirmationDialog` / `GlassSheet` / `GlassPopover` / `GlassFullScreenCover` / `GlassIconMenu` / `GlassLayeredSurface`（`GlassDialog`、`GlassDropdownField` 已标 **`@Deprecated`**） | 统一的 AppleGlass 弹层体系；所有浮层均经 `GlassLayeredSurface` 先合成下层再供上层采样，避免未模糊背景穿透 |
 | 右键 / 长按上下文菜单 | `.contextMenu { ... }` | `GlassContextMenu` | 图标、快捷键提示、分割线、`destructive` 红色豁免反色 |
 | 悬浮提示气泡 | `.help(_:)` / Popover Hint | `GlassTooltip` / `GlassTooltipBox` | Desktop 悬停延迟 + Android 长按触发，文本自动反色 |
-| 三栏分屏 + 检视面板 | `NavigationSplitView` + `.inspector` | `GlassSplitView` / `GlassInspector` / `GlassSplitHandle` | 悬浮 AppleGlass 侧栏/检视栏 + 实体主内容区，双侧可拖拽并按 min/max 宽度约束，折叠动画可共存 |
+| 三栏分屏 + 检视面板 | `NavigationSplitView` + `.inspector` | `GlassSplitView`（`GlassSplitLayout`）/ `GlassInspector` / `GlassSplitHandle` | 悬浮 AppleGlass 侧栏/检视栏 + 实体主内容区，宽度/圆角/间距已收敛至 `GlassSplitLayout` |
 | 表格 | `Table`（排序、多选） | `GlassTable` | 数值感知可排序表头、全选/多选复选框、原始行号选择与无障碍状态 |
 | 取色器 | `ColorPicker` / `Color` 面板 | `GlassColorPicker` | 8 预设、HSV 饱和/明度面板、色相/透明度滑杆、可编辑 Hex（RGB/RGBA）、吸管点选色板（仅色板/当前调色板采样，不申请 MediaProjection 全屏取色） |
 | 响应式工具栏 | `.toolbar` 自动溢出 | `GlassToolbarOverflowMenu` | 按可用宽度自动折叠，尾部 `pinnedTailCount` 项固定 |
 | 统一按压物理 | 系统交互按压 | `rememberGlassPressProgress` / `Modifier.glassPress` | 105 ms 最短保持 + 0.085 压缩深度 + 弹性回弹，所有按钮/胶囊/工具栏共享 |
-| **前景自动反色** | SwiftUI 27 自适应液态前景 | `Modifier.liquidAutoContrastContent(backdrop, glassTint, enabled, isDarkTheme)` | **9 点圆盘 GPU 采样**叠加 `24%` 玻璃底色，转换为线性光计算 WCAG 相对亮度：**浅色模式** `L ≈ 0.175`（深色卡片稳定翻白），**深色模式**轻度偏白 `L ∈ [0.22, 0.26]`（亮白元素透出时清晰翻黑），无 CPU 回读 |
+| **前景自动反色** | SwiftUI 27 自适应液态前景 | `rememberAutoContrastInkColor` / `Modifier.liquidAutoContrastContent` | 采样**处理后的 sibling 下层 `LayerBackdrop`**，内置 `LiquidAutoContrastHysteresis`（EMA `0.28f` + 施密特滞回 浅色 `0.14/0.28`、深色 `0.24/0.42` + `240ms` 最短保持防闪烁），跳过透明像素与自采样 |
 
 ---
 
