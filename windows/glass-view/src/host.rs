@@ -297,6 +297,16 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
         let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
             windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
         );
+    }
+    // Isolated Magnification capture subprocess entrypoint: the live-liquid sidebar lens
+    // re-launches `current_exe --glass-worker` (`smooth_liquid::glass_loop`). Intercept it
+    // before COM init, CLI parsing and window creation, otherwise the child would boot a
+    // full app window of its own and spawn another worker in an infinite loop.
+    if std::env::args().nth(1).as_deref() == Some("--glass-worker") {
+        let _ = glass_ui::smooth_liquid::glass_worker();
+        return Ok(());
+    }
+    unsafe {
         let _ = windows::Win32::System::Com::CoInitializeEx(
             None,
             windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
