@@ -53,6 +53,61 @@ impl Runtime {
                     _ => st.widget = WidgetState::Segmented(SegmentedState::new(sel, len)),
                 }
             }
+            ElementKind::Checkbox { binding, .. } => {
+                let target = if binding.get() { 1.0 } else { 0.0 };
+                let Some(st) = self.states.get_mut(&id) else {
+                    return;
+                };
+                match &mut st.widget {
+                    WidgetState::Checkbox(s) => {
+                        if (s.target - target).abs() > 1e-6 {
+                            s.target = target;
+                        }
+                    }
+                    _ => {
+                        let mut s = SpringValue::new(target);
+                        s.snap(target);
+                        st.widget = WidgetState::Checkbox(s);
+                    }
+                }
+            }
+            ElementKind::Stepper { .. } => {
+                let Some(st) = self.states.get_mut(&id) else {
+                    return;
+                };
+                if !matches!(st.widget, WidgetState::Stepper(_)) {
+                    st.widget = WidgetState::Stepper(PressFeedback::new());
+                    st.stepper_press = None;
+                }
+            }
+            ElementKind::Progress { value, .. } | ElementKind::ProgressRing { value, .. } => {
+                let target = layout::unit_value(value);
+                let params = self.nodes[i].el.props.animation.map(|s| s.params);
+                let Some(st) = self.states.get_mut(&id) else {
+                    return;
+                };
+                match &mut st.widget {
+                    WidgetState::Progress {
+                        spring,
+                        params: cur,
+                    } => {
+                        *cur = params;
+                        if params.is_none() {
+                            if (spring.value - target).abs() > 1e-6
+                                || (spring.target - target).abs() > 1e-6
+                            {
+                                spring.snap(target);
+                            }
+                        } else if (spring.target - target).abs() > 1e-5 {
+                            spring.target = target;
+                        }
+                    }
+                    _ => {
+                        let spring = SpringValue::new(target);
+                        st.widget = WidgetState::Progress { spring, params };
+                    }
+                }
+            }
             ElementKind::TextInput {
                 binding, secure, ..
             } => {
@@ -277,6 +332,8 @@ impl Runtime {
             st.anim.scale.snap(st.anim.scale.target);
             st.scroll.snap(st.scroll.target);
             st.scroll_x.snap(st.scroll_x.target);
+            let picker_t = if st.picker_open { 1.0 } else { 0.0 };
+            st.picker_t.snap(picker_t);
             match &mut st.widget {
                 WidgetState::Toggle(t) => {
                     let on = t.is_on();
@@ -285,6 +342,15 @@ impl Runtime {
                 WidgetState::Slider(s) => s.snap(),
                 WidgetState::Segmented(s) => s.snap(),
                 WidgetState::Button(p) | WidgetState::IconButton(p) => p.snap_rest(),
+                WidgetState::Checkbox(s) => {
+                    let target = s.target;
+                    s.snap(target);
+                }
+                WidgetState::Stepper(p) => p.snap_rest(),
+                WidgetState::Progress { spring, .. } => {
+                    let target = spring.target;
+                    spring.snap(target);
+                }
                 _ => {}
             }
         }

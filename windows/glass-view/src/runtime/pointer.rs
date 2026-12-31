@@ -13,6 +13,21 @@ impl Runtime {
 
     /// Result of resolving the pointer against the overlay layer and the main tree.
     pub(crate) fn resolve_hit(&self, x: f32, y: f32) -> HitTarget {
+        // An open `picker` option popup sits above the overlay layer: rows select, its
+        // padding swallows clicks, anything else (including the trigger) closes it and is
+        // swallowed — same semantics as an anchored `.menu`.
+        if let Some(id) = self.open_picker_id() {
+            if let Some(frame) = self.picker_frame_of(id) {
+                if rect_contains(frame.base, x, y) {
+                    let idx = frame.items.iter().position(|r| rect_contains(*r, x, y));
+                    return match idx {
+                        Some(item) => HitTarget::PickerItem { node: id, item },
+                        None => HitTarget::PickerBlocked { dismiss: false },
+                    };
+                }
+                return HitTarget::PickerBlocked { dismiss: true };
+            }
+        }
         // Overlays are checked topmost → bottom. Popovers / sheets / menus block the tree
         // behind them; `.overlay` decorations are transparent outside their own nodes.
         for oi in (0..self.overlays.len()).rev() {
@@ -186,6 +201,9 @@ impl Runtime {
             HitTarget::Node(id) => {
                 self.menu_hover = None;
                 self.shell_hover(None, None);
+                if let Some(st) = self.states.get_mut(&id) {
+                    st.hover_pos = Some((x, y));
+                }
                 self.update_hover(Some(id));
             }
             HitTarget::Menu { overlay, item } => {
@@ -193,6 +211,24 @@ impl Runtime {
                     self.menu_hover = Some((overlay, item));
                     self.needs_redraw = true;
                 }
+                self.update_hover(None);
+                self.shell_hover(None, None);
+            }
+            HitTarget::PickerItem { node, item } => {
+                if self.picker_hover != Some((node, item)) {
+                    self.picker_hover = Some((node, item));
+                    self.needs_redraw = true;
+                }
+                self.menu_hover = None;
+                self.update_hover(None);
+                self.shell_hover(None, None);
+            }
+            HitTarget::PickerBlocked { .. } => {
+                if self.picker_hover.is_some() {
+                    self.picker_hover = None;
+                    self.needs_redraw = true;
+                }
+                self.menu_hover = None;
                 self.update_hover(None);
                 self.shell_hover(None, None);
             }
@@ -345,6 +381,29 @@ impl Runtime {
                 self.needs_redraw = true;
                 return;
             }
+            HitTarget::PickerItem { node, item } => {
+                self.picker_pressed = Some((node, item));
+                self.picker_hover = Some((node, item));
+                self.pressed = None;
+                self.menu_hover = None;
+                self.needs_redraw = true;
+                return;
+            }
+            HitTarget::PickerBlocked { dismiss } => {
+                self.pressed = None;
+                self.menu_hover = None;
+                self.picker_pressed = None;
+                self.update_hover(None);
+                if dismiss {
+                    // Click outside the popup (or on the trigger) closes it and is swallowed
+                    // so the click never leaks to the tree underneath.
+                    self.close_picker();
+                    if self.topmost_alert_overlay().is_none() {
+                        self.set_focus(None);
+                    }
+                }
+                return;
+            }
             HitTarget::AlertButton { overlay, button } => {
                 self.alert_pressed = Some((overlay, button));
                 self.alert_focus = Some(button);
@@ -477,6 +536,20 @@ impl Runtime {
                     }
                 }
             }
+            ElementKind::Picker { .. } => {
+                // Pressing the trigger opens the runtime-owned option popup.
+                self.open_picker(id);
+            }
+            ElementKind::Stepper { .. } => {
+                let visual = self.states.get(&id).map(|s| s.visual).unwrap_or_default();
+                let side = layout::stepper_side_at(visual, x);
+                if let Some(st) = self.states.get_mut(&id) {
+                    st.stepper_press = side;
+                    if let WidgetState::Stepper(p) = &mut st.widget {
+                        p.press();
+                    }
+                }
+            }
             ElementKind::Slider { .. } => {
                 self.drag_slider = Some(id);
                 if let Some(st) = self.states.get_mut(&id) {
@@ -569,6 +642,17 @@ impl Runtime {
             self.needs_redraw = true;
             return;
         }
+        // Picker popup rows: pressing and releasing on the same row selects it and closes
+        // the popup (the binding write schedules the rebuild).
+        if let Some((pid, pitem)) = self.picker_pressed.take() {
+            if let HitTarget::PickerItem { node, item } = self.resolve_hit(x, y) {
+                if node == pid && item == pitem {
+                    self.select_picker_item(node, item);
+                }
+            }
+            self.needs_redraw = true;
+            return;
+        }
         // Alert buttons: pressing and releasing on the same button activates it.
         if let Some((oi, button)) = self.alert_pressed.take() {
             if let HitTarget::AlertButton {
@@ -611,12 +695,18 @@ impl Runtime {
                 match &mut st.widget {
                     WidgetState::Button(p) | WidgetState::IconButton(p) => p.release(),
                     WidgetState::Toggle(t) => t.release(),
+                    WidgetState::Stepper(p) => p.release(),
                     _ => {}
                 }
             }
             if hit_now == Some(id) && !dragged {
                 self.click_node(id, x, y);
                 pressed_was_clicked = true;
+            }
+            // A stepper press that did not end on the capsule (released outside) is dropped
+            // without changing the value.
+            if let Some(st) = self.states.get_mut(&id) {
+                st.stepper_press = None;
             }
         }
         // Multi-click detection (single click → double = select word → triple = select
@@ -774,11 +864,12 @@ impl Runtime {
         self.needs_redraw = true;
     }
 
-    pub(super) fn click_node(&mut self, id: u32, x: f32, _y: f32) {
+    pub(super) fn click_node(&mut self, id: u32, x: f32, y: f32) {
         let Some(idx) = self.node_index_by_id(id) else {
             return;
         };
         let kind = self.nodes[idx].el.kind.clone();
+        let horizontal = self.nodes[idx].el.props.horizontal;
         let on_click = self.nodes[idx].el.props.on_click.clone();
         let on_click_cx = self.nodes[idx].el.props.on_click_cx.clone();
         let visual = self.states.get(&id).map(|s| s.visual).unwrap_or_default();
@@ -790,6 +881,54 @@ impl Runtime {
             ElementKind::Segmented { binding, labels } => {
                 if let Some(i) = segmented_cell_at(visual, labels.len(), x) {
                     binding.set(i);
+                }
+            }
+            ElementKind::Checkbox { binding, .. } => {
+                binding.set(!binding.get());
+            }
+            ElementKind::DisclosureHeader { binding, .. } => {
+                binding.set(!binding.get());
+            }
+            ElementKind::RadioGroup { binding, options } => {
+                if let Some(i) =
+                    layout::radio_option_at(visual, options.len(), horizontal, x, y)
+                {
+                    if binding.get() != i {
+                        binding.set(i);
+                    }
+                }
+            }
+            ElementKind::Stepper {
+                binding,
+                min,
+                max,
+                step,
+                ..
+            } => {
+                let side = self
+                    .states
+                    .get(&id)
+                    .and_then(|s| s.stepper_press)
+                    .or_else(|| layout::stepper_side_at(visual, x));
+                let (lo, hi) = (min.min(max), min.max(max));
+                if let Some(side) = side {
+                    if lo.is_finite() && hi.is_finite() && lo <= hi {
+                        let step = if step.is_finite() && step > 0.0 { step } else { 0.0 };
+                        let raw = binding.get();
+                        let cur = if raw.is_finite() {
+                            raw.clamp(lo, hi)
+                        } else {
+                            lo
+                        };
+                        let delta = if side == 0 { -step } else { step };
+                        let next = (cur + delta).clamp(lo, hi);
+                        if (next - raw).abs() > 1e-6 || !raw.is_finite() {
+                            binding.set(next);
+                        }
+                    }
+                }
+                if let Some(st) = self.states.get_mut(&id) {
+                    st.stepper_press = None;
                 }
             }
             _ => {}
@@ -851,6 +990,7 @@ impl Runtime {
             if !new_chain.contains(&id) {
                 if let Some(st) = self.states.get_mut(&id) {
                     st.hovered = false;
+                    st.hover_pos = None;
                 }
                 let plain = self.node_by_id(id).and_then(|n| n.el.props.on_hover.clone());
                 let with_cx = self

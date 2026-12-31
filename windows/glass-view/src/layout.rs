@@ -251,6 +251,188 @@ pub(crate) const EDITOR_PAD_Y: f32 = 8.0;
 pub(crate) const EDITOR_MIN_H: f32 = 36.0;
 pub(crate) const EDITOR_RADIUS: f32 = 10.0;
 
+// ------------------------------------------------------------------ form / data widget metrics
+// Shared by layout (intrinsic sizes), hit-testing and rendering (`glass-ui` leaf controls).
+
+/// `picker(binding, options)` trigger height (matches `button` / `segmented`).
+pub(crate) const PICKER_H: f32 = 32.0;
+/// Minimum trigger width (SwiftUI menu pickers never collapse below a readable capsule).
+pub(crate) const PICKER_MIN_W: f32 = 120.0;
+/// Horizontal chrome around the selected label inside the trigger: 12dp left inset +
+/// 26dp text-box tail (`GlassPicker::draw_trigger` draws the label in `w - 38` from x+12)
+/// + 12dp for the chevron column + a little breathing room.
+pub(crate) const PICKER_TEXT_CHROME: f32 = 52.0;
+
+/// `checkbox` row height / box size / gap between box and label (`GlassCheckbox::draw`).
+pub(crate) const CHECKBOX_H: f32 = 24.0;
+pub(crate) const CHECKBOX_BOX: f32 = 16.0;
+pub(crate) const CHECKBOX_GAP: f32 = 9.0;
+
+/// `radio_group` row height, gap between vertical rows and label inset (`GlassRadioGroup`).
+pub(crate) const RADIO_ROW_H: f32 = 24.0;
+pub(crate) const RADIO_ROW_GAP: f32 = 6.0;
+/// Horizontal offset where a radio option's label starts (radio disc at x+8, label at x+22).
+pub(crate) const RADIO_LABEL_X: f32 = 22.0;
+/// Trailing breathing room right of the widest radio label.
+pub(crate) const RADIO_TAIL: f32 = 4.0;
+/// Minimum horizontal slot width for one option.
+pub(crate) const RADIO_MIN_SLOT: f32 = 44.0;
+
+/// `stepper` intrinsic width / height and the fixed capsule width (`GlassStepper::draw`).
+pub(crate) const STEPPER_W: f32 = 150.0;
+pub(crate) const STEPPER_H: f32 = 32.0;
+pub(crate) const STEPPER_CAP_W: f32 = 78.0;
+pub(crate) const STEPPER_CAP_H: f32 = 30.0;
+
+/// `progress` intrinsic width / height (unlabeled 14dp track row, labeled 32dp with title).
+pub(crate) const PROGRESS_W: f32 = 200.0;
+pub(crate) const PROGRESS_H: f32 = 14.0;
+pub(crate) const PROGRESS_LABEL_H: f32 = 32.0;
+/// Height of the title / percentage row drawn above a labeled progress bar.
+pub(crate) const PROGRESS_LABEL_ROW: f32 = 14.0;
+
+/// `gauge` intrinsic size.
+pub(crate) const GAUGE_W: f32 = 120.0;
+pub(crate) const GAUGE_H: f32 = 104.0;
+
+/// Chart intrinsic sizes (`bar_chart` / `area_chart`, `donut_chart`, `sparkline`).
+pub(crate) const BAR_CHART_W: f32 = 180.0;
+pub(crate) const BAR_CHART_H: f32 = 110.0;
+pub(crate) const AREA_CHART_W: f32 = 180.0;
+pub(crate) const AREA_CHART_H: f32 = 110.0;
+pub(crate) const DONUT_CHART_SIZE: f32 = 110.0;
+pub(crate) const SPARKLINE_W: f32 = 90.0;
+pub(crate) const SPARKLINE_H: f32 = 28.0;
+
+/// `disclosure` header row height (`DisclosureHeader`).
+pub(crate) const DISCLOSURE_HEADER_H: f32 = 30.0;
+
+/// Clamps a progress / gauge value into `0..=1` (NaN → 0).
+pub(crate) fn unit_value(v: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// Row (or column) hit rects of a `radio_group` inside `rect` — the exact geometry
+/// `GlassRadioGroup::draw` paints (vertical: 24dp rows with a 6dp gap; horizontal: equal
+/// `w / count` slots).
+pub(crate) fn radio_cells(rect: Rect, count: usize, horizontal: bool) -> Vec<Rect> {
+    if count == 0 {
+        return Vec::new();
+    }
+    (0..count)
+        .map(|i| {
+            if horizontal {
+                let slot_w = rect.w / count as f32;
+                Rect::new(rect.x + i as f32 * slot_w, rect.y, slot_w, RADIO_ROW_H)
+            } else {
+                Rect::new(
+                    rect.x,
+                    rect.y + i as f32 * (RADIO_ROW_H + RADIO_ROW_GAP),
+                    rect.w,
+                    RADIO_ROW_H,
+                )
+            }
+        })
+        .collect()
+}
+
+/// Option index of a `radio_group` under the point `(x, y)` (if any).
+pub(crate) fn radio_option_at(
+    rect: Rect,
+    count: usize,
+    horizontal: bool,
+    x: f32,
+    y: f32,
+) -> Option<usize> {
+    radio_cells(rect, count, horizontal)
+        .iter()
+        .position(|r| r.w > 0.0 && r.h > 0.0 && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)
+}
+
+/// `(minus_rect, plus_rect)` of a `stepper` inside `rect` — mirrors `GlassStepper::draw`
+/// (right-aligned capsule `min(78, w) × 30`, split into equal halves).
+pub(crate) fn stepper_buttons(rect: Rect) -> (Rect, Rect) {
+    let cap_w = STEPPER_CAP_W.min(rect.w);
+    let cap = Rect::new(
+        rect.right() - cap_w,
+        rect.center_y() - STEPPER_CAP_H * 0.5,
+        cap_w,
+        STEPPER_CAP_H,
+    );
+    (
+        Rect::new(cap.x, cap.y, cap.w * 0.5, cap.h),
+        Rect::new(cap.x + cap.w * 0.5, cap.y, cap.w * 0.5, cap.h),
+    )
+}
+
+/// Which stepper half (`0` = minus, `1` = plus) the pointer x falls on, or `None` when it
+/// is left of the capsule.
+pub(crate) fn stepper_side_at(rect: Rect, x: f32) -> Option<usize> {
+    let (minus, plus) = stepper_buttons(rect);
+    if minus.w <= 0.0 {
+        return None;
+    }
+    if x >= minus.x && x <= minus.x + minus.w {
+        Some(0)
+    } else if x >= plus.x && x <= plus.x + plus.w {
+        Some(1)
+    } else {
+        None
+    }
+}
+
+/// Formats a stepper value with as many decimals as the step needs: integer steps show
+/// integers, fractional steps show 1 decimal (step ≥ 0.1) or 2 decimals.
+pub(crate) fn format_stepper_value(value: f32, step: f32) -> String {
+    let v = if value.is_finite() { value } else { 0.0 };
+    let s = if step.is_finite() { step.abs() } else { 1.0 };
+    if s >= 1.0 && (s.fract()).abs() < 1e-3 {
+        format!("{v:.0}")
+    } else if s >= 0.1 - 1e-4 {
+        format!("{v:.1}")
+    } else {
+        format!("{v:.2}")
+    }
+}
+
+/// Text drawn in the left value area of a `stepper`: optional label prefix + formatted value.
+pub(crate) fn stepper_text(value: f32, step: f32, label: Option<&str>) -> String {
+    let v = format_stepper_value(value, step);
+    match label.filter(|l| !l.is_empty()) {
+        Some(l) => format!("{l}  {v}"),
+        None => v,
+    }
+}
+
+/// `(cx, cy, radius)` of a `gauge` inside `rect`: the 270° arc (starting at 135°, sweeping
+/// to 45°) is sized and centred so it fits inside the rect with a 4dp vertical margin and a
+/// 6dp horizontal margin for the stroke.
+pub(crate) fn gauge_metrics(rect: Rect) -> (f32, f32, f32) {
+    const DIAG: f32 = std::f32::consts::FRAC_1_SQRT_2; // horizontal half-extent in radii
+    const RADIAL: f32 = 1.0 + DIAG; // vertical extent of a 135°..405° arc in radii
+    let by_w = (rect.w * 0.5 - 6.0).max(0.0) / DIAG;
+    let by_h = (rect.h - 8.0).max(0.0) / RADIAL;
+    let radius = by_w.min(by_h).max(4.0);
+    let cx = rect.center_x();
+    let cy = rect.y + (rect.h - RADIAL * radius).max(0.0) * 0.5 + radius;
+    (cx, cy, radius)
+}
+
+/// Menu geometry of a `picker` trigger `anchor`: delegates to `GlassPicker::menu_frame` so
+/// hit-testing, the runtime query API and `GlassPicker::draw_menu_aligned` share one formula.
+pub(crate) fn picker_menu_frame(
+    anchor: Rect,
+    options: &[String],
+    selected: usize,
+) -> glass_ui::PickerMenuFrame {
+    let refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+    glass_ui::GlassPicker::menu_frame(anchor, &refs, selected)
+}
+
 /// Menu overlay metrics shared by layout, hit-testing and rendering.
 pub(crate) const MENU_PAD: f32 = 6.0;
 pub(crate) const MENU_ROW_H: f32 = 32.0;
@@ -398,6 +580,13 @@ fn stretch_width(kind: &ElementKind) -> bool {
             | ElementKind::Button(_)
             | ElementKind::Slider { .. }
             | ElementKind::Segmented { .. }
+            | ElementKind::Picker { .. }
+            | ElementKind::Checkbox { .. }
+            | ElementKind::RadioGroup { .. }
+            | ElementKind::Progress { .. }
+            | ElementKind::DisclosureHeader { .. }
+            | ElementKind::BarChart { .. }
+            | ElementKind::AreaChart { .. }
             | ElementKind::TextInput { .. }
             | ElementKind::TextArea { .. }
             | ElementKind::Stack(_)
@@ -553,6 +742,105 @@ impl<'a> Layout<'a> {
                     w += (m.width + 20.0).max(44.0);
                 }
                 (w, 32.0)
+            }
+            ElementKind::Picker { options, .. } => {
+                let mut widest = 0.0f32;
+                for o in options {
+                    let m = self.measure.measure(&TextRequest {
+                        text: o,
+                        size: 12.0,
+                        weight: FontWeight::Medium,
+                        wrap: false,
+                        max_width: INF,
+                    });
+                    widest = widest.max(m.width);
+                }
+                ((widest + PICKER_TEXT_CHROME).max(PICKER_MIN_W), PICKER_H)
+            }
+            ElementKind::Checkbox { label, .. } => {
+                let m = self.measure.measure(&TextRequest {
+                    text: label,
+                    size: 12.0,
+                    weight: FontWeight::Medium,
+                    wrap: false,
+                    max_width: INF,
+                });
+                (CHECKBOX_BOX + CHECKBOX_GAP + m.width, CHECKBOX_H)
+            }
+            ElementKind::RadioGroup { options, .. } => {
+                let n = options.len();
+                if n == 0 {
+                    (0.0, 0.0)
+                } else if p.horizontal {
+                    let mut w = 0.0f32;
+                    for o in options {
+                        let m = self.measure.measure(&TextRequest {
+                            text: o,
+                            size: 12.0,
+                            weight: FontWeight::Medium,
+                            wrap: false,
+                            max_width: INF,
+                        });
+                        w += (RADIO_LABEL_X + RADIO_TAIL + m.width).max(RADIO_MIN_SLOT);
+                    }
+                    (w, RADIO_ROW_H)
+                } else {
+                    let mut widest = 0.0f32;
+                    for o in options {
+                        let m = self.measure.measure(&TextRequest {
+                            text: o,
+                            size: 12.0,
+                            weight: FontWeight::Medium,
+                            wrap: false,
+                            max_width: INF,
+                        });
+                        widest = widest.max(m.width);
+                    }
+                    (
+                        RADIO_LABEL_X + RADIO_TAIL + widest,
+                        n as f32 * RADIO_ROW_H + (n - 1) as f32 * RADIO_ROW_GAP,
+                    )
+                }
+            }
+            ElementKind::Stepper { label, .. } => {
+                let w = match label.as_deref().filter(|l| !l.is_empty()) {
+                    Some(l) => {
+                        let m = self.measure.measure(&TextRequest {
+                            text: l,
+                            size: 12.5,
+                            weight: FontWeight::SemiBold,
+                            wrap: false,
+                            max_width: INF,
+                        });
+                        (STEPPER_W).max(m.width + 26.0 + STEPPER_CAP_W + 12.0)
+                    }
+                    None => STEPPER_W,
+                };
+                (w, STEPPER_H)
+            }
+            ElementKind::Progress { label, .. } => (
+                PROGRESS_W,
+                if label.is_some() {
+                    PROGRESS_LABEL_H
+                } else {
+                    PROGRESS_H
+                },
+            ),
+            ElementKind::ProgressRing { size, .. } => (*size, *size),
+            ElementKind::Gauge { .. } => (GAUGE_W, GAUGE_H),
+            ElementKind::BarChart { .. } => (BAR_CHART_W, BAR_CHART_H),
+            ElementKind::AreaChart { .. } => (AREA_CHART_W, AREA_CHART_H),
+            ElementKind::DonutChart { .. } => (DONUT_CHART_SIZE, DONUT_CHART_SIZE),
+            ElementKind::Sparkline { .. } => (SPARKLINE_W, SPARKLINE_H),
+            ElementKind::DisclosureHeader { title, .. } => {
+                let m = self.measure.measure(&TextRequest {
+                    text: title,
+                    size: 11.5,
+                    weight: FontWeight::SemiBold,
+                    wrap: false,
+                    max_width: INF,
+                });
+                (m.width + 48.0, DISCLOSURE_HEADER_H)
             }
             ElementKind::TextInput { search, .. } => (200.0, if *search { 36.0 } else { 32.0 }),
             ElementKind::TextArea { binding, .. } => {

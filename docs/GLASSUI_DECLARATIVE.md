@@ -168,6 +168,17 @@ fn body(&mut self, cx: &mut Cx) -> Element {
 | `toggle(binding)` | 40×22，`Binding<bool>` 双向；复用 `ToggleState` 弹簧与按下透镜 |
 | `slider(binding)` / `slider_range(binding, min, max)` | 14dp 高（`.label("…")` 时 32dp 含标签行）；拖动直接写绑定 |
 | `segmented(labels, binding)` | 32dp 高，`Binding<usize>`；复用 `SegmentedState` 滑块弹簧 |
+| `picker(binding, options)` | **菜单风格下拉 Picker**（SwiftUI `Picker` + `.pickerStyle(.menu)`）：`Binding<usize>` + `&[&str]`。触发器复用 `GlassPicker::draw_trigger`（当前选项文本 + chevron，高 32dp，固有宽 `max(120, 最宽选项 + 52)`，Stretch 栈拉满、`.width/.height` 可覆盖）。**弹层由运行时拥有**：点击触发器打开 `GlassPicker::draw_menu_aligned` 玻璃选项列表（`GlassPicker::menu_frame` 同一几何：`x = 触发器 x`、宽 `max(触发器宽, 164)`、选中行垂直居中对齐触发器、行高 32 + 上下 6 内边距；选中行 accent ✓ + 加粗；hover / 键盘光标行高亮；`0→1` 入场弹簧）；点击选项行 → 写 `binding` 并关闭（选中当前项只关闭不重建）；点击外部 / 触发器 / **Esc** → 关闭且吞掉该次点击（不穿透到底层）；↑ / ↓ 移动光标（从当前选中项起）、Enter / Space 确认、Tab 被吞掉；触发器可聚焦，关闭态 Space / Enter 打开。`.enabled(false)` 不可命中 + 窗口底色蒙层弱化 |
+| `checkbox(binding, label)` | **复选框行**（`Toggle(.checkbox)`）：复用 `GlassCheckbox::draw`，高 24dp、固有宽 `16 + 9 + 文字宽`（Stretch 栈整行可点）；**点击整行**（框或 label 任意位置）切换 `Binding<bool>`，勾选标记弹簧动画（`0↔1`，snappy 0.20）；hover 自动传入；可聚焦，Space / Enter 切换；`.enabled(false)` 不可点 + 蒙层弱化 |
+| `radio_group(binding, options)` | **单选组**（`Picker(.radioGroup)`）：复用 `GlassRadioGroup::draw`，`Binding<usize>`。默认纵向：行高 24dp、行距 6dp、固有宽 `22 + 4 + 最宽选项`、高 `n*24 + (n-1)*6`；`.horizontal(true)` 改为单行等宽槽（每槽 `max(44, 22 + 4 + 选项宽)`，高 24dp）。点击选项写 `binding`；指针所在选项 `hovered_idx` 高亮；空白 / 行间隙点击不改值；`.enabled(false)` 不可点 + 蒙层弱化 |
+| `stepper(binding, range, step)` | **数字步进器**（`Stepper`）：`Binding<f32>` + `RangeInclusive<f32>` + `step: f32`；复用 `GlassStepper`（右侧 `− / +` 胶囊 `min(78, w) × 30`，左侧数值文本/可选标签）。固有 `(150, 32)`（`.label("…")` 时按标签宽加宽：`max(150, 标签宽 + 26 + 78 + 12)`，数值文本为 `"标签  数值"`，小数位随 `step` 取 0 / 1 / 2 位）。点击 `−` / `+` 加减 `step` 并 clamp 到 `range`（到边界图标置灰、不越界、不改值）；半区按下 `PressFeedback` 缩放 + 按压面纱；点击左侧数值区不改值；`.enabled(false)` 不可点 + 蒙层弱化；`step` 非有限 / ≤0 或范围非有限时不改值 |
+| `progress(value)` / `progress_ring(value, size)` | **线性 / 环形进度**（`ProgressView`，0..=1，越界夹取、NaN→0）。线性复用 `GlassProgressView::draw_linear`：固有 `(200, 14)`，Stretch 栈拉满、`.label("…")` 时上方多一行「标题 + 百分比」且固有高 32dp；环形复用 `draw_ring`：固有 `size × size`（`size` 夹到 `8..=512`，非有限取 44，描边宽 `clamp(size*0.13, 3, 7)`）。数值变化**仅在带 `.animation(spec)` 时**走弹簧逼近（`tick` 持续请求帧），否则直接吸附。`.enabled(false)` 蒙层弱化 |
+| `gauge(value)` | **仪表弧**（`Gauge`，0..=1）：复用 `GlassGauge::draw`（270° 弧 + 中心百分比读数）；`.label("…")` 作为读数下方小字说明；固有 `(120, 104)`，`.width/.height` 可改（`layout::gauge_metrics` 按矩形求圆心 / 半径，弧始终居中不出框）；`.enabled(false)` 蒙层弱化 |
+| `bar_chart(&[f32])` | **柱状图**（Swift Charts `BarMark`）：复用 `GlassBarChart::draw_signed`（带共享 0 基线的有符号柱：正值向上、负值向下，圆角柱帽 + 按幅值调透明度）。固有 `(180, 110)`，Stretch 栈拉满、`.width/.height/.frame` 覆盖；空 / 全零不绘制（不 panic），非有限样本按 0；`.fg(color)` 改数据色（默认 accent）；`.enabled(false)` 蒙层弱化 |
+| `area_chart(&[f32])` | **面积折线图**（`AreaMark` + `LineMark`）：复用 `GlassAreaChart::draw`。固有 `(180, 110)`，Stretch 栈拉满；单值复制为平线渲染、空数据不绘制、非有限样本按 0、全等值退化为底部平线；`.fg(color)` 改线/填充色；`.enabled(false)` 蒙层弱化 |
+| `donut_chart(&[f32])` | **环形图**（`SectorMark`）：复用 `GlassDonutChart::draw`，按正值占比分段（负值 / 非有限按 0，总和 0 不绘制），半径 `min(w,h)/2 - 4`、环厚 `clamp(min(w,h)*0.16, 6, 22)`；6 色 palette = `.fg(color)`（默认 accent）+ 5 个固定补色。固有 `(110, 110)`；`.enabled(false)` 蒙层弱化 |
+| `sparkline(&[f32])` | **迷你趋势线**：复用 `GlassSparkline::draw`（1.8dp 折线 + 末端圆点）。固有 `(90, 28)`；单值复制为平线、空数据不绘制、非有限样本按 0；`.fg(color)` 改线色；`.enabled(false)` 蒙层弱化 |
+| `disclosure(title, binding, content)` | **可折叠分组**（`DisclosureGroup`）：返回 `VStack(spacing: 6)` = 可点击/可聚焦的 30dp 折叠头（chevron 右/下 + 标题，hover 高亮，`binding` 为 `Binding<bool>`）+ `if_else(打开, content, 空)`。点击折叠头或聚焦后 Space / Enter 切换 `binding`（`body` 读取绑定自动订阅重建）；`content` 仅在展开时构建、入场带淡入 + 上浮 `.transition(SpringSpec::snappy(0.24))`，收起时作为 ghost 淡出后释放；折叠头 Stretch 栈拉满，固有宽 `标题宽 + 48` |
 | `text_field(binding)` / `secure_field(binding)` / `search_field(binding)` | 32dp（搜索 36dp），`Binding<String>`；`.placeholder("…")`。**单击任意位置**：光标落到点击处的字符间隙（真实字体度量：DirectWrite `IDWriteTextLayout` 前缀宽度 / 无引擎时 `TextMeasure`；`secure_field` 按 `•` 掩码、`search_field` 用 `SearchFieldFrame::text_rect` 的文本区）；**按下拖动**以按下点为 `selection_anchor`、拖动点为 `cursor` 扩选（拖出控件外仍跟踪并夹到文本两端），松手保留选区；**双击选词**（`glass_ui::word_range_at` + `TextInputState::select_word_at`，CJK 单字成词、拉丁/数字/下划线成串、词内撇号/连字符归属；输入 / Backspace 替换整词）。长文本超出文本区时单行输入框按 `h_scroll` 横向滚动以保持光标可见（`text_field` / `secure_field` / **`search_field`** 都适用：`search_field` 的文本由 `glass-ui::GlassSearchField` 按 `TextInputState::h_scroll` 左移并裁剪在文本区内，搜索图标 / placeholder / 清除钮位置不变；偏移由纯函数 `glass_ui::h_scroll_to_keep_caret(current, caret_x, text_w, box_w)` 计算，点击 / 拖选 / `--click` 命中经同一 `h_scroll` 换算） |
 | `panel(child)` | 玻璃容器（`GlassPanel`，默认 `Popover` 角色、padding 0）；`.role(GlassSurfaceRole) / .radius / .shadow / .tint / .padding`。**浮层 / 卡片 / 弹层**用 `panel`（悬浮淡玻璃 + 圆角 + 阴影）；**窗口骨架**用下面的 `window_shell` |
 | **`window_shell(SidebarSpec, detail: Element) -> Element`** | **标准窗口外壳**：根节点填满视口；左侧**贴窗口左缘、通栏全高**的停靠侧栏（`GlassSurfaceRole::Sidebar` 高浓度玻璃：`--shot`/无实时镜头时为 macOS 实底 `#ECEEF2` / `#15161A`，交互窗口中宿主 `SidebarLiquid` 实时透镜就绪时改为 75–85% 浓 veil；无圆角 / 无外边距 / 无悬浮阴影）+ 顶部 52dp titlebar 区的三色交通灯与侧栏切换胶囊 + 导航行 + footer；右侧 `detail` 填满剩余宽度（`detail` 任意声明式 `Element`，可含 `.sheet/.alert`——浮层挂在 `window_shell` 根节点上即可）。侧栏折叠/展开由运行时拥有（宽度弹簧 `0 ↔ width`，`detail` 随之重排）；一个树里一个 shell（取首个 `WindowShell` 节点） |
@@ -228,12 +239,13 @@ fn body(&mut self, cx: &mut Cx) -> Element {
 | `.alert(presented, AlertOptions, on_dismiss)` | 模态对话框（`presented == false` 不挂载）：全视口 scrim + 居中玻璃面板（默认宽 340dp，高随标题 / 说明换行自适应）。标题 15dp SemiBold、说明 12dp 次要色换行；按钮行高 32dp、间距 8、右对齐，**Cancel 风格恒在最左**，其余按声明顺序，Default 用 `GlassButtonStyle::Prominent`、Destructive 用警示红、Cancel 用中性 Glass。**焦点陷阱**：打开时焦点离开背景并落到默认按钮（首个 Default 风格按钮，否则最后一个非 Cancel 按钮），`Tab / Shift+Tab` 在按钮间循环不逃逸，按钮获得 accent 焦点环；**Esc** 触发 Cancel 按钮的 `on_action`（无 Cancel 时无）随后调用 `on_dismiss`；**Enter / Space** 激活当前聚焦按钮（初始即默认按钮，因此 Enter = 默认按钮）；点击按钮 → 先 `on_action` 再 `on_dismiss`；**scrim 与面板空白区吞掉所有命中**（背景不可点、不穿透），点击 scrim 不关闭；关闭后焦点还原到打开前的节点。`Runtime::alert_geometry / alert_button_rects / alert_focus_index` 可查询几何与焦点（测试 / 工具） |
 | `.action_sheet(presented, ActionSheetOptions, on_dismiss)` | 底部操作表（`presented == false` 不挂载）：全视口 scrim + **底部居中**的玻璃面板（默认宽 360dp、距窗口底 20dp、圆角 20dp）。`ActionSheetOptions` = `AlertOptions`：标题 15dp SemiBold、说明 12dp 次要色居中换行；按钮为**纵向堆叠的全宽行**（高 40dp、内缩 18dp、行距 8dp），非 Cancel 按钮按声明顺序在上，**Cancel 独立分组置底**（组间距 14dp）。交互与 `.alert` 相同：打开时焦点离开背景、落在默认按钮（首个 `Default` 风格，否则最后一个非 Cancel → 首个非 Cancel），`Tab / Shift+Tab` 在按钮间循环不逃逸，**Esc** 触发 Cancel 的 `on_action` + `on_dismiss`，**Enter / Space** 激活当前聚焦按钮，点击按钮同样先 `on_action` 再 `on_dismiss`；scrim 与面板空白吞掉所有命中；关闭后按焦点栈还原（见下）。纯几何：`layout::{action_sheet_panel_size, action_sheet_header_rects, action_sheet_button_layout, action_sheet_order}`；查询：`Runtime::action_sheet_geometry() -> Option<(Rect, Vec<(usize, Rect)>)>`（同时兼容 `alert_geometry / alert_button_rects / alert_focus_index`） |
 | `.dark(bool)` | **节点级完整材质**：最近祖先的 `.dark(..)` 生效（嵌套覆盖外层，回到全局用 `Runtime::dark()`）；子树内 `is_dark` 与该 `is_dark` 下的**玻璃材质 `glass` / `overlay_glass` / `tint` 从主题重新解析**（`render::resolve_appearance(theme, dark, accent)`，与 `GlassContext::from_engine` 同一算法），因此浅色窗口里的 `.dark(true)` 卡片内 Panel / Card / Button / IconButton / Toggle / Slider / Segmented / TextField / text_editor、文字、阴影全部按局部明暗绘制；挂在 dark 节点上的 `.overlay / .popover / .sheet / .menu / .alert` 也继承锚点链的局部明暗解析浮层材质。`Runtime::effective_dark_of_key / overlay_dark_for_key` 可查询 |
-| `.horizontal(bool)` | 仅对 `scroll_view` 生效的横向滚动开关（默认 `false`，保持纯纵向）。开启后：子项按**固有宽度**（无界可用宽）排布并随 `scroll_x` 左移；`scroll_x_max = max(0, 内容固有宽 + 2×padding − 视口宽)`；底部出现横向 overlay thumb（4dp 高、距底 3dp、最小宽 24dp，长度按 `viewport.w / (viewport.w + scroll_x_max)`，位置按 `scroll_x / scroll_x_max`）；`Runtime::wheel_xy(x, y, dx, dy)` 的 `dx` 或宿主 `Shift+滚轮` 驱动横向滚动（每刻度 56dp），底部 thumb 可拖（热区 12dp 高） |
+| `.horizontal(bool)` | 对 `scroll_view`：横向滚动开关（默认 `false`，保持纯纵向）。开启后：子项按**固有宽度**（无界可用宽）排布并随 `scroll_x` 左移；`scroll_x_max = max(0, 内容固有宽 + 2×padding − 视口宽)`；底部出现横向 overlay thumb（4dp 高、距底 3dp、最小宽 24dp，长度按 `viewport.w / (viewport.w + scroll_x_max)`，位置按 `scroll_x / scroll_x_max`）；`Runtime::wheel_xy(x, y, dx, dy)` 的 `dx` 或宿主 `Shift+滚轮` 驱动横向滚动（每刻度 56dp），底部 thumb 可拖（热区 12dp 高）。对 `radio_group`：`.horizontal(true)` 把选项排成单行等宽槽（见 §3.2） |
 | `.on_drag(f: Fn(DragPhase, f32, f32))` | 通用拖拽手势：在元素上按下 → `Start(0, 0)`；按住移动（即使拖出元素外仍持续收到）→ `Move(dx, dy)`；松开 → `End(dx, dy)`。`dx / dy` 是相对按下点的 dp 位移。指针移动超过 3dp 后松开**不再触发 `.on_click`**（防误点击）；未超过阈值仍是普通点击。拖动期间按钮的 pressed 视觉保持到松开。`Runtime::gesture_dragging()` 查询是否进行中 |
 | `.on_double_click(f: Fn())` | 元素级双击回调（`Runtime::double_click` / 宿主 `WM_LBUTTONDBLCLK` / 连续两次 `--click` 或 `--dblclick`）。文本控件上会先执行双击选词再调用回调（不冲突）；非文本控件不改变其它行为。**三击**：同位置 0.5s 内第三次点击时，`text_editor` 选中光标所在逻辑行（`\n` 分隔、不含换行符，`editor::logical_line_range`），`text_field / secure_field / search_field` 全选；第 4 次点击重新从单击开始计数 |
 | `.on_click(f)` / `.on_hover(f: Fn(bool))` / `.on_press(f: Fn(bool))` | 事件修饰符；回调捕获 `State`，运行时不持有借用。**hover 沿祖先链冒泡**：指针进入子节点时，命中节点与所有祖先各自收到 `on_hover(true)`，在兄弟之间移动不抖动，离开整棵子树才 `on_hover(false)`（自叶向根） |
 | `.on_click_cx(f: Fn(&mut ActionCx))` / `.on_hover_cx(f: Fn(&mut ActionCx, bool))` / `.on_press_cx(f: Fn(&mut ActionCx, bool))` | 带 [`ActionCx`](#31-app--上下文) 命令句柄的回调变体（原 `on_click` 等保留）：`cx.toast(msg)` / `cx.toast_with(msg, ToastOptions)` / `cx.set_dark(bool)` / `cx.request_focus("key")` 在回调返回后立刻生效并唤醒重建（`ActionCx::dark()` 反映队列中的明暗），不必再把命令塞进 `pending_*` State 队列。click / submit 回调的原版本也仍可与 `_cx` 版共存 |
-| `.fg(ColorF)` | 前景色：Text / Icon 文字图标色；**`rectangle()` 的填充色**；`divider()` 的线色 |
+| `.fg(ColorF)` | 前景色：Text / Icon 文字图标色；**`rectangle()` 的填充色**；`divider()` 的线色；图表族（`bar_chart / area_chart / donut_chart / sparkline`）的数据色（默认 `ctx.accent`；donut 作为 palette 首色） |
+| `.label(impl Into<String>)` | 可选标签：`slider`（轨道上方标题 + 数值）、`stepper`（数值文本前缀 `"标签  数值"`）、`progress`（进度条上方「标题 + 百分比」行，固有高 14→32dp）、`gauge`（中心读数下方小字说明） |
 | `.radius(f32)` | Panel / Card / IconButton 圆角；**`rectangle()` 圆角**（绘制时 clamp 到 `min(w,h)/2`） |
 | `.border(color, f32)` | **`rectangle()` 的内描边**（`(color, width_dp)`，描边贴着填充内缘；`.stroke(f32)` 保留给图标线宽） |
 | `.thickness(f32)` | **`divider()` 线宽（dp）** |
@@ -272,6 +284,7 @@ fn body(&mut self, cx: &mut Cx) -> Element {
 **键盘路由（`Runtime::key_down(vk, ctrl, shift)` / 宿主 `WM_KEYDOWN` / `--key`）**：
 
 1. 最上层若为 **alert 对话框**：Esc → Cancel 按钮 `on_action` + `on_dismiss`；Enter / Space → 当前聚焦按钮（初始为默认按钮）；Tab / Shift+Tab → 在按钮间循环（不逃逸）。
+   最上层若为 **picker 弹层**（`picker_menu_open()`）：`↑ / ↓` 移动光标（自当前选中项起环绕）、Enter / Space 选中光标行（无光标则当前项）并关闭、Esc 关闭（焦点留在触发器）、Tab 被吞掉。
    最上层若为 **菜单**：`↑ / ↓ / Enter / Esc` 由菜单消费（光标行高亮、Enter 激活并关闭、Esc 关闭），Tab 被吞掉。
 2. 聚焦的 `text_field` / `search_field` / `secure_field` / `text_editor` 消费自己的编辑键：字符（`WM_CHAR` /
    `--type`）、Backspace / Delete / 方向键 / Home / End、Ctrl+A / C / X / V、多行 Enter（换行）、单行 Enter →
@@ -282,7 +295,8 @@ fn body(&mut self, cx: &mut Cx) -> Element {
 4. 运行时默认：存在 `window_shell` 时 **Ctrl+B** 折叠/展开停靠侧栏（`App::on_key` 先拿到按键，可自行消费覆盖）；
    Esc 关闭最上层可关闭 overlay（popover / sheet / menu / alert / action_sheet），否则清除焦点；Tab / Shift+Tab 在可聚焦
    节点间循环 —— **打开任意模态浮层时只在最上层浮层内循环**（sheet / popover：仅其内容子树；alert / action_sheet / menu：运行时绘制的
-   按钮 / 菜单光标，`Runtime::tab_order()` 为空）；Space / Enter 激活聚焦的按钮 / 开关 / `on_click`。
+   按钮 / 菜单光标，`Runtime::tab_order()` 为空）；Space / Enter 激活聚焦的按钮 / 开关 / 复选框 / 折叠头 / `on_click`，
+   聚焦的 `picker` 触发器则打开其选项弹层。
    **浮层焦点栈**：每个阻塞浮层（alert / action_sheet / sheet / popover / menu）打开时各自压栈并记录打开前的焦点节点；关闭最上层时
    焦点还原到「该浮层打开前节点」——若它仍位于下一层浮层的作用域内则回到上一层浮层里的那个元素，否则回到下一层浮层的首个可聚焦
    节点；全部关闭后回到最初的 opener（若已不存在则清空焦点）。例如 sheet 内打开 alert：关 alert 回到 sheet 中打开它的按钮，再关
@@ -413,9 +427,10 @@ toast_age}`。`--shot` 下 `settle_animations` 仍把存活 Toast 停在淡入�
 | `set_wake_host(f)` / `set_hwnd(HWND)` / `set_theme` / `set_dark` / `set_viewport` / `set_theme` | 宿主接线 |
 | `sync()` / `mark_dirty()` / `is_dirty()` | 手动同步（通常由事件 / `tick` / `render` 自动触发） |
 | `pointer_move(x, y)` / `pointer_down(x, y)` / `pointer_up(x, y)` / `click(x, y)` / `double_click(x, y)` / `wheel(x, y, delta)` / `wheel_xy(x, y, dx, dy)` | 指针事件（dp；命中、捕获、拖动由运行时处理）。`pointer_down`：toast action → overlay 滚动条 thumb 命中（开始拖拽，优先于视口内容）→ 浮层 → 节点；文本控件按下即按字符间隙定位光标并记录拖拽锚点；`.on_drag` 元素开始手势。`pointer_move`：thumb 拖动 → 悬停 → Slider / 文本拖选 / 手势 `Move`。`pointer_up`：结束拖拽；拖拽超过 3dp 的手势不触发点击。`double_click`：文本控件按词选中 + 元素 `.on_double_click`。**连击计数**：`pointer_up` 完成一次点击时记录 `(位置, 节点, 时间)`（`ClickRecord`），同位置 ≤ `MULTI_CLICK_SLOP`(4dp) 且 ≤ `MULTI_CLICK_INTERVAL`(0.5s) 的连续点击累计：第 2 次执行双击选词 / `.on_double_click`，第 3 次执行三击（`text_editor` 选逻辑行、单行框全选），第 4 次重新计为单击；`double_click(x, y)` 会把已有单击提升为双击（`--dblclick` = `--click` + `double_click`），因此连续 `--click` 与真实指针点击都能触发双击 / 三击。`wheel` = `wheel_xy(x, y, 0, delta)`；`wheel_xy` 的 `dx` 滚动横向 `scroll_view`、`dy` 滚动纵向（每刻度 56dp） |\n| `pointer_down_with_engine(&GlassEngine, x, y)` / `pointer_move_with_engine` / `pointer_up_with_engine` | 同上的宿主入口：先 `use_engine_measure(engine)` 再转发（DirectWrite 字符落点 / 选区 / thumb 几何与真实渲染一致）；旧的无引擎签名保留（使用已安装的 `TextMeasure`） |
-| `key_down(vk, ctrl, shift)` / `char(ch)` / `focus_next(reverse)` / `request_focus(key) -> bool` | 键盘与焦点（菜单 → 文本框 → `App::on_key` → 运行时默认，见 §3.3；`request_focus` 把焦点交给指定 key 的可聚焦节点） |
+| `key_down(vk, ctrl, shift)` / `char(ch)` / `focus_next(reverse)` / `request_focus(key) -> bool` | 键盘与焦点（打开的 picker 弹层 → 菜单 → 文本框 → `App::on_key` → 运行时默认，见 §3.3；`request_focus` 把焦点交给指定 key 的可聚焦节点） |
 | `toast(msg)` / `toast_with(msg, ToastOptions)` / `toast_count()` / `toast_messages() -> Vec<(String, ToastKind)>` / `toast_age(i) -> Option<f32>` / `toast_action_rect() -> Option<Rect>` / `set_toast_max_visible(n)` / `toast_max_visible()` / `toast_queued_count()` / `tooltip_visible()` | 运行时计时 Toast（含 kind / duration / action 命中区查询、可见上限与 FIFO 排队查询）、Tooltip 文案（测试 / 宿主查询） |
 | `menu_panel_rect() -> Option<Rect>` / `menu_row_rects() -> Vec<Rect>` | 最上层已打开 `.menu` 的面板矩形与逐行矩形（含分隔线行；测试 / 工具查询） |
+| `picker_menu_rect() -> Option<Rect>` / `picker_menu_rows() -> Vec<Rect>` / `picker_menu_open() -> bool` / `picker_open_id() -> Option<u32>` | 当前打开的 `picker` 选项弹层（`GlassPicker::menu_frame` 几何）：`base` 面板矩形、逐行矩形（每选项一个）、是否打开、触发器节点 id；未打开时 `None` / 空 / `false`（测试 / 工具查询） |
 | `alert_geometry() -> Option<(Rect, Vec<(usize, Rect)>)>` / `alert_button_rects() -> Vec<Rect>` / `alert_focus_index() -> Option<usize>` / `action_sheet_geometry() -> Option<(Rect, Vec<(usize, Rect)>)>` | 最上层 `.alert` / `.action_sheet` 的面板矩形、按钮布局（显示索引 → rect，含从左到右 / 从上到下顺序）与当前焦点按钮索引（测试 / 工具查询）；`action_sheet_geometry` 仅在顶层为 action sheet 时返回 `Some` |
 | `uia_nodes() -> Vec<UiaNodeInfo>` | UIA 子 fragment 候选（逻辑 dp 坐标）：主树中带 `.key(..)` 或可聚焦、可见且启用的节点；`name` 取 tooltip > 按钮标签 / 文本 / 输入框值 / placeholder / slider 标签 / key，`control_type` 粗映射 Button / Edit / CheckBox / Slider / Text / Group（宿主 `sync_uia` 换算为屏幕像素后交给 `glass_view::uia`） |
 | `drag_state() -> Option<DragState>` / `gesture_dragging() -> bool` / `tab_order() -> Vec<u32>` | overlay 滚动条 thumb 拖拽状态（`DragState { id, axis: DragAxis }`）、`.on_drag` 手势是否进行中、当前 Tab 可达节点（alert / menu 打开时为空） |
@@ -424,7 +439,7 @@ toast_age}`。`--shot` 下 `settle_animations` 仍把存活 Toast 停在淡入�
 | `tick(dt) -> bool` | 步进控件 / 动画弹簧、菜单与 Toast 计时、Tooltip 悬停延迟；返回是否需要重绘（含聚焦文本闪烁） |
 | `settle_animations()` | 先物化待重建（新节点自带入场过渡）再把所有弹簧 / 控件状态落到目标（确定性截图；进行中的 Toast 停在淡入结束处、已悬停的 Tooltip 直接显示） |
 | `render(&mut GlassEngine, present: bool)` / `render_without_present(&mut GlassEngine)` | 渲染桥（主树 → overlay 层 → tooltip / toast） |
-| `hit_test(x, y) -> Option<HitInfo>` / `rect_of_key(key)` / `id_of_key(key)` / `key_rects()` / `paint_clip_of_key(key)` | 查询（测试 / 宿主 caption 区域判断）；`hit_test` 与渲染同序：浮层优先，popover / menu / sheet 遮挡区返回 `None`（不穿透）；入场过渡节点首帧即可命中（按目标可见性而非动画中间 opacity） |
+| `hit_test(x, y) -> Option<HitInfo>` / `rect_of_key(key)` / `id_of_key(key)` / `key_rects()` / `paint_clip_of_key(key)` | 查询（测试 / 宿主 caption 区域判断）；`hit_test` 与渲染同序：打开的 `picker` 弹层优先，其次浮层，popover / menu / sheet / picker 弹层遮挡区返回 `None`（不穿透）；入场过渡节点首帧即可命中（按目标可见性而非动画中间 opacity） |
 | `scroll_offset_of_key(key) -> Option<(f32, f32)>` / `scroll_x_offset_of_key(key) -> Option<(f32, f32)>` | `scroll_view` 的纵向 / 横向 `(offset, max)` 滚动状态 |
 | `has_text_focus()` / `focus()` / `text_state(id)` / `node_count()` | 焦点与编辑状态查询 |
 | `HitInfo { id, path }` | 命中结果 |
@@ -477,6 +492,15 @@ toast_age}`。`--shot` 下 `settle_animations` 仍把存活 Toast 停在淡入�
 | `Toggle("仅显示未完成", isOn: $onlyOpen)` | `toggle(self.only_open.clone())` | 双向 `Binding<bool>` |
 | `Slider(value: $priority)` | `slider(self.priority.clone()).label("新任务优先级")` | 双向 `Binding<f32>`；`slider_range` 自定义范围 |
 | `Picker("", selection: $tab) { ... }.pickerStyle(.segmented)` | `segmented(&["全部","进行中","已完成"], self.filter.clone())` | 双向 `Binding<usize>` |
+| `Picker("样式", selection: $style) { ForEach(styles) { Text($0.tag) } }.pickerStyle(.menu)` | `picker(self.style.clone(), &["标准地图", "混合地图", "卫星地图"])` | 菜单风格下拉：触发器 + 运行时弹层（选中行 ✓、点击外部 / Esc 关闭、↑↓/Enter）；`Runtime::picker_menu_rect / picker_menu_rows` 可查弹层几何 |
+| `Toggle("接受", isOn: $ok).toggleStyle(.checkbox)` / `Checkbox` | `checkbox(self.ok.clone(), "接受条款")` | `GlassCheckbox::draw` 行（框 + label），整行点击切换，Space / Enter 切换 |
+| `Picker("路线", selection: $route) { ... }.pickerStyle(.radioGroup)` / `RadioGroup` | `radio_group(self.route.clone(), &["最快", "避开收费", "风景"])`（`.horizontal(true)` 单行） | `GlassRadioGroup::draw`，点击选项写 `Binding<usize>`，hover 选项高亮 |
+| `Stepper(value: $n, in: 0...10, step: 1) { Text("数量") }` | `stepper(self.n.clone(), 0.0..=10.0, 1.0).label("数量")` | `GlassStepper`（`− / +` 胶囊 + 数值文本），clamp 到范围、边界置灰 |
+| `ProgressView(value: 0.6)` / `ProgressView(value: 0.6).progressViewStyle(.circular)` | `progress(0.6).label("下载")` / `progress_ring(0.6, 44.0)` | `GlassProgressView::draw_linear / draw_ring`；`.animation(spec)` 时数值变化走弹簧 |
+| `Gauge(value: 0.72) { } currentValueLabel: { Text("72%") }` | `gauge(0.72).label("电量")` | `GlassGauge`（270° 弧 + 中心百分比），固有 120×104 |
+| `Chart(data) { BarMark(..) }` / `AreaMark` / `SectorMark` (`Donut`) | `bar_chart(&[..])` / `area_chart(&[..])` / `donut_chart(&[..])` | 复用 `GlassBarChart::draw_signed` / `GlassAreaChart::draw` / `GlassDonutChart::draw`；默认 180×110 / 110×110，`.fg(color)` 改色 |
+| `Chart(data) { LineMark(..) }.chartXAxis(.hidden)`（迷你趋势） | `sparkline(&[..])`（固有 90×28，`.width(..).height(..)`） | 复用 `GlassSparkline::draw`（折线 + 末端圆点） |
+| `DisclosureGroup("高级", isExpanded: $open) { ... }` | `disclosure("高级设置", self.open.clone(), \|\| vstack(vec![...]))` | 运行时折叠头（chevron + 标题，点击 / Space 切换）+ 条件内容子树（入场淡入上浮 / 收起 ghost 淡出） |
 | `TextField("标题", text: $draft)` / `.searchable` | `text_field(self.draft.clone()).placeholder("…")` / `search_field(self.query.clone())` | 点击自动聚焦；`InputSession` 路由键 / IME / 粘贴 |
 | `SecureField` | `secure_field(binding)` | 眼睛按钮由 `GlassSecureField` 处理 |
 | `ScrollView { }` | `scroll_view(child)` | 滚轮 / 拖动 / 裁剪（P1） |
@@ -665,14 +689,23 @@ optional(self.open.get().then(|| {
 | `toggle` | 按下 `press()`，抬起命中后 `binding.set(!on)` | `ToggleState` 弹簧 + 按下透镜；`set` 触发滑块过渡 |
 | `slider` | 按下即开始拖动（`SetCapture` 级别捕获），移动按轨道比例调用 `binding.set`，抬起 `end_drag()` | `SliderState::drag_to` 即时跟随；外部改绑定时走隐式值弹簧 |
 | `segmented` | 抬起命中后按 `SegmentedState::cell_rects` 定位单元写 `binding` | `SegmentedState` 滑块弹簧 |
+| `picker` | 按下触发器即 `open_picker`（焦点落到触发器）；弹层行按下记录 `picker_pressed`，抬起仍在同一行 → 写 `binding` 并关闭；点击弹层外 / 触发器 / Esc → 关闭且吞掉该次点击；hover 记录 `picker_hover` 高亮行；↑↓ 记录 `picker_cursor`、Enter / Space 确认；Tab 被吞掉；关闭态聚焦触发器时 Space / Enter 打开 | 弹层入场 `picker_t` 弹簧 `0→1`（`tick` 步进、`settle_animations` 落定）；每节点 `picker_open` 至多一个为真；禁用 / 节点移除时在同步阶段自动清除；选中当前项只关闭不写绑定（不触发重建） |
+| `checkbox` | 抬起命中整行 → `binding.set(!get)`；按下不改变值 | `WidgetState::Checkbox(SpringValue)` 勾选弹簧（snappy 0.20）；hover 传入 `GlassCheckbox::draw`；Space / Enter（聚焦）切换 |
+| `radio_group` | 抬起命中后按 `layout::radio_option_at`（与 `GlassRadioGroup::draw` 同一行列几何）定位选项写 `binding`（值未变不写） | hover 叶子记录 `NodeState::hover_pos`，渲染时换算 `hovered_idx` 高亮所在选项；`.horizontal(true)` 等宽槽 |
+| `stepper` | 按下按 `layout::stepper_side_at`（与 `GlassStepper::draw` 同一胶囊半区）记录 `stepper_press` 并 `PressFeedback::press()`；抬起仍在同一半区 → 值 ± `step` 后 clamp 到 `[min, max]` 写入（越界 / 值未变不写）；松手在节点外不改值 | `WidgetState::Stepper(PressFeedback)` 按压缩放 + 按压面纱；到达边界时对应侧图标置灰（`minus_enabled / plus_enabled`） |
+| `progress` / `progress_ring` | 非交互（默认不可命中、不在 Tab 序） | `WidgetState::Progress { spring, params }`：带 `.animation(spec)` 时值变化走弹簧（`tick` 步进并请求帧），否则每次重建直接吸附；`settle_animations` 落定 |
+| `gauge` / 图表族 | 非交互（默认不可命中、不在 Tab 序） | 纯绘制：数值 / 数据变化随重建即时更新（`gauge` 无弹簧；图表数据在构造时把非有限值归零，渲染时再防御性清洗） |
+| `disclosure` 折叠头 | 抬起命中 → `binding.set(!get)`；聚焦后 Space / Enter 同样切换（内容子树为普通节点，照常命中 / 聚焦） | `body` 读取绑定订阅重建：展开时内容节点新建 → `.transition` 入场（opacity 0 / +10dp → 1 / 0）；收起时作为 ghost 淡出（`settle_animations` 释放）；chevron 随 `binding` 在右 / 下之间切换 |
 | `search_field` | 点击任意位置按 `SearchFieldFrame::text_rect` 文本区定位光标（同 `text_field`，命中按当前 `h_scroll` 偏移换算）；按下拖动扩选、双击选词、三击全选；点击尾部清除按钮调用 `SearchFieldFrame::handle_clear_click`。**长文本横向滚动**：`GlassSearchField` 绘制文本 / 选区 / preedit 下划线 / 光标时统一左移 `TextInputState::h_scroll` 并用 `PushAxisAlignedClip` 裁剪到文本区，搜索图标 / placeholder / 清除钮位置不变；偏移由运行时 `clamp_input_hscroll` 经纯函数 `glass_ui::h_scroll_to_keep_caret` 维护（光标始终可见、不越过文本末尾） | 清除后同步写回绑定；`t.h_scroll` 随编辑 / 光标移动 / 点击更新 |
 | `text_field` / `secure_field` | **单击任意位置** → 光标落到点击处字符间隙（DirectWrite 前缀度量 / 无引擎 `TextMeasure`）；**按下拖动** → 以按下点为锚点扩选（拖出控件仍跟踪），松手保留选区；**双击** → 按词选中（`word_range_at`：CJK 单字 / 拉丁数字下划线成串 / 词内 `'` `’` `-` 归属；`secure_field` 按 `•` 掩码显示）；点击选区外重定位光标并清选区；输入 / Backspace 替换选区；Esc 失焦。选区**聚焦时**由 glass-ui 绘制，**失焦后**由运行时以较淡 accent（×0.7 系数）继续绘制 | `InputSession` 路由 `WM_CHAR`、方向键 / Home / End / Backspace / Delete、Ctrl+A/C/X/V、`TextInputState` 光标闪烁；长文本超出文本区时单行输入框按 `h_scroll` 横向滚动保持光标可见（`h_scroll_to_keep_caret`；`search_field` 由 glass-ui 按同一偏移绘制并裁剪）；**三击**全选（`text_editor` 三击选逻辑行） |
 | `.alert` 按钮 | 按下记录 `alert_pressed`（同时把焦点移到该按钮），抬起仍在同一按钮内 → 先 `on_action` 再 `on_dismiss`；Esc / Enter 见 §3.3 `.alert` | 焦点按钮（打开时的默认按钮索引）绘制 accent 焦点环；背景 scrim 阻断全部命中 |
 | `.on_drag` / `.on_double_click` / `.on_click` / `.on_hover` / `.on_press` | 运行时按逆绘制序 + 裁剪 + enabled 命中；`.on_drag` 按下后捕获指针（Start → Move* → End），位移 > 3dp 抑制点击；`.on_double_click` 由 `double_click` 触发（文本控件同时选词） | 光标移动时 `on_hover(bool)` 仅在状态变化时触发；按钮按压视觉在拖动期间保持到松手 |
 
 **焦点**：Tab / Shift+Tab 在 pre-order 的可聚焦节点（TextInput / Button / IconButton / Toggle /
-Slider / Segmented，或 `.focusable(true)`）之间循环；`Space` / `Enter` 激活按钮与切换开关；
-`Esc` 取消文本焦点。点击不可聚焦区域会清除焦点。焦点绑定的节点 id 经 keyed diff 保持稳定。
+Slider / Segmented / **Picker / Checkbox / Disclosure 折叠头**，或 `.focusable(true)`）之间循环；`Space` / `Enter`
+激活按钮、切换开关 / 复选框，聚焦 Picker 时打开弹层、聚焦折叠头时展开 / 收起；`radio_group` / `stepper`
+默认不进 Tab 序（纯指针控件，可显式 `.focusable(true)`）。`Esc` 取消文本焦点、关闭打开的 picker 弹层。
+点击不可聚焦区域会清除焦点。焦点绑定的节点 id 经 keyed diff 保持稳定。
 
 **IME**：`ime_start / ime_composition / ime_end` 直接转发到聚焦文本控件的 `InputSession`，
 `read_ime_comp_str` / `read_ime_result_str` 解析 preedit 与提交；`sync_ime_candidate(hwnd)` 在每帧
@@ -760,6 +793,43 @@ Slider / Segmented，或 `.focusable(true)`）之间循环；`Space` / `Enter` �
 - **IME preedit 选区对齐**：`glass_ui::map_selection_over_preedit(sel, cursor, preedit_len, value_len)` 把选区索引映射到含 preedit 的显示串（插入点之后右移 preedit 宽度、夹取到显示长度），单行框与 `text_editor` 选区矩形共用。
 - **demo 使用 `scroll_view`**：主示例任务列表放进 `scroll_view(...).flex(1.0)`（滚动 / 裁剪 / overlay thumb 在任务溢出时出现；`--click/--type/--wheel` 脚本验证并产出 `glass-view-demo-scroll.png`）。
 
+### 7.1c 本批次已完成（声明式控件补齐 / 组件对齐 SwiftUI 27，2026-12-31）
+
+原缺口：`glass-ui` 已有的 `GlassPicker` / `GlassCheckbox` / `GlassRadioGroup` / `GlassStepper` /
+`GlassProgressView` / `GlassGauge` / `GlassBarChart` / `GlassAreaChart` / `GlassDonutChart` /
+`GlassSparkline` 没有声明式封装。本批次全部补齐（`glass_view::prelude` 导出，命名 SwiftUI 风格小写）：
+
+- **表单族**：`picker(binding, options)`（触发器 `GlassPicker::draw_trigger` + 运行时拥有的弹层
+  `GlassPicker::draw_menu_aligned`；`NodeState::picker_open / picker_t` + `Runtime::picker_{hover,cursor,pressed}`；
+  命中 / 悬停 / 键盘 / 外部点击吞掉 / Esc / 禁用清理都在运行时；`Runtime::picker_menu_rect / picker_menu_rows /
+  picker_menu_open / picker_open_id` 可查询）、`checkbox(binding, label)`（`GlassCheckbox::draw` +
+  `WidgetState::Checkbox(SpringValue)` 勾选弹簧）、`radio_group(binding, options)`（`GlassRadioGroup::draw` +
+  `NodeState::hover_pos` 选项 hover 高亮；`.horizontal(true)` 复用 `.horizontal` 修饰符）、
+  `stepper(binding, range, step)`（`GlassStepper::draw` + `WidgetState::Stepper(PressFeedback)`；半区命中
+  `layout::stepper_side_at` 与绘制同一几何；clamp / 边界置灰）。
+- **进度 / 仪表**：`progress(value)`（`GlassProgressView::draw_linear`，`.label("…")` 标题 + 百分比行）、
+  `progress_ring(value, size)`（`draw_ring`）、`gauge(value)`（`GlassGauge::draw`，`layout::gauge_metrics`
+  纯几何）。`progress*` 在 `.animation(spec)` 时数值变化走 `WidgetState::Progress { spring, params }` 弹簧
+  （`tick` 步进、`settle_animations` 落定），无 `.animation` 直接吸附。
+- **图表族**：`bar_chart`（`draw_signed`，带 0 基线的正负柱）、`area_chart`（`draw`）、`donut_chart`（`draw` +
+  6 色 palette）、`sparkline`（`GlassSparkline::draw`）；构造时非有限样本归零，空 / 单值 / 负数 / 全零 / NaN
+  均在 `tests/widgets.rs::degenerate_*` 覆盖（不 panic，尺寸不变）。`.fg(color)` 改数据色。
+- **DisclosureGroup**：`disclosure(title, binding, content)` = 新 `ElementKind::DisclosureHeader`（可点击 /
+  可聚焦 / hover / chevron 朝向，`Space` / `Enter` 切换）+ `if_else(binding.get(), content, 空)`：
+  `content` 仅展开时构建，入场经 `.transition` 淡入上浮，收起时作为 ghost 淡出（复用既有退出过渡）。
+- **命中 / 焦点 / UIA**：`HitTarget::{PickerItem, PickerBlocked}`；picker 弹层在 `resolve_hit` 中最先判定
+  （高于 `OverlayRoot` 浮层）；`node_interactive` 增加 Picker / Checkbox / RadioGroup / Stepper /
+  DisclosureHeader，`node_focusable` 增加 Picker / Checkbox / DisclosureHeader；`uia_control_type` 粗映射
+  Picker / RadioGroup / Stepper / DisclosureHeader → Button、Checkbox → CheckBox，`uia_node_name` 取
+  选中选项 / label / 标题 / stepper 数值。
+- **禁用态**：所有无原生 disabled 参数的叶子控件在 `.enabled(false)` 时跳过命中（`eff_enabled`）并在绘制后
+  叠一层窗口底色蒙层（`draw_disabled_veil`，60% 透明度）弱化；`DisclosureHeader` 直接使用弱化配色。
+- **纯几何**：`layout::{radio_cells, radio_option_at, stepper_buttons, stepper_side_at,
+  format_stepper_value, stepper_text, gauge_metrics, picker_menu_frame, unit_value}` 与
+  `layout::*_W / *_H` 固有尺寸常量，无 GPU 可断言。
+- **测试 / 示例**：`tests/widgets.rs` 14 项；`glass-view-demo/src/bin/glass-view-widgets.rs`（浅 / 暗 / alt /
+  picker 展开截图）。文档 §3.2 / §3.6 / §4 / §6 / §9 / §10 同步。
+
 ### 7.2 仍未实现 / 已知限制（不静默省略）
 
 1. **UIA 覆盖边界**：root provider 与子 fragment 已实现并经真实 `IUIAutomation` 客户端验证（Name / ControlType / BoundingRectangle；子 fragment 经 COM `Navigate` 读取）。仍**未覆盖**：
@@ -770,6 +840,29 @@ Slider / Segmented，或 `.focusable(true)`）之间循环；`Space` / `Enter` �
 4. **窗口外壳（`window_shell`）—— 实时液态镜头**：`SidebarLiquid` 只在**交互式宿主**里启用，且需要 `engine.sidebar_liquid_ready` 就绪（依赖显示器捕获 + 独立 GpuLens 交换链，与 `glass-demo` 同一套）；`--shot`、headless / 测试、以及镜头尚未就绪或捕获不可用时，侧栏自动使用 `SidebarSurface::Solid`（macOS 实底 `#ECEEF2` / `#15161A`）——视觉上仍是"贴边、通高、浓玻璃"，但没有实时折射；Veil（75–85% 浓 tint）只在实时镜头之上叠加。未对真实交互窗口的实时透镜做自动化截图断言（本仓库的环境只能用 `--shot` 验证 Solid 路径）。
 5. **窗口外壳 —— 侧栏内容不是树节点**：导航行 / 品牌 / footer 由运行时按 `SidebarSpec` 用 `GlassSidebar` 绘制，**不**进入 Element 树：没有各自的 `key` / `rect_of_key`、不参与 Tab 焦点遍历、不出现在 `Runtime::uia_nodes()`（UIA 子 fragment）里；hover / 选中 / 滚动都是运行时状态。`window_shell` 的 detail 子树照常有完整节点能力。一个树只支持一个 `window_shell`（取首个）。
 6. **窗口外壳 —— 侧栏滚动与细节**：侧栏只支持滚轮滚动（弹簧偏移，`sidebar_scroll_offset` 可查），没有可拖拽的 overlay thumb，也不支持拖拽滚动；侧栏行计数 badge 宽度在绘制时用 `TextMeasure` 量，不参与布局。detail 的标题栏需由应用自己在顶部留出 52dp（官方模板用 `.height(52.0)` 的 hstack），侧栏折叠后 chrome 位于窗口左上角 x ≤ 124dp，应用用 `Cx::sidebar_collapsed()` 决定是否加前导缩进；`Cx::sidebar_collapsed()` 只反映"目标折叠态"，不反映弹簧中间值。折叠侧栏的中途宽度下导航行仍按当前宽度绘制（极窄时文字被裁），不单独做淡出。
+7. **`picker` 弹层细节**：几何沿用 `GlassPicker::menu_frame` 的 macOS 锚定语义——选中行对齐触发器中心，
+   **不做窗口边缘夹取**：选中项靠后（或触发器靠近窗口顶部）时菜单会向上伸出视口，伸出部分的选项行看得见
+   但点在窗口外（与 `GlassPicker` 原语义一致，不做翻转 / 滚动）。弹层选项为静态 `&[&str]`：不支持图标、
+   快捷键、分隔线、分组、多选或动态增删；弹层打开时它在命中排序上**高于** `OverlayRoot` 浮层（若同时还有
+   `.menu` / `.popover` / `.alert` 打开，点击先被 picker 弹层消费，直到它关闭）。`picker` 触发器宽度默认
+   按最宽选项测量（选项变化时宽度可能变）；`.enabled(false)` 或节点被移除时弹层在同步阶段自动关闭。
+8. **图表族**：只封装数据绘制——**没有**坐标轴 / 刻度 / 网格 / 图例 / tooltip / 选中高亮 / 缩放交互；`.label("…")`
+   对图表不生效（`glass-ui` 图表 draw 无标题参数，标题请用相邻 `text(..)`）。`donut_chart` palette 固定 6 色循环
+   （`.fg` 只改首色）；`area_chart` / `sparkline` 的非有限样本被按 `0.0` 处理（不是断线）；全等值数据压缩为
+   底部平线；`bar_chart` 空 / 全零不绘制任何柱（保留空白占位）。
+9. **`gauge` / `progress` 动画**：`gauge` 无弹簧（数值变化随重建即时更新）；`progress` / `progress_ring` 仅在
+   带 `.animation(spec)` 时对数值做弹簧（无 `.animation` 时直接吸附）；`checkbox` 勾选弹簧固定 snappy(0.20)，
+   不受 `.animation(..)` 影响（`.animation` 仍作用于该节点的 opacity / offset / scale）。三者与图表默认
+   **不进入 Tab 序**、不可点击；`radio_group` / `stepper` 同样默认不进 Tab 序（可显式 `.focusable(true)`）。
+   UIA 仅粗映射 ControlType（无 RangeValue / Selection / Toggle pattern，见 §7.2 第 1 条）。
+10. **`.enabled(false)` 弱化方式**：除 `button / icon_button / toggle / slider / segmented / 输入框`（glass-ui 原生
+    enabled 参数）外，新控件没有原生 disabled 绘制参数——禁用时跳过命中 / 焦点，并在绘制结果上叠一层 60%
+    窗口底色蒙层（`draw_disabled_veil`），不是重新着色的真正 disabled 主题色；在深色玻璃面板上表现为一条
+    较暗的圆角底色带（可在截图 `glass-view-widgets-dark.png` 的「离线模式」复选框中看到）。
+11. **`disclosure`**：`content` 是 `FnOnce`，在 `disclosure(..)` 被调用的那次 `body` 里**读取 `binding`** 决定是否
+    构建（因此必须在 `body` 中使用才会订阅 / 重建）；若 `content` 返回的是 `Group`（`if_else` / `optional` /
+    `for_each` 的返回值），`.transition` 无法挂到被透明展开的子节点上——展开 / 收起仍正常，只是没有淡入淡出
+    过渡。折叠头不提供 summary / accent 色 / 禁用态参数（可用外层 `.enabled(false)` 弱化整个分组）。
 
 ---
 
@@ -883,6 +976,25 @@ Slider / Segmented，或 `.focusable(true)`）之间循环；`Space` / `Enter` �
 | --- | --- |
 | `uia_client_reads_root_and_child_fragments` | 独立 UI 线程创建 Win32 窗口并安装 `glass_view::uia` provider；测试线程 `CoCreateInstance(CUIAutomation)` → `ElementFromHandle(hwnd)` → `CurrentName` = 窗口标题、`CurrentControlType` = `Window`(50032)、`CurrentBoundingRectangle` = `GetWindowRect`；子 fragment 经 `IRawElementProviderFragment::Navigate(FirstChild)` 读 `Name="OK Button"` / `ControlType=Button`(50000) / `BoundingRectangle` |
 
+`windows/glass-view/tests/widgets.rs`（声明式控件补齐批次，新增 14 项）：
+
+| 测试 | 覆盖 |
+| --- | --- |
+| `layout_form_controls_intrinsic_sizes` | 纯布局：picker `max(120, 最宽选项+52)×32`（长选项加宽）、checkbox `(16+9+文字宽)×24`、纵向 radio `(22+4+最宽)×(n*24+(n-1)*6)`、横向 radio 每槽 `max(44, 26+选项宽)×24`、stepper `150×32`（长 `.label` 加宽为 `标签宽+26+78+12`） |
+| `layout_data_controls_and_disclosure_intrinsic_sizes` | 纯布局：progress `200×14` / 带标签 `200×32`、ring `size×size`（NaN→44）、gauge `120×104`、bar/area `180×110`、donut `110×110`、sparkline `90×28`；disclosure 折叠仅 30dp 折叠头（宽 `标题宽+48`）、展开为 `30+6+内容高` 且旧内容节点被透明展开不残留空节点 |
+| `form_layout_rects_match_intrinsic_sizes` | FormApp 全控件在 VStack（Stretch）中的最终 Rect：Stretch 控件拉满 400dp 内容宽、stepper / ring / gauge / donut / sparkline 保持固有宽，折叠 disclosure 无 `disc-body` 节点 |
+| `picker_click_opens_selects_closes_and_esc_swallows` | 点击触发器 → `picker_menu_open`、`picker_menu_rect` = `GlassPicker::menu_frame` 几何（宽 `max(触发宽,164)`、高 `n*32+12`、选中行居中）、`picker_menu_rows` 3 行；hover + 点第 3 行 → `pick=2` 并关闭；重开时选中行对齐触发器中心（base.y=-60 / 第 3 行回到触发器位置）；弹层外 `hit_test=None`、点 radio 位置被吞掉（radio / 外部按钮不变、焦点清空）；Esc 关闭不改值；关闭后外部按钮恢复可点 |
+| `picker_keyboard_arrows_enter_space_and_tab` | 点击触发器聚焦并打开；↓↓↑ 光标（0→1→2→1）、Tab 被吞掉、Enter 选中光标行（1）并关闭；Esc 关闭且焦点留在触发器；关闭态 Space 重新打开、打开态 Space 选中当前项并关闭 |
+| `checkbox_click_whole_row_and_space_toggle_binding` | 点击 label 区 / 拉满行最右缘均切换（整行可点）、点击即聚焦；Space / Enter 切换绑定 |
+| `radio_group_click_selects_option_and_hover_tracks_pointer` | 点击各行（含拉满行最右缘）写 `binding`；指针经过选项 hover 不改变值；行间隙点击不改值 |
+| `stepper_plus_minus_clamps_to_range_and_ignores_value_area` | `+` 9→10、最大值再点仍 10（clamp）、`-` 回 9；左侧数值区点击不改值；下界 0 再 `-` 仍 0、`+` → 1 |
+| `disabled_controls_ignore_clicks_and_open_picker_closes_when_disabled` | `.enabled(false)` 时 picker / checkbox / radio / stepper 全部 `hit_test=None`、点击不改绑定；重新启用即恢复；**打开的 picker 弹层在触发器被禁用后于下一次同步自动关闭** |
+| `disclosure_click_space_transition_and_collapse` | 点击折叠头展开：折叠头聚焦、`disc-body` 入场首帧 opacity<0.05 且 y 下移 10dp、容器高 30→49；`settle_animations` 后落位 y=866 / opacity=1；再点收起：`disc-body` 移除且成为 ghost、容器回 30，settle 后 ghost 释放；聚焦态 Space 往返切换 |
+| `progress_animation_springs_only_with_animation_modifier_and_settles` | 干净帧 `tick` 返回 false；改值后 `.animation(..)` 的 progress 与 ring 持续请求帧直至弹簧收敛（<400 帧）、无 `.animation` 的 progress 不产生额外帧；布局不受数值影响；`settle_animations` 立即落定 |
+| `degenerate_progress_gauge_and_chart_data_do_not_panic_and_keep_sizes` | progress NaN / >1 / <0、ring size 0→8 / NaN→44、gauge inf、bar 空 / 全零 / 负+NaN、area 单值 / 空 / 全负、donut 空 / 全零 / 负+NaN、sparkline 单值 / 空 / NaN+inf：全部有有限正尺寸、固有尺寸不变、`sync / settle / tick` 不 panic |
+| `explicit_width_height_frame_and_keys_override_intrinsic_sizes` | `.width/.height/.frame` 覆盖 picker / ring / gauge / chart / spark 固有尺寸；`.label` 的 gauge 与横向 radio；`.fg` 图表色；`.key` 的 `id_of_key / rect_of_key` |
+| `horizontal_radio_group_hit_tests_equal_slots` | `.horizontal(true)` + `.width(120)`：两个 60dp 等宽槽分别命中 0 / 1，行外点击不改值 |
+
 `glass-ui` 单元（新增）：`input::session_tests::h_scroll_keeps_caret_visible_and_never_overscrolls`（`h_scroll_to_keep_caret`：文本放得下为 0、末尾光标贴右缘内 2dp、不超过 `text_w - box_w`、左移回滚、保持当前偏移、NaN / 退化夹取）、`input::session_tests::preedit_selection_maps_past_inserted_composition`（`map_selection_over_preedit`：插入点后右移 preedit 宽、点前不变、反向范围升序、越界夹到显示长度、光标在末尾时全选不含 preedit）。
 
 `glass-ui` 单元：`input::session_tests::word_range_splits_cjk_and_latin_runs_with_connectors`（`中文abc`、`a-b` / `don't-stop` /
@@ -915,6 +1027,13 @@ Slider / Segmented，或 `.focusable(true)`）之间循环；`Space` / `Enter` �
 > chrome 命中先于标题栏拖拽、detail 事件仍生效、视口 resize 重排、`Cx::sidebar_collapsed` 重跑 body + `ActionCx::toggle_sidebar`）。
 > `glass-view` 单 crate：13 单元 + 22 declarative + 5 finalizer + 17 interaction + 14 limits + 8 polish + 14 shell + 1 uia = **94 项**；
 > 全工作区 `cargo test --workspace --no-fail-fast` = **245 passed / 7 ignored / 0 failed**。
+>
+> 2026-12-31 深夜（声明式控件补齐 / SwiftUI 27 对齐批次）：新增 `glass-view/tests/widgets.rs` 14 项（picker /
+> checkbox / radio_group / stepper / progress / progress_ring / gauge / bar_chart / area_chart / donut_chart /
+> sparkline / disclosure 的布局尺寸、命中、绑定、键盘、禁用、动画与退化数据）。`glass-view` 单 crate：13 单元 +
+> 22 declarative + 5 finalizer + 17 interaction + 14 limits + 8 polish + 1 render_borrows + 14 shell + 1 uia +
+> 14 widgets = **109 项**；全工作区 `cargo test --workspace --no-fail-fast` = **259 passed / 7 ignored / 0 failed**
+> （基线 245 + 14，既有 245 项零退步）。
 
 ---
 
@@ -953,6 +1072,14 @@ Slider / Segmented，或 `.focusable(true)`）之间循环；`Space` / `Enter` �
   `glass-view-limits-drag.png`、`glass-view-limits-selection.png`、`glass-view-limits-alert.png`、`glass-view-search-scroll.png`、
   `glass-view-action-sheet.png`、`glass-view-triple-click.png`、`glass-view-limits-scroll.png`、`glass-view-limits-dark.png`、
   `glass-view-limits-toast.png`（三击选行：`--preset text --click 78,223 --click 78,223 --click 78,223`）。
+- **`glass-view-widgets`**（`src/bin/glass-view-widgets.rs`，声明式控件补齐批次）：一页展示全部新控件——
+  左列 `picker`（地图样式，点击触发器展开运行时弹层）/ `checkbox`（含一个 `.enabled(false)` 离线项，蒙层弱化）/
+  `radio_group`（路线偏好）/ 两个 `stepper`（带 `.label("缩放")` 的整数步进 + 0.5 步进，展示 `"缩放 12"` / `2.5`）/
+  `disclosure("高级设置")`（展开态内含 checkbox + picker）；右列 `progress`（带标签 + `.animation` 弹簧）/
+  `progress_ring(0.68, 52)` / 两个 `gauge`（电量 72% / 流量 36%）/ `bar_chart` / `area_chart`(.fg 绿) /
+  `donut_chart` / 两条 `sparkline`（`.fg` 蓝 / 琥珀）。`--preset alt`：卫星地图、路线避开收费、缩放 20（`+` 边界置灰）、
+  高级设置折叠、进度 / 仪表换值。截图：`glass-view-widgets.png`（浅色）、`glass-view-widgets-dark.png`、
+  `glass-view-widgets-alt.png`、`glass-view-widgets-picker.png`（`--click 120,200` 打开地图样式弹层：选中行 ✓ 对齐触发器）。
 
 截图命令（在 `windows/` 下）：
 
@@ -984,6 +1111,10 @@ cargo run -p glass-view-demo --bin glass-view-overlays -- --preset editor --key 
 cargo run -p glass-view-demo --bin glass-view-polish -- --preset toast --click 90,143 --click 184,143 --click 272,143 --shot ..\glass-view-toast-kinds.png
 cargo run -p glass-view-demo --bin glass-view-polish -- --preset menu --shot ..\glass-view-menu-rich.png
 cargo run -p glass-view-demo --bin glass-view-polish -- --preset editor --click 300,220 --key Ctrl+A --shot ..\glass-view-editor-selection.png
+cargo run -p glass-view-demo --bin glass-view-widgets -- --shot %TEMP%\glass-view-widgets.png
+cargo run -p glass-view-demo --bin glass-view-widgets -- --dark --shot %TEMP%\glass-view-widgets-dark.png
+cargo run -p glass-view-demo --bin glass-view-widgets -- --preset alt --shot %TEMP%\glass-view-widgets-alt.png
+cargo run -p glass-view-demo --bin glass-view-widgets -- --click 120,200 --shot %TEMP%\glass-view-widgets-picker.png
 ```
 
 ---

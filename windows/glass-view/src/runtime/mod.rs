@@ -381,6 +381,16 @@ pub(crate) enum WidgetState {
     Text(TextInputState),
     Button(PressFeedback),
     IconButton(PressFeedback),
+    /// Checkbox check-mark spring (`0.0` unchecked .. `1.0` checked).
+    Checkbox(SpringValue),
+    /// Stepper `− | +` press feedback (the pressed half lives on `NodeState::stepper_press`).
+    Stepper(PressFeedback),
+    /// Progress bar / ring value spring; only animated when the element carries
+    /// `.animation(..)` (`params = Some`), otherwise the value snaps each rebuild.
+    Progress {
+        spring: SpringValue,
+        params: Option<SpringParams>,
+    },
 }
 
 impl WidgetState {
@@ -397,6 +407,12 @@ impl WidgetState {
                 false
             }
             WidgetState::Button(p) | WidgetState::IconButton(p) => p.step(dt),
+            WidgetState::Checkbox(s) => s.step(dt, SpringParams::snappy(0.20)),
+            WidgetState::Stepper(p) => p.step(dt),
+            WidgetState::Progress { spring, params } => match params {
+                Some(p) => spring.step(dt, *p),
+                None => false,
+            },
         }
     }
 }
@@ -439,6 +455,15 @@ pub(crate) struct NodeState {
     pub focus_req: Option<bool>,
     /// Runtime state of a `window_shell` node (docked sidebar width spring, pill, hover).
     pub shell: Option<ShellState>,
+    /// Pointer position while this node is the hovered leaf (per-option hover feedback for
+    /// `radio_group`; `None` when not hovered).
+    pub hover_pos: Option<(f32, f32)>,
+    /// `picker`: the option popup owned by this trigger is open (at most one node at a time).
+    pub picker_open: bool,
+    /// `picker`: entrance spring progress of the open popup (`0.0` → `1.0`).
+    pub picker_t: SpringValue,
+    /// `stepper`: which half is held down (`Some(0)` minus, `Some(1)` plus).
+    pub stepper_press: Option<usize>,
     pub anim: Anim,
 }
 
@@ -478,6 +503,16 @@ impl NodeState {
             }
             ElementKind::Button(_) => WidgetState::Button(PressFeedback::new()),
             ElementKind::IconButton(_) => WidgetState::IconButton(PressFeedback::new()),
+            ElementKind::Checkbox { binding, .. } => {
+                WidgetState::Checkbox(SpringValue::new(if binding.get() { 1.0 } else { 0.0 }))
+            }
+            ElementKind::Stepper { .. } => WidgetState::Stepper(PressFeedback::new()),
+            ElementKind::Progress { value, .. } | ElementKind::ProgressRing { value, .. } => {
+                let params = node.el.props.animation.map(|s| s.params);
+                let mut spring = SpringValue::new(layout::unit_value(*value));
+                spring.snap(layout::unit_value(*value));
+                WidgetState::Progress { spring, params }
+            }
             _ => WidgetState::None,
         };
         let shell = match &node.el.kind {
@@ -504,12 +539,19 @@ impl NodeState {
             // `None` so a first build with `.focused(true)` counts as a rising edge.
             focus_req: None,
             shell,
+            hover_pos: None,
+            picker_open: false,
+            picker_t: SpringValue::new(0.0),
+            stepper_press: None,
             anim,
         }
     }
 
     fn tick(&mut self, dt: f32, focused_text: bool) -> (bool, bool) {
         let mut active = self.widget.step(dt, focused_text);
+        if self.picker_open {
+            active |= self.picker_t.step(dt, SpringParams::snappy(0.16));
+        }
         let before_scroll = self.scroll.value;
         let before_scroll_x = self.scroll_x.value;
         if !self.scroll.is_settled(0.01) {
@@ -692,6 +734,10 @@ pub struct Runtime {
     /// Hovered / pressed menu row (overlay index, item index).
     pub(crate) menu_hover: Option<(usize, usize)>,
     menu_pressed: Option<(usize, usize)>,
+    /// Hovered / keyboard-cursor / pressed row of the open `picker` popup: `(picker node id, option index)`.
+    pub(crate) picker_hover: Option<(u32, usize)>,
+    pub(crate) picker_cursor: Option<(u32, usize)>,
+    pub(crate) picker_pressed: Option<(u32, usize)>,
     /// Id of the toast whose action button is currently pressed.
     toast_pressed: Option<u64>,
     /// Monotonic id source for `ToastState`.
@@ -769,6 +815,7 @@ mod keys;
 mod text_input;
 mod animation;
 mod layout_pass;
+mod picker;
 mod shell;
 mod uia;
 
@@ -835,6 +882,9 @@ impl Runtime {
             menu_cursor: None,
             menu_hover: None,
             menu_pressed: None,
+            picker_hover: None,
+            picker_cursor: None,
+            picker_pressed: None,
             toast_pressed: None,
             next_toast_id: 1,
             engine: None,
@@ -873,6 +923,7 @@ impl Runtime {
             self.run_layout();
         }
         self.compute_visuals();
+        self.sanitize_pickers();
     }
 
     fn rebuild(&mut self) {
@@ -1151,6 +1202,11 @@ pub(crate) enum HitTarget {
     Node(u32),
     /// A menu row inside overlay `overlay`.
     Menu { overlay: usize, item: usize },
+    /// An option row of the open `picker` popup on node `node`.
+    PickerItem { node: u32, item: usize },
+    /// The open `picker` popup's padding (`dismiss = false`, swallowed) or the area outside
+    /// the popup (`dismiss = true`: clicking closes the picker and is swallowed).
+    PickerBlocked { dismiss: bool },
     /// An alert dialog button inside overlay `overlay` (`button` = display-list index).
     AlertButton { overlay: usize, button: usize },
     /// A traffic-light bead of the window shell (`0` red / `1` yellow / `2` green).
@@ -1196,6 +1252,11 @@ pub(crate) fn node_interactive(node: &Node) -> bool {
                 | ElementKind::Toggle { .. }
                 | ElementKind::Slider { .. }
                 | ElementKind::Segmented { .. }
+                | ElementKind::Picker { .. }
+                | ElementKind::Checkbox { .. }
+                | ElementKind::RadioGroup { .. }
+                | ElementKind::Stepper { .. }
+                | ElementKind::DisclosureHeader { .. }
                 | ElementKind::TextInput { .. }
                 | ElementKind::TextArea { .. }
         )
@@ -1214,6 +1275,9 @@ pub(crate) fn node_focusable(node: &Node) -> bool {
             | ElementKind::Toggle { .. }
             | ElementKind::Slider { .. }
             | ElementKind::Segmented { .. }
+            | ElementKind::Picker { .. }
+            | ElementKind::Checkbox { .. }
+            | ElementKind::DisclosureHeader { .. }
     )
 }
 

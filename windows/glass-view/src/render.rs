@@ -31,18 +31,21 @@ use std::collections::HashMap;
 use glass_core::{ColorF, GlassSurfaceRole, Rect};
 use glass_ui::{
     d2d_session, draw_icon, fill_rect, fill_rrect, measure_text_weighted, rounded_clip,
-    stroke_rrect, ButtonContentAlign, ButtonOptions, FontWeight, GlassButton, GlassCard,
-    GlassContext, GlassIconButton, GlassPanel, GlassPanelOptions, GlassSearchField,
-    GlassSecureField, GlassTextField, GlassToast, Icon, IconButtonOptions, SearchFieldFrame,
-    SidebarSurface, SidebarToggleCapsule, Text, TextInputState, TrafficLights,
+    stroke_rrect, ButtonContentAlign, ButtonOptions, FontWeight, GlassAreaChart, GlassBarChart,
+    GlassButton, GlassCard, GlassCheckbox, GlassContext, GlassDonutChart, GlassGauge,
+    GlassIconButton, GlassPanel, GlassPanelOptions, GlassPicker, GlassProgressView,
+    GlassRadioGroup, GlassSearchField, GlassSecureField, GlassSparkline, GlassStepper,
+    GlassTextField, GlassToast, Icon, IconButtonOptions, SearchFieldFrame, SidebarSurface,
+    SidebarToggleCapsule, Text, TextInputState, TrafficLights,
 };
 use glass_win::GlassEngine;
 
 use crate::element::{BadgeSpec, Element, ElementKind, OverlayKind, TextAlign};
 use crate::layout::{
     menu_columns, menu_row_rects, BADGE_DOT, BADGE_FONT_SIZE, BADGE_MIN_SIDE, BADGE_PAD_X,
-    EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_PAD_X, EDITOR_PAD_Y, EDITOR_RADIUS,
-    MENU_FONT_SIZE, MENU_ICON_SIZE, MENU_INSET, MENU_SHORTCUT_SIZE,
+    CHECKBOX_H, DISCLOSURE_HEADER_H, EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_PAD_X,
+    EDITOR_PAD_Y, EDITOR_RADIUS, MENU_FONT_SIZE, MENU_ICON_SIZE, MENU_INSET, MENU_SHORTCUT_SIZE,
+    PROGRESS_LABEL_ROW,
 };
 use crate::runtime::{NodeState, Runtime, ToastKind, WidgetState, TOAST_FADE};
 use crate::tree::{Node, OverlayRoot};
@@ -182,6 +185,9 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
                 );
             }
         }
+        // Open `picker` option popup: top-level, above the main tree and the overlay layer
+        // (its geometry comes from the same `GlassPicker::menu_frame` the runtime hits).
+        render_picker_popup(rt, engine, &ctx);
         // The clip stack is balanced by `with_clip` (also on return from overlay content);
         // reset before runtime-drawn tooltip / toast / next frame's page blit.
         engine.clear_clips();
@@ -483,6 +489,116 @@ fn draw_badge_overlay(
     // Capsule straddles the node's top-right corner (2dp overflow each way).
     let rect = Rect::new(anchor.right() - w + 2.0, anchor.y - 2.0, w, h);
     draw_badge_pill(engine, rect, &badge.text, fill_color, alpha);
+}
+
+// ------------------------------------------------------------------ form / data widgets
+
+/// Washes out a control that has no native disabled state (`.enabled(false)`): a translucent
+/// window-background veil painted over the node's visual rect after its content.
+fn draw_disabled_veil(engine: &GlassEngine, ctx: &GlassContext, rect: Rect, radius: f32) {
+    if !rect.w.gt(&0.0) || !rect.h.gt(&0.0) {
+        return;
+    }
+    let bg = ctx.theme.window_bg(ctx.is_dark);
+    draw_solid_block(engine, rect, Some(bg.with_alpha(0.62)), radius, None, 1.0);
+}
+
+/// Donut segment palette: the override colour (or theme accent) first, then five fixed
+/// complementary hues so slices stay distinguishable in both light and dark appearance.
+fn chart_palette(accent: ColorF, first: Option<ColorF>) -> [ColorF; 6] {
+    [
+        first.unwrap_or(accent),
+        ColorF::from_hex(0x22C55E),
+        ColorF::from_hex(0xF59E0B),
+        ColorF::from_hex(0x8B5CF6),
+        ColorF::from_hex(0x0EA5E9),
+        ColorF::from_hex(0xEC4899),
+    ]
+}
+
+/// Copies a chart series with non-finite samples replaced by `0.0`, duplicating a single
+/// sample so line-based charts (`area_chart` / `sparkline`) render a flat line instead of
+/// nothing.
+fn chart_series(values: &[f32], duplicate_single: bool) -> Vec<f32> {
+    let mut out: Vec<f32> = values
+        .iter()
+        .map(|&v| if v.is_finite() { v } else { 0.0 })
+        .collect();
+    if duplicate_single && out.len() == 1 {
+        out.push(out[0]);
+    }
+    out
+}
+
+/// Current animated value of a `Progress` / `ProgressRing` node's value spring.
+fn progress_value_of(states: &HashMap<u32, NodeState>, id: u32) -> f32 {
+    match states.get(&id).map(|s| &s.widget) {
+        Some(WidgetState::Progress { spring, .. }) if spring.value.is_finite() => {
+            spring.value.clamp(0.0, 1.0)
+        }
+        _ => 0.0,
+    }
+}
+
+/// Paints the open `picker` option popup above the main tree and the overlay layer:
+/// `GlassPicker::draw_menu_aligned` anchored to the trigger's visual rect (the selected row
+/// sits on the trigger's centre y), with the hovered / keyboard-cursor row highlighted.
+fn render_picker_popup(rt: &Runtime, engine: &GlassEngine, ctx: &GlassContext) {
+    let Some(id) = rt.open_picker_id() else {
+        return;
+    };
+    let Some(idx) = rt.nodes.iter().position(|n| n.id == id) else {
+        return;
+    };
+    let ElementKind::Picker { binding, options } = &rt.nodes[idx].el.kind else {
+        return;
+    };
+    let Some(st) = rt.states.get(&id) else {
+        return;
+    };
+    let n = options.len();
+    let progress = if st.picker_open {
+        st.picker_t.value.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    if progress <= 0.004 || n == 0 {
+        return;
+    }
+    let anchor = st.visual;
+    let sel = binding.get().min(n - 1);
+    let refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+    let row_of = |r: Option<(u32, usize)>| r.and_then(|(h, i)| (h == id && i < n).then_some(i));
+    let hover_row = row_of(rt.picker_hover).or_else(|| row_of(rt.picker_cursor));
+    // Inherit the nearest `.dark(bool)` on the picker's ancestor chain (the trigger itself
+    // included), matching the local appearance the trigger was painted with.
+    let mut dark: Option<bool> = None;
+    let mut cur = Some(idx);
+    while let Some(p) = cur {
+        if let Some(d) = rt.nodes[p].el.props.dark {
+            dark = Some(d);
+            break;
+        }
+        cur = rt.nodes[p].parent;
+    }
+    let local_ctx;
+    let ctx: &GlassContext = match dark {
+        Some(d) if d != ctx.is_dark => {
+            local_ctx = resolve_dark_ctx(ctx, d);
+            &local_ctx
+        }
+        _ => ctx,
+    };
+    GlassPicker::draw_menu_aligned(
+        engine,
+        ctx,
+        anchor,
+        &refs,
+        sel,
+        hover_row,
+        rt.viewport().1,
+        progress,
+    );
 }
 
 // ------------------------------------------------------------------ multi-line editor
@@ -1727,6 +1843,311 @@ fn render_node(
                 let mut cells = vec![Rect::default(); refs.len()];
                 s.draw(engine, ctx, visual, &refs, &mut cells);
             }
+        }
+        ElementKind::Picker {
+            ref binding,
+            ref options,
+        } => {
+            let n = options.len();
+            let sel = if n == 0 {
+                0
+            } else {
+                binding.get().min(n - 1)
+            };
+            let label = options.get(sel).map(|s| s.as_str()).unwrap_or("");
+            let is_open = enabled
+                && states
+                    .get(&id)
+                    .map(|s| s.picker_open)
+                    .unwrap_or(false);
+            GlassPicker::draw_trigger(engine, ctx, visual, label, is_open, hovered && enabled);
+            if !enabled {
+                let rad = ctx.corner_radius(GlassSurfaceRole::Chrome, visual);
+                draw_disabled_veil(engine, ctx, visual, rad);
+            }
+        }
+        ElementKind::Checkbox { ref label, .. } => {
+            let checked_t = match states.get(&id).map(|s| &s.widget) {
+                Some(WidgetState::Checkbox(s)) => s.value.clamp(0.0, 1.0),
+                _ => 0.0,
+            };
+            let row_y = visual.y + (visual.h - CHECKBOX_H) * 0.5;
+            let _ = GlassCheckbox::draw(
+                engine,
+                ctx,
+                visual.x,
+                row_y,
+                visual.w,
+                label,
+                checked_t,
+                hovered && enabled,
+            );
+            if !enabled {
+                draw_disabled_veil(
+                    engine,
+                    ctx,
+                    Rect::new(visual.x, row_y, visual.w, CHECKBOX_H),
+                    6.0,
+                );
+            }
+        }
+        ElementKind::RadioGroup {
+            ref binding,
+            ref options,
+        } => {
+            let n = options.len();
+            if n > 0 && visual.w > 0.0 && visual.h > 0.0 {
+                let sel = binding.get().min(n - 1);
+                let refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                let hover_idx = if enabled {
+                    states.get(&id).and_then(|s| s.hover_pos).and_then(|(x, y)| {
+                        crate::layout::radio_option_at(visual, n, props.horizontal, x, y)
+                    })
+                } else {
+                    None
+                };
+                let mut cells = vec![Rect::default(); n];
+                GlassRadioGroup::draw(
+                    engine,
+                    ctx,
+                    visual.x,
+                    visual.y,
+                    visual.w,
+                    &refs,
+                    sel,
+                    hover_idx,
+                    props.horizontal,
+                    &mut cells,
+                );
+                if !enabled {
+                    draw_disabled_veil(engine, ctx, visual, 8.0);
+                }
+            }
+        }
+        ElementKind::Stepper {
+            ref binding,
+            min,
+            max,
+            step,
+            ref label,
+        } => {
+            let raw = binding.get();
+            let (min, max, step) = (*min, *max, *step);
+            let (lo, hi) = (min.min(max), min.max(max));
+            let cur = if raw.is_finite() && lo.is_finite() && hi.is_finite() {
+                raw.clamp(lo, hi)
+            } else if lo.is_finite() {
+                lo
+            } else {
+                0.0
+            };
+            let minus_enabled = enabled && lo.is_finite() && cur > lo + 1e-6;
+            let plus_enabled = enabled && hi.is_finite() && cur < hi - 1e-6;
+            let (pressed_side, press_scale) = match states.get(&id) {
+                Some(s) => {
+                    let ps = if enabled { s.stepper_press } else { None };
+                    let scale = match &s.widget {
+                        WidgetState::Stepper(p) if ps.is_some() => p.scale_for_depth(0.07),
+                        _ => 1.0,
+                    };
+                    (ps, scale)
+                }
+                None => (None, 1.0),
+            };
+            let text = crate::layout::stepper_text(cur, step, label.as_deref());
+            let _ = GlassStepper::draw(
+                engine,
+                ctx,
+                visual,
+                &text,
+                minus_enabled,
+                plus_enabled,
+                pressed_side,
+                press_scale,
+            );
+            if !enabled {
+                draw_disabled_veil(engine, ctx, visual, 14.0);
+            }
+        }
+        ElementKind::Progress { ref label, .. } => {
+            let v = progress_value_of(states, id);
+            let pct = format!("{:.0}%", v * 100.0);
+            let (track, lbl) = match label.as_deref().filter(|l| !l.is_empty()) {
+                Some(l) => (
+                    Rect::new(
+                        visual.x,
+                        visual.y + PROGRESS_LABEL_ROW,
+                        visual.w,
+                        (visual.h - PROGRESS_LABEL_ROW).max(1.0),
+                    ),
+                    Some((l, pct.as_str())),
+                ),
+                None => (visual, None),
+            };
+            GlassProgressView::draw_linear(engine, ctx, track, Some(v), 0.0, lbl);
+            if !enabled {
+                draw_disabled_veil(engine, ctx, visual, 6.0);
+            }
+        }
+        ElementKind::ProgressRing { .. } => {
+            let v = progress_value_of(states, id);
+            let side = visual.w.min(visual.h);
+            if side > 0.0 {
+                let stroke_w = (side * 0.13).clamp(3.0, 7.0);
+                let radius = ((side - stroke_w) * 0.5 - 1.0).max(1.0);
+                GlassProgressView::draw_ring(
+                    engine,
+                    ctx,
+                    visual.center_x(),
+                    visual.center_y(),
+                    radius,
+                    stroke_w,
+                    Some(v),
+                    0.0,
+                );
+                if !enabled {
+                    draw_disabled_veil(engine, ctx, visual, side * 0.5);
+                }
+            }
+        }
+        ElementKind::Gauge { value, ref label } => {
+            let v = crate::layout::unit_value(*value);
+            let (cx, cy, radius) = crate::layout::gauge_metrics(visual);
+            let value_label = format!("{:.0}%", v * 100.0);
+            let caption = label.as_deref().unwrap_or("");
+            GlassGauge::draw(engine, ctx, cx, cy, radius, v, &value_label, caption);
+            if !enabled {
+                draw_disabled_veil(engine, ctx, visual, 14.0);
+            }
+        }
+        ElementKind::BarChart {
+            ref values,
+            color,
+        } => {
+            let col = color.unwrap_or(ctx.accent);
+            d2d_session(engine, |e| {
+                GlassBarChart::draw_signed(e, ctx, visual, values, Some(col));
+            });
+            if !enabled {
+                draw_disabled_veil(engine, ctx, visual, 8.0);
+            }
+        }
+        ElementKind::AreaChart {
+            ref values,
+            color,
+        } => {
+            let vals = chart_series(values, true);
+            if vals.len() >= 2 {
+                let col = color.unwrap_or(ctx.accent);
+                d2d_session(engine, |e| {
+                    GlassAreaChart::draw(e, ctx, visual, &vals, Some(col));
+                });
+            }
+            if !enabled {
+                draw_disabled_veil(engine, ctx, visual, 8.0);
+            }
+        }
+        ElementKind::DonutChart {
+            ref values,
+            color,
+        } => {
+            let palette = chart_palette(ctx.accent, *color);
+            let segments: Vec<(f32, ColorF)> = values
+                .iter()
+                .enumerate()
+                .map(|(i, &v)| {
+                    (
+                        if v.is_finite() { v.max(0.0) } else { 0.0 },
+                        palette[i % palette.len()],
+                    )
+                })
+                .collect();
+            let total: f32 = segments.iter().map(|(v, _)| *v).sum();
+            let side = visual.w.min(visual.h);
+            if total > 0.0 && side > 0.0 {
+                let radius = (side * 0.5 - 4.0).max(4.0);
+                let thickness = (side * 0.16).clamp(6.0, 22.0);
+                let (cx, cy) = (visual.center_x(), visual.center_y());
+                d2d_session(engine, |e| {
+                    GlassDonutChart::draw(e, cx, cy, radius, thickness, &segments);
+                });
+            }
+            if !enabled {
+                draw_disabled_veil(engine, ctx, visual, 12.0);
+            }
+        }
+        ElementKind::Sparkline {
+            ref values,
+            color,
+        } => {
+            let vals = chart_series(values, true);
+            if vals.len() >= 2 {
+                let col = color.unwrap_or(ctx.accent);
+                d2d_session(engine, |e| {
+                    GlassSparkline::draw(e, ctx, visual, &vals, Some(col));
+                });
+            }
+            if !enabled {
+                draw_disabled_veil(engine, ctx, visual, 6.0);
+            }
+        }
+        ElementKind::DisclosureHeader {
+            ref title,
+            ref binding,
+        } => {
+            let open = binding.get();
+            let row = Rect::new(visual.x, visual.y, visual.w, visual.h.min(DISCLOSURE_HEADER_H));
+            let radius = 9.0_f32.min(row.h * 0.5);
+            let fill = if hovered && enabled {
+                ctx.subtle_fill()
+            } else if ctx.is_dark {
+                ColorF::rgba(1.0, 1.0, 1.0, 0.04)
+            } else {
+                ColorF::rgba(0.0, 0.0, 0.0, 0.025)
+            };
+            let chev_col = if !enabled {
+                ctx.txt_secondary().with_alpha(0.4)
+            } else if open {
+                ctx.accent
+            } else {
+                ctx.txt_secondary()
+            };
+            let title_col = if enabled {
+                ctx.txt_primary()
+            } else {
+                ctx.txt_secondary().with_alpha(0.55)
+            };
+            let border = ctx.card_border();
+            d2d_session(engine, |e| {
+                fill_rrect(e, row, radius, fill);
+                stroke_rrect(e, row, radius, border, 0.9);
+                if let Ok(b) = e.brush(chev_col) {
+                    draw_icon(
+                        &e.d2d_dc,
+                        &e.d2d_factory,
+                        if open {
+                            Icon::ChevronDown
+                        } else {
+                            Icon::ChevronRight
+                        },
+                        row.x + 14.0,
+                        row.center_y(),
+                        9.5,
+                        1.7,
+                        &b,
+                    );
+                }
+                Text::new(title.clone())
+                    .size(11.5)
+                    .weight(FontWeight::SemiBold)
+                    .color(title_col)
+                    .truncate(true)
+                    .leading()
+                    .draw(
+                        e,
+                        Rect::new(row.x + 28.0, row.y, (row.w - 38.0).max(0.0), row.h),
+                    );
+            });
         }
         ElementKind::TextInput {
             ref placeholder,

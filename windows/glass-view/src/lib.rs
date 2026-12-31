@@ -35,11 +35,12 @@ pub use shell::{
 };
 
 pub use element::{
-    badge, button, card, divider, for_each, hstack, icon, icon_button, if_else, optional, panel,
-    rectangle, scroll_view, search_field, secure_field, segmented, slider, slider_range, spacer,
-    text, text_editor, text_field, toggle, vstack, zstack, ActionSheetOptions, AlertButton,
-    AlertButtonStyle, AlertOptions, DragPhase, Element, KeyEvent, MenuItem, PopoverPlacement,
-    SpringSpec, TextAlign,
+    area_chart, badge, bar_chart, button, card, checkbox, disclosure, divider, donut_chart,
+    for_each, gauge, hstack, icon, icon_button, if_else, optional, panel, picker, progress,
+    progress_ring, radio_group, rectangle, scroll_view, search_field, secure_field, segmented,
+    slider, slider_range, sparkline, spacer, stepper, text, text_editor, text_field, toggle,
+    vstack, zstack, ActionSheetOptions, AlertButton, AlertButtonStyle, AlertOptions, DragPhase,
+    Element, KeyEvent, MenuItem, PopoverPlacement, SpringSpec, TextAlign,
 };
 pub use layout::{
     layout_elements, Align, ApproxTextMeasure, ElementLayout, EngineTextMeasure, FakeTextMeasure,

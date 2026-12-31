@@ -118,6 +118,9 @@ impl Runtime {
                 return;
             }
         }
+        if self.route_picker_key(key) {
+            return;
+        }
         if self.route_menu_key(key) {
             return;
         }
@@ -167,8 +170,14 @@ impl Runtime {
             let on_click_cx = self.nodes[idx].el.props.on_click_cx.clone();
             let on_submit = self.nodes[idx].el.props.on_submit.clone();
             let on_submit_cx = self.nodes[idx].el.props.on_submit_cx.clone();
-            if let ElementKind::Toggle { binding } = kind {
-                binding.set(!binding.get());
+            match kind {
+                ElementKind::Toggle { binding }
+                | ElementKind::Checkbox { binding, .. }
+                | ElementKind::DisclosureHeader { binding, .. } => {
+                    binding.set(!binding.get());
+                }
+                ElementKind::Picker { .. } => self.open_picker(id),
+                _ => {}
             }
             self.run_callbacks(on_click, on_click_cx);
             self.run_callbacks(on_submit, on_submit_cx);

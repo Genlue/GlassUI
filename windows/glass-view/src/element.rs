@@ -1,5 +1,6 @@
 //! Declarative element tree: pure data produced by `App::body`, with chainable modifiers.
 
+use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use glass_core::{ColorF, GlassSurfaceRole, SpringParams};
@@ -506,6 +507,74 @@ pub(crate) enum ElementKind {
     Segmented {
         binding: Binding<usize>,
         labels: Vec<String>,
+    },
+    /// Menu-style dropdown picker (`picker(binding, options)`): trigger capsule + runtime
+    /// owned popup option list (open state lives on the runtime node state).
+    Picker {
+        binding: Binding<usize>,
+        options: Vec<String>,
+    },
+    /// Checkbox row (`checkbox(binding, label)`): 16dp box + label; clicking the row toggles.
+    Checkbox {
+        binding: Binding<bool>,
+        label: String,
+    },
+    /// Radio option group (`radio_group(binding, options)`): vertical by default,
+    /// `.horizontal(true)` lays the options out in one row.
+    RadioGroup {
+        binding: Binding<usize>,
+        options: Vec<String>,
+    },
+    /// Numeric stepper (`stepper(binding, range, step)`): `− | +` capsule + value text;
+    /// optional `.label("…")` prefixes the value text.
+    Stepper {
+        binding: Binding<f32>,
+        min: f32,
+        max: f32,
+        step: f32,
+        label: Option<String>,
+    },
+    /// Linear progress bar (`progress(value)`): 0..1, optional `.label("…")` title row.
+    Progress {
+        value: f32,
+        label: Option<String>,
+    },
+    /// Circular ring progress (`progress_ring(value, size)`): 0..1, intrinsic `size × size`.
+    ProgressRing {
+        value: f32,
+        size: f32,
+    },
+    /// Semicircular gauge (`gauge(value)`): 0..1, centre percentage readout, optional
+    /// `.label("…")` caption.
+    Gauge {
+        value: f32,
+        label: Option<String>,
+    },
+    /// Vertical bar chart (`bar_chart(&[f32])`): signed columns around a shared zero baseline.
+    BarChart {
+        values: Vec<f32>,
+        color: Option<ColorF>,
+    },
+    /// Filled line / area chart (`area_chart(&[f32])`).
+    AreaChart {
+        values: Vec<f32>,
+        color: Option<ColorF>,
+    },
+    /// Donut chart (`donut_chart(&[f32])`): segments proportional to the values.
+    DonutChart {
+        values: Vec<f32>,
+        color: Option<ColorF>,
+    },
+    /// Minimal sparkline curve (`sparkline(&[f32])`).
+    Sparkline {
+        values: Vec<f32>,
+        color: Option<ColorF>,
+    },
+    /// Disclosure row header (`disclosure(..)`): chevron + title; click / Space toggles the
+    /// `bool` binding that decides whether the content subtree is present.
+    DisclosureHeader {
+        title: String,
+        binding: Binding<bool>,
     },
     TextInput {
         binding: Binding<String>,
@@ -1061,7 +1130,9 @@ impl Element {
 
     /// Foreground colour: text / icon colour; **fill colour for `rectangle()`**; line colour
     /// for `divider()`; capsule colour for the `badge(label)` element (white label text is
-    /// unchanged; `.tint(color)` is an alias for badges).
+    /// unchanged; `.tint(color)` is an alias for badges). For the chart family
+    /// (`bar_chart / area_chart / donut_chart / sparkline`) `.fg(color)` overrides the
+    /// default accent data colour.
     pub fn fg(mut self, color: ColorF) -> Self {
         match &mut self.kind {
             ElementKind::Text(t) => t.color = Some(color),
@@ -1069,6 +1140,10 @@ impl Element {
             ElementKind::Shape(s) => s.fill = Some(color),
             ElementKind::Divider(d) => d.color = Some(color),
             ElementKind::Badge(b) => b.color = Some(color),
+            ElementKind::BarChart { color: c, .. }
+            | ElementKind::AreaChart { color: c, .. }
+            | ElementKind::DonutChart { color: c, .. }
+            | ElementKind::Sparkline { color: c, .. } => *c = Some(color),
             _ => {}
         }
         self
@@ -1296,10 +1371,16 @@ impl Element {
         self
     }
 
-    /// Optional label for sliders (draws title + formatted value above the track).
+    /// Optional label: `slider` / `stepper` (title drawn left of the value / track),
+    /// `progress` (title + percentage row above the bar) and `gauge` (small caption under
+    /// the centre value).
     pub fn label(mut self, text: impl Into<String>) -> Self {
-        if let ElementKind::Slider { label, .. } = &mut self.kind {
-            *label = Some(text.into());
+        match &mut self.kind {
+            ElementKind::Slider { label, .. }
+            | ElementKind::Stepper { label, .. }
+            | ElementKind::Progress { label, .. }
+            | ElementKind::Gauge { label, .. } => *label = Some(text.into()),
+            _ => {}
         }
         self
     }
@@ -1476,6 +1557,175 @@ pub fn segmented(labels: &[&str], binding: impl Into<Binding<usize>>) -> Element
         binding: binding.into(),
         labels: labels.iter().map(|s| s.to_string()).collect(),
     })
+}
+
+/// Menu-style dropdown picker (SwiftUI `Picker` with `.menu` style) bound two-way to the
+/// selected option index.
+///
+/// - Trigger: `GlassPicker::draw_trigger` capsule showing the current option + chevron;
+///   intrinsic size `(max(120, widest option + 52), 32)`; Stretch stacks span it across the
+///   content width, `.width(..)` overrides.
+/// - Clicking the trigger opens a runtime-drawn glass option menu
+///   (`GlassPicker::draw_menu_aligned`): the selected row sits on the trigger's vertical
+///   centre with a ✓; hovering / ↑ ↓ highlights rows; clicking a row (or Enter) writes
+///   `binding` and closes; clicking outside / the trigger / Esc closes.
+/// - `.enabled(false)` skips hit-testing and washes the trigger out.
+pub fn picker(binding: impl Into<Binding<usize>>, options: &[&str]) -> Element {
+    Element::new(ElementKind::Picker {
+        binding: binding.into(),
+        options: options.iter().map(|s| s.to_string()).collect(),
+    })
+}
+
+/// Checkbox row (SwiftUI `Toggle(..).toggleStyle(.checkbox)`): 16dp box + label drawn by
+/// `GlassCheckbox::draw`, height 24dp, intrinsic width `25 + label width` (Stretch stacks
+/// span the full row so the whole row is clickable). Clicking anywhere on the row toggles
+/// `binding`; the check mark springs in / out; focusable with Space / Enter toggling.
+pub fn checkbox(binding: impl Into<Binding<bool>>, label: &str) -> Element {
+    Element::new(ElementKind::Checkbox {
+        binding: binding.into(),
+        label: label.to_string(),
+    })
+}
+
+/// Radio option group (SwiftUI `Picker` with `.radioGroup` style) bound two-way to the
+/// selected option index. Reuses `GlassRadioGroup::draw`.
+///
+/// - Vertical by default: each row 24dp tall, 6dp gap, intrinsic width
+///   `26 + widest option`, height `n * 24 + (n - 1) * 6`.
+/// - `.horizontal(true)` lays the options out in one 24dp row (each slot `max(44, 26 +
+///   label)` wide).
+/// - Clicking an option selects it; the option under the pointer is hover-highlighted.
+pub fn radio_group(binding: impl Into<Binding<usize>>, options: &[&str]) -> Element {
+    Element::new(ElementKind::RadioGroup {
+        binding: binding.into(),
+        options: options.iter().map(|s| s.to_string()).collect(),
+    })
+}
+
+/// Numeric stepper (SwiftUI `Stepper`) bound two-way to an `f32`: reuses `GlassStepper`
+/// (`− | +` capsule right-aligned, value text on the left). Clicking `−` / `+` adds /
+/// subtracts `step` and clamps into `range`; the button is passed `minus_enabled` /
+/// `plus_enabled` (muted at the bounds). Optional `.label("…")` prefixes the value text
+/// (`"数量  3"`). Intrinsic size `(150, 32)` (label widens it).
+pub fn stepper(
+    binding: impl Into<Binding<f32>>,
+    range: RangeInclusive<f32>,
+    step: f32,
+) -> Element {
+    let (a, b) = range.into_inner();
+    Element::new(ElementKind::Stepper {
+        binding: binding.into(),
+        min: a.min(b),
+        max: a.max(b),
+        step,
+        label: None,
+    })
+}
+
+/// Determinate linear progress bar (`GlassProgressView::draw_linear`), `value` in `0..=1`
+/// (clamped; NaN → 0). Intrinsic `(200, 14)`; Stretch stacks span it across the content
+/// width. `.label("…")` adds a title + percentage row above the bar and raises the
+/// intrinsic height to 32dp. With `.animation(spec)` the bar springs to a changed value.
+pub fn progress(value: f32) -> Element {
+    Element::new(ElementKind::Progress { value, label: None })
+}
+
+/// Determinate circular progress ring (`GlassProgressView::draw_ring`), `value` in `0..=1`
+/// (clamped; NaN → 0). Intrinsic `size × size` (`size` clamped to `8..=512`, default 44 when
+/// not finite). With `.animation(spec)` the arc springs to a changed value.
+pub fn progress_ring(value: f32, size: f32) -> Element {
+    let size = if size.is_finite() {
+        size.clamp(8.0, 512.0)
+    } else {
+        44.0
+    };
+    Element::new(ElementKind::ProgressRing { value, size })
+}
+
+/// Semicircular gauge (`GlassGauge::draw`), `value` in `0..=1` (clamped): 270° accent arc
+/// with a centre percentage readout; `.label("…")` adds a small caption under the value.
+/// Intrinsic `(120, 104)`; `.width / .height` resize (the arc radius follows the rect).
+pub fn gauge(value: f32) -> Element {
+    Element::new(ElementKind::Gauge { value, label: None })
+}
+
+/// Vertical bar chart (`GlassBarChart::draw_signed`): signed columns share a zero baseline
+/// (positive up, negative down). Intrinsic `(180, 110)`; Stretch stacks span the width.
+/// Empty / all-zero data draws nothing; non-finite samples are treated as 0. `.fg(color)`
+/// overrides the accent data colour.
+pub fn bar_chart(values: &[f32]) -> Element {
+    Element::new(ElementKind::BarChart {
+        values: sanitize_series(values),
+        color: None,
+    })
+}
+
+/// Filled area + line chart (`GlassAreaChart::draw`). Intrinsic `(180, 110)`; Stretch
+/// stacks span the width. A single sample is repeated so the line renders flat; empty data
+/// draws nothing; non-finite samples are treated as 0. `.fg(color)` overrides the accent.
+pub fn area_chart(values: &[f32]) -> Element {
+    Element::new(ElementKind::AreaChart {
+        values: sanitize_series(values),
+        color: None,
+    })
+}
+
+/// Donut chart (`GlassDonutChart::draw`): segments proportional to the positive values
+/// (negative / non-finite samples treated as 0; all-zero draws nothing). Intrinsic
+/// `(110, 110)`; `.width / .height` resize (radius follows the smaller side). `.fg(color)`
+/// overrides the first palette colour (the rest stay on the accent-derived palette).
+pub fn donut_chart(values: &[f32]) -> Element {
+    Element::new(ElementKind::DonutChart {
+        values: sanitize_series(values),
+        color: None,
+    })
+}
+
+/// Minimal sparkline curve (`GlassSparkline::draw`) with a highlighted terminal dot.
+/// Intrinsic `(90, 28)`. A single sample is repeated so it renders as a flat line; empty
+/// data draws nothing; non-finite samples are treated as 0. `.fg(color)` overrides accent.
+pub fn sparkline(values: &[f32]) -> Element {
+    Element::new(ElementKind::Sparkline {
+        values: sanitize_series(values),
+        color: None,
+    })
+}
+
+/// Normalises chart input: non-finite samples become `0.0`.
+fn sanitize_series(values: &[f32]) -> Vec<f32> {
+    values
+        .iter()
+        .map(|&v| if v.is_finite() { v } else { 0.0 })
+        .collect()
+}
+
+/// Collapsible disclosure section (SwiftUI `DisclosureGroup(title:isExpanded:) { content }`).
+///
+/// Returns a `VStack(spacing: 6)` of:
+/// 1. a clickable / focusable header row (30dp tall, chevron + title, hover highlight)
+///    bound to `binding` — click or Space / Enter toggles it;
+/// 2. the `content` subtree, present only while `binding` reads `true`: it enters with a
+///    fade + rise `.transition(..)` and, removed on collapse, fades out as a ghost.
+///
+/// The binding is read while building, so the app's `body` subscribes and re-runs on toggle.
+pub fn disclosure(
+    title: impl Into<String>,
+    binding: impl Into<Binding<bool>>,
+    content: impl FnOnce() -> Element,
+) -> Element {
+    let binding = binding.into();
+    let open = binding.get();
+    let header = Element::new(ElementKind::DisclosureHeader {
+        title: title.into(),
+        binding: binding.clone(),
+    });
+    let body = if_else(
+        open,
+        || content().transition(SpringSpec::snappy(0.24)),
+        || Element::new(ElementKind::Group),
+    );
+    vstack(vec![header, body]).spacing(6.0)
 }
 
 /// Plain text field bound two-way to a `String`.

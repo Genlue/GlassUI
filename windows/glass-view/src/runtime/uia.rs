@@ -102,10 +102,14 @@ impl Runtime {
 fn uia_control_type(kind: &ElementKind, keyed: bool) -> Option<i32> {
     use crate::uia::control_types as ct;
     let t = match kind {
-        ElementKind::Button(_) | ElementKind::IconButton(_) | ElementKind::Segmented { .. } => {
-            ct::BUTTON
-        }
-        ElementKind::Toggle { .. } => ct::CHECKBOX,
+        ElementKind::Button(_)
+        | ElementKind::IconButton(_)
+        | ElementKind::Segmented { .. }
+        | ElementKind::Picker { .. }
+        | ElementKind::RadioGroup { .. }
+        | ElementKind::Stepper { .. }
+        | ElementKind::DisclosureHeader { .. } => ct::BUTTON,
+        ElementKind::Toggle { .. } | ElementKind::Checkbox { .. } => ct::CHECKBOX,
         ElementKind::Slider { .. } => ct::SLIDER,
         ElementKind::TextInput { .. } | ElementKind::TextArea { .. } => ct::EDIT,
         ElementKind::Text(t) if !t.content.trim().is_empty() => ct::TEXT,
@@ -144,6 +148,26 @@ fn uia_node_name(node: &Node, st: &NodeState) -> Option<String> {
         ElementKind::Slider { label, .. } => {
             label.clone().filter(|s| !s.is_empty()).or_else(|| node.el.key.clone())
         }
+        ElementKind::Checkbox { label, .. } | ElementKind::DisclosureHeader { title: label, .. } => {
+            if label.is_empty() {
+                node.el.key.clone()
+            } else {
+                Some(label.clone())
+            }
+        }
+        ElementKind::Picker { binding, options } | ElementKind::RadioGroup { binding, options } => {
+            let sel = super::picker::picker_selected(binding, options.len());
+            options
+                .get(sel)
+                .cloned()
+                .filter(|s| !s.is_empty())
+                .or_else(|| node.el.key.clone())
+        }
+        ElementKind::Stepper { binding, step, .. } => Some(crate::layout::stepper_text(
+            binding.get(),
+            *step,
+            None,
+        )),
         ElementKind::Badge(b) if !b.text.is_empty() => Some(b.text.clone()),
         _ => node.el.key.clone(),
     }
