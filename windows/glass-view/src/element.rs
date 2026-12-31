@@ -863,7 +863,7 @@ impl Element {
     }
 
     /// Modal alert dialog (`presented == false` attaches nothing): full-viewport dim scrim
-    /// + centered glass panel with `title`, optional secondary `message` and a row of
+    /// and a centered glass panel with `title`, optional secondary `message` and a row of
     /// [`AlertButton`]s (Cancel left, Destructive warning-red, Default accent).
     ///
     /// - Esc triggers the Cancel button (or `on_dismiss` when there is none) and dismisses.
@@ -892,8 +892,8 @@ impl Element {
     }
 
     /// Bottom action sheet (`presented == false` attaches nothing): full-viewport dim scrim
-    /// + a glass panel centered horizontally near the bottom of the window. `options` is an
-    /// [`AlertOptions`] / [`ActionSheetOptions`]: title, optional message and buttons.
+    /// and a glass panel centered horizontally near the bottom of the window. `options` is
+    /// an [`AlertOptions`] / [`ActionSheetOptions`]: title, optional message and buttons.
     ///
     /// - Buttons are full-width rows stacked vertically; non-Cancel buttons in declared
     ///   order first, then the Cancel group separated by a larger gap at the bottom.

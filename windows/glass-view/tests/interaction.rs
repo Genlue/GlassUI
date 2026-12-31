@@ -8,19 +8,14 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use glass_view::layout::{layout_elements, FakeTextMeasure};
+use glass_view::layout::layout_elements;
 use glass_view::prelude::*;
 use glass_view::render::scrollbar_thumb;
 use glass_view::runtime::Runtime;
 use glass_view::TOAST_DURATION;
 
-fn fake() -> FakeTextMeasure {
-    FakeTextMeasure::default()
-}
-
-fn approx(a: f32, b: f32) -> bool {
-    (a - b).abs() < 0.6
-}
+mod common;
+use common::{approx, fake, BoolIntIntIntStates};
 
 // ============================================================ 1. keyboard / App::on_key
 
@@ -35,8 +30,19 @@ struct KeyApp {
     consume_tab: State<bool>,
 }
 
+type KeyAppStates = (
+    State<String>,
+    State<String>,
+    State<String>,
+    State<i32>,
+    State<i32>,
+    State<i32>,
+    State<bool>,
+    State<bool>,
+);
+
 thread_local! {
-    static KEY: RefCell<Option<(State<String>, State<String>, State<String>, State<i32>, State<i32>, State<i32>, State<bool>, State<bool>)>> = const { RefCell::new(None) };
+    static KEY: RefCell<Option<KeyAppStates>> = const { RefCell::new(None) };
     static BODY_KEYS: RefCell<Vec<(u16, bool, bool)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -254,8 +260,9 @@ struct DarkApp {
     toggles: Rc<Cell<i32>>,
 }
 
+type DarkAppStates = (Rc<Cell<Option<bool>>>, Rc<Cell<i32>>);
 thread_local! {
-    static DARK: RefCell<Option<(Rc<Cell<Option<bool>>>, Rc<Cell<i32>>)>> = const { RefCell::new(None) };
+    static DARK: RefCell<Option<DarkAppStates>> = const { RefCell::new(None) };
 }
 
 impl App for DarkApp {
@@ -424,7 +431,7 @@ struct PopoverApp {
 }
 
 thread_local! {
-    static POP: RefCell<Option<(State<bool>, State<i32>, State<i32>, State<i32>)>> = const { RefCell::new(None) };
+    static POP: RefCell<Option<BoolIntIntIntStates>> = const { RefCell::new(None) };
 }
 
 impl App for PopoverApp {
@@ -558,7 +565,7 @@ struct SheetApp {
 }
 
 thread_local! {
-    static SHEET: RefCell<Option<(State<bool>, State<i32>, State<i32>, State<i32>)>> = const { RefCell::new(None) };
+    static SHEET: RefCell<Option<BoolIntIntIntStates>> = const { RefCell::new(None) };
 }
 
 impl App for SheetApp {
@@ -687,7 +694,7 @@ struct MenuApp {
 }
 
 thread_local! {
-    static MENU: RefCell<Option<(State<bool>, State<i32>, State<i32>, State<i32>)>> = const { RefCell::new(None) };
+    static MENU: RefCell<Option<BoolIntIntIntStates>> = const { RefCell::new(None) };
 }
 
 impl App for MenuApp {
@@ -1203,8 +1210,9 @@ struct DriftApp {
     items: State<Vec<(String, State<String>)>>,
 }
 
+type DriftStates = (State<bool>, State<Vec<(String, State<String>)>>);
 thread_local! {
-    static DRIFT: RefCell<Option<(State<bool>, State<Vec<(String, State<String>)>>)>> = const { RefCell::new(None) };
+    static DRIFT: RefCell<Option<DriftStates>> = const { RefCell::new(None) };
 }
 
 impl App for DriftApp {
@@ -1293,8 +1301,9 @@ struct HoverApp {
     more_clicks: State<i32>,
 }
 
+type HoverStates = (State<bool>, State<bool>, State<i32>);
 thread_local! {
-    static HOVER: RefCell<Option<(State<bool>, State<bool>, State<i32>)>> = const { RefCell::new(None) };
+    static HOVER: RefCell<Option<HoverStates>> = const { RefCell::new(None) };
 }
 
 impl App for HoverApp {

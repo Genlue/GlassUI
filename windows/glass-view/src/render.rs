@@ -236,7 +236,7 @@ fn with_children_clip<R>(engine: &GlassEngine, clip: Option<Rect>, f: impl FnOnc
 ///
 /// Pure function (no GPU) so the thumb math can be unit-tested directly.
 pub fn scrollbar_thumb(viewport: Rect, content_h: f32, scroll: f32, scroll_max: f32) -> Option<Rect> {
-    if !(scroll_max > 0.01) || viewport.w < 12.0 || viewport.h < 16.0 {
+    if !scroll_max.gt(&0.01) || viewport.w < 12.0 || viewport.h < 16.0 {
         return None;
     }
     const W: f32 = 4.0;
@@ -263,7 +263,7 @@ pub fn h_scrollbar_thumb(
     scroll_x: f32,
     scroll_max_x: f32,
 ) -> Option<Rect> {
-    if !(scroll_max_x > 0.01) || viewport.w < 16.0 || viewport.h < 12.0 {
+    if !scroll_max_x.gt(&0.01) || viewport.w < 16.0 || viewport.h < 12.0 {
         return None;
     }
     const H: f32 = 4.0;
@@ -335,7 +335,7 @@ fn draw_solid_block(
     stroke: Option<(ColorF, f32)>,
     alpha: f32,
 ) {
-    if !(rect.w > 0.0) || !(rect.h > 0.0) {
+    if !rect.w.gt(&0.0) || !rect.h.gt(&0.0) {
         return;
     }
     let alpha = alpha.clamp(0.0, 1.0);
@@ -376,7 +376,7 @@ fn draw_solid_block(
 /// Pill with a centered white 10dp SemiBold label (`badge()` element and `.badge(..)`
 /// overlay share this).
 fn draw_badge_pill(engine: &GlassEngine, rect: Rect, text: &str, fill_color: ColorF, alpha: f32) {
-    if !(rect.w > 0.0) || !(rect.h > 0.0) {
+    if !rect.w.gt(&0.0) || !rect.h.gt(&0.0) {
         return;
     }
     let alpha = alpha.clamp(0.0, 1.0);
@@ -451,7 +451,7 @@ fn draw_text_editor(
     alpha: f32,
     editor_scroll: &mut f32,
 ) {
-    if !(rect.w > 0.0) || !(rect.h > 0.0) {
+    if !rect.w.gt(&0.0) || !rect.h.gt(&0.0) {
         return;
     }
     let a = alpha.clamp(0.0, 1.0);
@@ -1458,9 +1458,9 @@ fn render_node(
     let hovered = st.hovered;
     let enabled = st.eff_enabled;
     let focused = focus == Some(id);
-    let kind = node.el.kind.clone();
-    let props = node.el.props.clone();
-    let children = node.children.clone();
+    let kind = &node.el.kind;
+    let props = &node.el.props;
+    let children = &node.children;
 
     // `.dark(bool)`: subtree-local appearance override. The nearest ancestor's value wins;
     // the local context re-resolves the glass material / overlay glass / tint from the theme
@@ -1486,7 +1486,7 @@ fn render_node(
             // `.clip(true)` on a stack clips its subtree to the stack's visual rect.
             let clip = if props.clip { Some(visual) } else { None };
             with_children_clip(engine, clip, || {
-                for c in children {
+                for &c in children {
                     render_node(nodes, states, focus, engine, ctx, c);
                 }
             });
@@ -1515,7 +1515,7 @@ fn render_node(
                 None
             };
             engine.with_clip(Some(visual), || {
-                for c in children {
+                for &c in children {
                     render_node(nodes, states, focus, engine, ctx, c);
                 }
                 // Overlay thumbs: the dragged one is painted thicker / stronger for feedback.
@@ -1549,7 +1549,7 @@ fn render_node(
         ElementKind::Text(t) => {
             let base = t.color.unwrap_or_else(|| ctx.txt_primary());
             let color = base.with_alpha(base.a * alpha);
-            let mut tx = Text::new(t.content)
+            let mut tx = Text::new(t.content.clone())
                 .size(t.size)
                 .weight(t.weight)
                 .color(color)
@@ -1694,7 +1694,7 @@ fn render_node(
             let WidgetState::Text(t) = widget else {
                 return;
             };
-            if search {
+            if *search {
                 let _ = GlassSearchField::draw_frame(
                     engine,
                     ctx,
@@ -1709,7 +1709,7 @@ fn render_node(
                         engine, ctx, visual, t, true, false, h_scroll, alpha,
                     );
                 }
-            } else if secure {
+            } else if *secure {
                 if h_scroll > 0.004 {
                     // Scrolled single-line field: shell via glass-ui (no text / caret), then
                     // the shifted text, selection and caret painted here.
@@ -1790,7 +1790,7 @@ fn render_node(
                 // Panel content is clipped to the panel's outer rect (axis-aligned; the
                 // rounded corners are not cut out — padding keeps content inside them).
                 engine.with_clip(Some(visual), || {
-                    for &c in &children {
+                    for &c in children {
                         render_node(nodes, st_mut, focus, engine, pctx, c);
                     }
                 });
@@ -1802,11 +1802,11 @@ fn render_node(
                 engine,
                 ctx,
                 visual,
-                radius,
+                *radius,
                 props.padding,
                 |engine, cctx, _| {
                     engine.with_clip(Some(visual), || {
-                        for &c in &children {
+                        for &c in children {
                             render_node(nodes, st_mut, focus, engine, cctx, c);
                         }
                     });

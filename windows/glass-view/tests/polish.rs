@@ -5,7 +5,6 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use glass_view::layout::FakeTextMeasure;
 use glass_view::prelude::*;
 use glass_view::render::{
     toast_action_hit_rect, toast_action_rect, toast_action_width, toast_base_rect,
@@ -16,13 +15,10 @@ use glass_view::{
     TOAST_MIN_DURATION,
 };
 
-fn fake() -> FakeTextMeasure {
-    FakeTextMeasure::default()
-}
+mod common;
+use common::{approx, fake, BoolIntIntIntStates};
 
-fn approx(a: f32, b: f32) -> bool {
-    (a - b).abs() < 0.6
-}
+
 
 // ============================================================ ① ActionCx
 
@@ -341,7 +337,7 @@ struct RichMenuApp {
 }
 
 thread_local! {
-    static RM: RefCell<Option<(State<bool>, State<i32>, State<i32>, State<i32>)>> =
+    static RM: RefCell<Option<BoolIntIntIntStates>> =
         const { RefCell::new(None) };
 }
 

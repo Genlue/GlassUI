@@ -18,6 +18,7 @@ pub mod controls;
 pub mod data_views;
 pub mod forms;
 pub mod hit;
+mod icons;
 pub mod input;
 pub mod inspector;
 pub mod navigation;

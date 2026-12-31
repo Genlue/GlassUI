@@ -174,9 +174,8 @@ fn root_property(hwnd: isize, propertyid: UIA_PROPERTY_ID) -> Result<VARIANT> {
     } else if id == UIA_BoundingRectanglePropertyId.0 {
         let (l, t, w, h) = rect_bounds(window_rect(hwnd));
         bounding_variant(l, t, w, h)?
-    } else if id == UIA_IsKeyboardFocusablePropertyId.0 {
-        VARIANT::from(true)
-    } else if id == UIA_IsEnabledPropertyId.0
+    } else if id == UIA_IsKeyboardFocusablePropertyId.0
+        || id == UIA_IsEnabledPropertyId.0
         || id == UIA_IsControlElementPropertyId.0
         || id == UIA_IsContentElementPropertyId.0
     {

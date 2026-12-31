@@ -6,15 +6,10 @@ use std::cell::{Cell, RefCell};
 
 use glass_view::prelude::*;
 use glass_view::runtime::Runtime;
-use glass_view::layout::{layout_elements, FakeTextMeasure};
+use glass_view::layout::layout_elements;
 
-fn fake() -> FakeTextMeasure {
-    FakeTextMeasure::default()
-}
-
-fn approx(a: f32, b: f32) -> bool {
-    (a - b).abs() < 0.6
-}
+mod common;
+use common::{approx, fake};
 
 fn ptext(rt: &Runtime, key: &str) -> String {
     rt.id_of_key(key)
@@ -131,8 +126,9 @@ struct ToggleApp {
     log: State<String>,
 }
 
+type ToggleStates = (State<bool>, State<i32>, State<String>);
 thread_local! {
-    static TOGGLE: RefCell<Option<(State<bool>, State<i32>, State<String>)>> = const { RefCell::new(None) };
+    static TOGGLE: RefCell<Option<ToggleStates>> = const { RefCell::new(None) };
     static RUNS: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -270,8 +266,9 @@ struct ClipApp {
     disabled_clicks: State<i32>,
 }
 
+type ClipStates = (State<i32>, State<i32>, State<i32>);
 thread_local! {
-    static CLIP: RefCell<Option<(State<i32>, State<i32>, State<i32>)>> = const { RefCell::new(None) };
+    static CLIP: RefCell<Option<ClipStates>> = const { RefCell::new(None) };
 }
 
 impl App for ClipApp {
@@ -674,7 +671,8 @@ struct ListApp {
     banner: State<bool>,
 }
 
-thread_local! { static LIST: RefCell<Option<(State<Vec<(String, State<String>)>>, State<bool>)>> = const { RefCell::new(None) }; }
+type ListStates = (State<Vec<(String, State<String>)>>, State<bool>);
+thread_local! { static LIST: RefCell<Option<ListStates>> = const { RefCell::new(None) }; }
 
 impl App for ListApp {
     fn new(cx: &mut AppCx) -> Self {
@@ -876,8 +874,9 @@ struct ShapeApp {
     active: State<bool>,
 }
 
+type ShapeStates = (State<i32>, State<bool>, State<bool>);
 thread_local! {
-    static SHAPE: RefCell<Option<(State<i32>, State<bool>, State<bool>)>> = const { RefCell::new(None) };
+    static SHAPE: RefCell<Option<ShapeStates>> = const { RefCell::new(None) };
 }
 
 impl App for ShapeApp {

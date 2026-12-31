@@ -6,17 +6,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use glass_ui::SearchFieldFrame;
-use glass_view::layout::FakeTextMeasure;
 use glass_view::prelude::*;
 use glass_view::runtime::Runtime;
 
-fn fake() -> FakeTextMeasure {
-    FakeTextMeasure::default()
-}
-
-fn approx(a: f32, b: f32) -> bool {
-    (a - b).abs() < 0.75
-}
+mod common;
+use common::{approx_tol as approx, fake};
 
 // ============================================================ 2. search_field h-scroll
 
@@ -303,8 +297,9 @@ struct ActionSheetApp {
     log: Rc<RefCell<Vec<String>>>,
 }
 
+type SheetAppStates = (State<bool>, Rc<RefCell<Vec<String>>>);
 thread_local! {
-    static SHEET_APP: RefCell<Option<(State<bool>, Rc<RefCell<Vec<String>>>)>> =
+    static SHEET_APP: RefCell<Option<SheetAppStates>> =
         const { RefCell::new(None) };
 }
 
@@ -450,8 +445,9 @@ struct GhostApp {
     banner: State<bool>,
 }
 
+type GhostAppStates = (State<Vec<String>>, State<bool>);
 thread_local! {
-    static GHOST: RefCell<Option<(State<Vec<String>>, State<bool>)>> = const { RefCell::new(None) };
+    static GHOST: RefCell<Option<GhostAppStates>> = const { RefCell::new(None) };
 }
 
 impl App for GhostApp {

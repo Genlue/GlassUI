@@ -146,14 +146,13 @@ fn parse_key_combo(spec: &str) -> Option<(u16, bool, bool)> {
                 } else {
                     return None;
                 }
-            } else if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u16>().ok()) {
+            } else {
+                let n = lower.strip_prefix('f')?.parse::<u16>().ok()?;
                 if (1..=12).contains(&n) {
                     0x70 + (n - 1)
                 } else {
                     return None;
                 }
-            } else {
-                return None;
             }
         }
     };

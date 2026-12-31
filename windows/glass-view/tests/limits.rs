@@ -7,7 +7,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use glass_view::layout::FakeTextMeasure;
 use glass_view::prelude::*;
 use glass_view::render::{
     h_scrollbar_thumb, h_scrollbar_thumb_hit, resolve_appearance, scrollbar_drag_horizontal,
@@ -16,13 +15,8 @@ use glass_view::render::{
 use glass_view::runtime::{Runtime, RuntimeOptions};
 use glass_view::{DragAxis, DragPhase};
 
-fn fake() -> FakeTextMeasure {
-    FakeTextMeasure::default()
-}
-
-fn approx(a: f32, b: f32) -> bool {
-    (a - b).abs() < 0.75
-}
+mod common;
+use common::{approx_tol as approx, fake};
 
 // ============================================================================ A. text
 
@@ -36,8 +30,16 @@ struct TextApp {
     editor: State<String>,
 }
 
+type TextStates = (
+    State<String>,
+    State<String>,
+    State<String>,
+    State<String>,
+    State<String>,
+);
+
 thread_local! {
-    static TEXT: RefCell<Option<(State<String>, State<String>, State<String>, State<String>, State<String>)>> =
+    static TEXT: RefCell<Option<TextStates>> =
         const { RefCell::new(None) };
 }
 
@@ -79,10 +81,7 @@ impl App for TextApp {
     }
 }
 
-fn text_rt() -> (
-    Runtime,
-    (State<String>, State<String>, State<String>, State<String>, State<String>),
-) {
+fn text_rt() -> (Runtime, TextStates) {
     let mut rt = Runtime::new::<TextApp>((420.0, 460.0));
     rt.set_measure(Box::new(fake()));
     rt.sync();
@@ -404,7 +403,7 @@ fn vertical_thumb_drag_scrolls_proportionally_without_clicking_content() {
     let hit = scrollbar_thumb_hit(thumb);
     // The thumb sits over the first row (which has an on_click and the scroll view itself
     // has an on_click): pressing it must start a thumb drag, not press the content.
-    assert_eq!(rt.hit_test(hit.x + 2.0, thumb.y + 5.0).is_some(), true);
+    assert!(rt.hit_test(hit.x + 2.0, thumb.y + 5.0).is_some());
 
     let press_y = thumb.y + 5.0;
     let press_x = thumb.x + 2.0;
@@ -511,8 +510,9 @@ struct AlertApp {
     log: Rc<RefCell<Vec<String>>>,
 }
 
+type AlertAppStates = (State<bool>, State<String>, Rc<RefCell<Vec<String>>>);
 thread_local! {
-    static ALERT: RefCell<Option<(State<bool>, State<String>, Rc<RefCell<Vec<String>>>)>> =
+    static ALERT: RefCell<Option<AlertAppStates>> =
         const { RefCell::new(None) };
 }
 
@@ -712,8 +712,9 @@ struct TrapApp {
     log: State<i32>,
 }
 
+type TrapStates = (State<bool>, State<bool>, State<bool>, State<i32>);
 thread_local! {
-    static TRAP: RefCell<Option<(State<bool>, State<bool>, State<bool>, State<i32>)>> =
+    static TRAP: RefCell<Option<TrapStates>> =
         const { RefCell::new(None) };
 }
 
@@ -905,7 +906,7 @@ fn node_dark_resolves_local_material_and_applies_to_overlays() {
     rt.set_measure(Box::new(fake()));
     rt.sync();
     rt.settle_animations();
-    assert_eq!(rt.dark(), false, "window is light");
+    assert!(!rt.dark(), "window is light");
     assert_eq!(rt.effective_dark_of_key("globalbtn"), Some(false));
     assert_eq!(rt.effective_dark_of_key("darkcard"), Some(true));
     assert_eq!(rt.effective_dark_of_key("darktext"), Some(true));
@@ -939,8 +940,9 @@ struct GhostApp {
     clicks: State<i32>,
 }
 
+type GhostStates = (State<bool>, State<Vec<String>>, State<i32>);
 thread_local! {
-    static GHOST: RefCell<Option<(State<bool>, State<Vec<String>>, State<i32>)>> =
+    static GHOST: RefCell<Option<GhostStates>> =
         const { RefCell::new(None) };
 }
 
@@ -1077,8 +1079,9 @@ struct GestureApp {
     log: DragLog,
 }
 
+type GestureStates = (State<i32>, State<i32>, DragLog);
 thread_local! {
-    static GESTURE: RefCell<Option<(State<i32>, State<i32>, DragLog)>> = const { RefCell::new(None) };
+    static GESTURE: RefCell<Option<GestureStates>> = const { RefCell::new(None) };
 }
 
 impl App for GestureApp {
