@@ -1,8 +1,8 @@
 # GlassUI Native (Windows) 当前状态与交接说明
 
-> 工作目录：`c:\Users\25659\Desktop\Project\GlassUI\glass-native`  
+> 工作目录：`c:\Users\25659\Desktop\Project\GlassUI\windows`  
 > 架构：**纯 Rust + C ABI + D3D11 / Direct2D / DirectWrite / DirectComposition / HLSL**（零 JVM、零 Skia、零 WebView2）  
-> **Windows 使用文档与 SwiftUI 27 完整映射**：[WINDOWS_GLASSUI_SWIFTUI27.md](../docs/WINDOWS_GLASSUI_SWIFTUI27.md)  
+> **双端使用文档与 SwiftUI 27 完整映射**：[GLASSUI_SWIFTUI27.md](../docs/GLASSUI_SWIFTUI27.md)  
 > 跨端总契约：[SWIFTUI27_MAPPING.md](../SWIFTUI27_MAPPING.md)
 
 ## 当前 Crate 结构
@@ -26,7 +26,7 @@
 ## 构建与运行
 
 ```powershell
-cd c:\Users\25659\Desktop\Project\GlassUI\glass-native
+cd c:\Users\25659\Desktop\Project\GlassUI\windows
 cargo test -p glass-core
 cargo build --release
 .\target\release\glass-demo.exe

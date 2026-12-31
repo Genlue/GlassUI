@@ -1,8 +1,8 @@
 # GlassUI — Liquid Glass Cross-Platform Design System (v2.0.0)
 
-Native **Windows D3D11/HLSL (`glass-native/`) × Android/KMP AGSL (`glassui/`) × macOS SwiftUI 27 规范** Liquid Glass 组件库。
+Native **Windows D3D11/HLSL (`windows/`) × Android/KMP AGSL (`android/`) × macOS SwiftUI 27 规范** Liquid Glass 组件库。
 
-- 双端对齐与使用指南：[docs/WINDOWS_GLASSUI_SWIFTUI27.md](docs/WINDOWS_GLASSUI_SWIFTUI27.md)
+- 双端对齐与使用指南：[docs/GLASSUI_SWIFTUI27.md](docs/GLASSUI_SWIFTUI27.md)
 - 跨端契约与 macOS SwiftUI 27 规范：[SWIFTUI27_MAPPING.md](SWIFTUI27_MAPPING.md)
 
 ---
@@ -11,12 +11,12 @@ Native **Windows D3D11/HLSL (`glass-native/`) × Android/KMP AGSL (`glassui/`) �
 
 ```text
 GlassUI/
-├── glass-native/          # Windows 端（纯 Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL）
+├── windows/               # Windows 端（纯 Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL）
 │   ├── glass-core/        # 共享 Token、主题契约、弹簧物理与布局数学
 │   ├── glass-win/         # 渲染引擎、HLSL 着色器与 SmoothGlassPopup
 │   ├── glass-ui/          # Windows SwiftUI 27 组件库
 │   └── glass-demo/        # Windows 示例与 --shot 无头截图工具
-├── glassui/               # Android / KMP 端（完整可独立构建 Gradle 工程）
+├── android/               # Android / KMP 端（完整可独立构建 Gradle 工程）
 │   ├── glassui-material/  # LiquidGlass、12 角色生成表、AppleGlass-17 圆角与 AGSL/SkSL 着色器
 │   ├── glassui-blur/      # Backdrop、liquidVibrancyBlur、全分辨率 frostedBackdropBlur
 │   ├── glassui-glass/     # 全部 Glass* 组件、GlassScene、GlassLayeredSurface、自动反色滞回
@@ -33,10 +33,10 @@ GlassUI/
 
 ## Quick Start
 
-### Android / KMP (`glassui/`)
+### Android / KMP (`android/`)
 
 ```powershell
-cd glassui
+cd android
 .\gradlew.bat :glassui-blur:desktopTest :glassui-glass:desktopTest :glassui-material:desktopTest :example:android:assembleDebug
 
 # Token 校验与 MuMu 视觉回归
@@ -45,10 +45,10 @@ python tools/sync_glass_tokens.py --check
 python tools/android_visual_regression.py --serial 127.0.0.1:16416
 ```
 
-### Windows Native (`glass-native/`)
+### Windows Native (`windows/`)
 
 ```powershell
-cd glass-native
+cd windows
 cargo build --release
 .\target\release\glass-demo.exe
 ```
@@ -58,7 +58,7 @@ cargo build --release
 ## v2.0.0 Highlights
 
 - **唯一光学来源**：`AppleGlass-17`（高斯模糊替代汽化，所有非 `Identity` 玻璃强制叠加高光与两侧黑线）。
-- **唯一圆角与色彩来源**：Windows `glass-native` 源码（`glass-core/src/tokens.rs` → `tools/sync_glass_tokens.py` 自动生成 Android token，无圆角/模糊虚假开关）。
+- **唯一圆角与色彩来源**：Windows `windows/` 源码（`glass-core/src/tokens.rs` → `tools/sync_glass_tokens.py` 自动生成 Android token，无圆角/模糊虚假开关）。
 - **分层采样**：Android `GlassLayeredSurface` 确保弹窗上层玻璃采样经过下层处理，避免未模糊背景穿透。
 - **全分辨率顶部模糊栏**：新增 `Modifier.frostedBackdropBlur`（Android 原生 `RenderEffect.createBlurEffect`，`downscaleFactor = 1f`），消除 480dpi 下 `11.31×` 降采样块状伪影。
 - **防频闪自动反色**：`rememberAutoContrastInkColor` 采样处理后的 sibling 下层表面，配合 EMA + 施密特滞回 + `240ms` 最短保持时间。

@@ -1,7 +1,7 @@
 # Build artifacts
-glass-native/target/
-glass-native/target-*/
-glass-native/shots/
+windows/target/
+windows/target-*/
+windows/shots/
 **/build/
 **/.gradle/
 **/.kotlin/

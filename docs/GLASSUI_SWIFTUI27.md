@@ -1,11 +1,11 @@
 # Windows / Android 双端 GlassUI 使用文档与 SwiftUI 27 映射指南
 
 > 适用工程：
-> - **Windows 原生**：`glass-native/`（`glass-core` + `glass-win` + `glass-ui`），纯 **Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL**（零 WebView2、零 Skia、零 JVM）
-> - **Android / KMP**：`glassui/`（`glassui-core` + `glassui-material` + `glassui-blur` + `glassui-glass` + `glassui-squircle` + `glassui-icons-symbol` 等），Android 渲染走 **AGSL + 原生 `RenderEffect.createBlurEffect`**（Skiko/Desktop 复用同一份 `commonMain`）
+> - **Windows 原生**：`windows/`（`glass-core` + `glass-win` + `glass-ui`），纯 **Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL**（零 WebView2、零 Skia、零 JVM）
+> - **Android / KMP**：`android/`（`glassui-core` + `glassui-material` + `glassui-blur` + `glassui-glass` + `glassui-squircle` + `glassui-icons-symbol` 等），Android 渲染走 **AGSL + 原生 `RenderEffect.createBlurEffect`**（Skiko/Desktop 复用同一份 `commonMain`）
 > - **跨端契约参考**：[SWIFTUI27_MAPPING.md](../SWIFTUI27_MAPPING.md)  
 > - **光学唯一来源**：`AppleGlass-17`（高斯模糊替代汽化，所有非 `Identity` 玻璃强制叠加高光与两侧黑线）  
-> - **圆角与色彩唯一来源**：Windows `glass-native` 源码（`glass-core/src/tokens.rs`、`theme.rs`、`glass-ui/src/*.rs`），Android token 由 `tools/sync_glass_tokens.py` 自动生成。
+> - **圆角与色彩唯一来源**：Windows `windows/` 源码（`glass-core/src/tokens.rs`、`theme.rs`、`glass-ui/src/*.rs`），Android token 由 `tools/sync_glass_tokens.py` 自动生成。
 
 ---
 
@@ -32,7 +32,7 @@
 
 ## 2. 工程架构与依赖接入
 
-### 2.1 Windows 原生 (`glass-native/`)
+### 2.1 Windows 原生 (`windows/`)
 
 | Crate | 职责 | 是否供业务软件直接依赖 |
 | :--- | :--- | :--- |
@@ -45,12 +45,12 @@
 
 ```toml
 [dependencies]
-glass-core = { path = "../glass-native/glass-core" }
-glass-win  = { path = "../glass-native/glass-win" }
-glass-ui   = { path = "../glass-native/glass-ui" }
+glass-core = { path = "../windows/glass-core" }
+glass-win  = { path = "../windows/glass-win" }
+glass-ui   = { path = "../windows/glass-ui" }
 ```
 
-### 2.2 Android / KMP (`glassui/`)
+### 2.2 Android / KMP (`android/`)
 
 | Gradle 模块 | 职责 | 是否供业务软件直接依赖 |
 | :--- | :--- | :--- |
@@ -381,6 +381,6 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 | :--- | :--- |
 | 单元 / UI 测试 | `:glassui-blur:desktopTest`、`:glassui-glass:desktopTest`（163 项）、`:glassui-material:desktopTest` 全绿 |
 | Android 构建 | `:example:android:assembleDebug` 成功（`GlassUI-v1.1.0(6)-debug.apk`）；展示应用 5 个主 tab 与主题设置页为 **100% 纯 GlassUI** |
-| Token 同步与仓库结构 | `sync_glass_tokens.py --check` **OK**；`glass-native/`（Windows）与 `glassui/`（Android/KMP）双端完整工程直接纳入根仓库（已移除冗余 `android-overlay/` 与 `LiquidTab/`） |
+| Token 同步与仓库结构 | `sync_glass_tokens.py --check` **OK**；`windows/`（Windows）与 `android/`（Android/KMP）双端完整工程直接纳入根仓库（已移除冗余 `android-overlay/` 与 `LiquidTab/`） |
 | MuMu 视觉回归 | `android_visual_regression.py --serial 127.0.0.1:16416` **8/8 PASS**（全部 `mismatch_ratio = 0.0`） |
 | 已知后续收敛项 | 在下个大版本移除已标记 `@Deprecated` 的 `GlassDialog`、`GlassTopAppBar`、`GlassDropdownField` 及旧 `GlassCard` / `TextField(value=...)` 重载；将 `AboutPage.kt` / `utils/PageUtils.kt` 迁移至纯 GlassUI |

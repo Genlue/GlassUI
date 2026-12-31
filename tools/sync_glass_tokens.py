@@ -11,9 +11,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CANONICAL = ROOT / 'glass-native' / 'glass-core' / 'src' / 'tokens.rs'
+CANONICAL = ROOT / 'windows' / 'glass-core' / 'src' / 'tokens.rs'
 OUTPUT = (
-    ROOT / 'glassui' / 'glassui-material' / 'src' / 'commonMain' / 'kotlin' / 'top' / 'yukonga'
+    ROOT / 'android' / 'glassui-material' / 'src' / 'commonMain' / 'kotlin' / 'top' / 'yukonga'
     / 'glassui' / 'kmp' / 'material' / 'internal' / 'GlassTokensGenerated.kt'
 )
 
@@ -125,7 +125,7 @@ def render(source: str) -> str:
         '// SPDX-License-Identifier: Apache-2.0',
         '',
         '// GENERATED FILE — DO NOT EDIT.',
-        '// Source: glass-native/glass-core/src/tokens.rs',
+        '// Source: windows/glass-core/src/tokens.rs',
         '// Regenerate: python tools/sync_glass_tokens.py',
         '// Verify: python tools/sync_glass_tokens.py --check',
         '',

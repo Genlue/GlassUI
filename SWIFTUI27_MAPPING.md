@@ -4,7 +4,7 @@
 > - **macOS**：直接使用原生 **SwiftUI 27**（Liquid Glass）
 > - **Android**：使用本仓库 KMP 糅合组件库（GlassUI 视觉语言 + LiquidTab 液态玻璃与悬浮语言），渲染走 Android AGSL
 > - **KMP Desktop（Skiko）**：可选共享源码路径，复用同一套 `commonMain` 糅合组件库，渲染走 Skiko SkSL
-> - **Windows 原生**：当前 Windows 交付主线是 `glass-native/`（纯 Rust + D3D11/D2D1/DirectWrite/DirectComposition + HLSL），与本文档规范 1:1 对齐；使用与映射见 [docs/WINDOWS_GLASSUI_SWIFTUI27.md](docs/WINDOWS_GLASSUI_SWIFTUI27.md)。KMP Desktop 仅作为同一份组件源码的补充运行路径，不是 Windows 的发布实现。
+> - **Windows 原生**：当前 Windows 交付主线是 `windows/`（纯 Rust + D3D11/D2D1/DirectWrite/DirectComposition + HLSL），与本文档规范 1:1 对齐；使用与映射见 [docs/GLASSUI_SWIFTUI27.md](docs/GLASSUI_SWIFTUI27.md)。KMP Desktop 仅作为同一份组件源码的补充运行路径，不是 Windows 的发布实现。
 
 ---
 
@@ -73,7 +73,7 @@
 1. **按元素独立判定**：例如底栏中 `Home` 位于白色卡片上时显示**近黑**，同一底栏的 `TextStyle` / `Settings` 位于深栗色卡片上时独立显示**纯白**；即便在**深色主题下**，只要某图标正下方滚过纯白图片/卡片，也会实时反色为**近黑**。
 2. **图标与文字各自独立**：`LiquidNavTabContent` 对 `Icon` 和 `Text` 分别套用，徽章（`badge`）放在外层不参与反色以保持提示红点鲜艳。
 3. **强调色豁免**：选中态 Tab 等应用自有强调色元素如需保持固定颜色，必须设置 `enabled = false`。
-4. **KMP Desktop/Skiko 与 Android 完全一致**：`AUTO_CONTRAST_SHADER` 使用展开的 9 次采样（无循环、`uniform float4`），在 Android AGSL 与 Desktop/Windows Skiko SkSL 下零差异运行；Windows 原生 `glass-native` 的 `AUTO_CONTRAST_PS`（HLSL）采用同一 9 点采样算法与阈值（`AUTO_CONTRAST_LIGHT_LOW/HIGH`），三端判定一致。
+4. **KMP Desktop/Skiko 与 Android 完全一致**：`AUTO_CONTRAST_SHADER` 使用展开的 9 次采样（无循环、`uniform float4`），在 Android AGSL 与 Desktop/Windows Skiko SkSL 下零差异运行；Windows 原生 `windows/` 的 `AUTO_CONTRAST_PS`（HLSL）采用同一 9 点采样算法与阈值（`AUTO_CONTRAST_LIGHT_LOW/HIGH`），三端判定一致。
 
 ---
 

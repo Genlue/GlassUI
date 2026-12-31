@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // GENERATED FILE — DO NOT EDIT.
-// Source: glass-native/glass-core/src/tokens.rs
+// Source: windows/glass-core/src/tokens.rs
 // Regenerate: python tools/sync_glass_tokens.py
 // Verify: python tools/sync_glass_tokens.py --check
 
