@@ -103,7 +103,7 @@ let accent = theme.accent_color();
 let ctx = GlassContext::from_engine(&engine, &theme, is_dark, accent);
 
 // 浮层（如 GlassSheet::draw / GlassPopover::draw）内部自行解析 role 并 blur，无需调用方准备 role_tmp。
-// 绘制按钮（配合 PressFeedback 获得一致的深按压 + 最短停留 + 弹性回弹）
+// 绘制按钮（配合 PressFeedback 获得一致的按压膨胀 + 最短停留 + 弹性恢复：按下 scale > 1.0，松开回到 1.0）
 GlassButton::draw(
     &engine,
     &ctx,

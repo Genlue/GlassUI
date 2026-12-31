@@ -404,7 +404,8 @@ impl SidebarToggleCapsule {
                 Icon::SidebarLeft,
                 r.center_x(),
                 r.center_y(),
-                15.0 * (1.0 - 0.08 * press_t),
+                // Press swells the capsule; the glyph grows with it (matches toolbar / fused icons).
+                15.0 * (1.0 + 0.08 * press_t),
                 1.7,
                 &b,
             );
@@ -578,13 +579,14 @@ impl HistoryNavCapsule {
                 ColorF::rgba(0.45, 0.45, 0.47, 0.55)
             }
         };
+        // Press swells the history capsule; the pressed chevron grows with it.
         let back_sz = if pressed_side == Some(0) {
-            13.0 * (1.0 - 0.14 * press_t)
+            13.0 * (1.0 + 0.14 * press_t)
         } else {
             13.0
         };
         let fwd_sz = if pressed_side == Some(1) {
-            13.0 * (1.0 - 0.14 * press_t)
+            13.0 * (1.0 + 0.14 * press_t)
         } else {
             13.0
         };

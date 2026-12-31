@@ -335,7 +335,8 @@ pub fn blank_page(cx: &mut Cx) -> Element {
 // 标准窗口外壳：贴边通高高浓玻璃侧栏（window_shell）+ 挂在根节点上的浮层
 // =====================================================================================
 
-/// 标准外壳的侧栏描述：品牌标题 + 导航（任务清单 / 偏好 / 空白模板）+ 底部 footer。
+/// 标准外壳的侧栏描述：品牌标题 + 导航（任务清单 / 偏好 / 空白模板）。默认**不声明 footer**
+/// —— 侧栏底部保持连续的侧栏玻璃；需要底部固定提示/状态时再自行加 `.footer(title, subtitle)`。
 ///
 /// **侧栏形态**：贴窗口左缘、通栏全高、高浓度玻璃（`GlassSurfaceRole::Sidebar`），顶部
 /// 52dp titlebar 区由运行时放三色交通灯 + 侧栏切换胶囊；无圆角、无外边距、无悬浮阴影。
@@ -360,7 +361,6 @@ pub fn sidebar_spec(app: &StarterApp) -> SidebarSpec {
         .item(SidebarItem::new(Icon::Gear, "偏好").on_select(select(Page::Prefs)))
         .item(SidebarItem::new(Icon::Frame, "空白模板").on_select(select(Page::Blank)))
         .active(active)
-        .footer("声明式 · glass-view", "Ctrl+B 折叠侧栏")
 }
 
 /// 挂在根节点上的两个浮层：`.sheet`（新建任务）与 `.alert`（清除已完成确认）。

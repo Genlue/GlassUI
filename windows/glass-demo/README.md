@@ -2,7 +2,7 @@
 
 > 纯 **`glass-view` 声明式** 的完整展示应用（不是最小示例）：应用只描述 `状态 → Element`，布局、命中测试、焦点 / 输入 / IME、弹簧动画、浮层与渲染全部由 `glass-view` 运行时负责。
 
-`glass-demo` 是 GlassUI 在 Windows 端的**主展示台**：标准窗口外壳（`window_shell`：贴边通高高浓度玻璃侧栏 + 交通灯 + 侧栏切换胶囊 + 4 个导航项 + footer）加右侧 4 个完整页面。`Cargo.toml` 的 `[dependencies]` **只有** `glass-view = { path = "../glass-view" }`；`src/` 里没有一行手算布局 / 命中测试 / Direct2D 绘制，也不引用 `glass-ui` / `glass-win` / Win32 API。
+`glass-demo` 是 GlassUI 在 Windows 端的**主展示台**：标准窗口外壳（`window_shell`：贴边通高高浓度玻璃侧栏 + 交通灯 + 侧栏切换胶囊 + 4 个导航项；默认不声明 footer，侧栏底部是连续的侧栏玻璃）加右侧 4 个完整页面。`Cargo.toml` 的 `[dependencies]` **只有** `glass-view = { path = "../glass-view" }`；`src/` 里没有一行手算布局 / 命中测试 / Direct2D 绘制，也不引用 `glass-ui` / `glass-win` / Win32 API。
 
 - 想**从零写自己的应用**：用 `windows/glass-starter`（官方 starter 模板，见 [../glass-starter/README.md](../glass-starter/README.md)）。
 - 想**单点查看某个控件 / 修饰符**：用 `windows/glass-view-demo` 的示例 bins（`glass-view-widgets` / `glass-view-overlays` / `glass-view-shapes` / `glass-view-polish` / `glass-view-limits`）。
@@ -49,7 +49,7 @@ cargo test -p glass-demo                                       # data.rs 的 5 �
 | `src/main.rs` | 19 | 一行启动：`glass_view::host::launch::<app::DemoApp>(AppOptions { title: "GlassUI Demo", 1280×820 dp, min 1040×680, .. })` |
 | `src/app.rs` | 330 | `DemoApp` 的全部 `State` 字段（`cx.use_state`）、`App::new`（`data::parse_startup(cx.args())`）、`App::body`（`flash → cx.toast_with`、`theme → cx.set_dark`、`window_shell(pages::sidebar_spec(self), pages::page(self, cx))` → `pages::with_overlays`）、`App::backdrop`（仅材质页彩色舞台，其余纯色）、`App::on_key`（`Ctrl+1..4` 切页）、`brand()` / `dark_binding()` / `reset_action()`（`'static` 恢复默认回调） |
 | `src/data.rs` | 534 | 纯逻辑：`Page` / `OverlayPreset` / `Startup` 与 CLI 解析、邀请校验、`Activity` 与种子 / 增删、33 条组件索引与过滤、图表数据（`scaled` / `bar_data` / `area_data` / `donut_data` / `spark_data`）、配色与比例、`DemoRow` 长列表数据；**5 个 `#[cfg(test)]` 单测**（页面与 CLI 解析、邀请校验与活动列表、组件过滤、图表缩放、比例与配色） |
-| `src/pages/mod.rs` | 288 | 主题色 / `muted` / `surface` / `inset` / `tone_color` / `chrome_inset`、`titlebar` / `page_scroll` / `page_header` / `section_panel` / `labeled_row` 共享助手、`page` 分发、`sidebar_spec`（4 个 `SidebarItem` + `.active(i)` + footer）、`with_overlays`（根节点上的 `.sheet` / `.alert` / `.action_sheet`） |
+| `src/pages/mod.rs` | 304 | 主题色 / `muted` / `surface` / `inset` / `tone_color` / `chrome_inset`、`titlebar` / `page_scroll` / `page_header` / `section_panel` / `labeled_row` 共享助手、`page` 分发、`sidebar_spec`（4 个 `SidebarItem` + `.active(i)`，默认无 footer）、`with_overlays`（根节点上的 `.sheet` / `.alert` / `.action_sheet`） |
 | `src/pages/overview.rs` | 284 | 概览页：4 张 `stat_card`（`sparkline` / `progress` 槽）、`disclosure`、图表卡、快捷操作、活动 keyed 列表 + 空状态 |
 | `src/pages/components.rs` | 616 | 组件库页：`components_page`（索引搜索 + 左右两列分节）与 6 个 `*_section`（按钮 / 选择 / 输入 / 图表 / 其它 / 浮层与反馈） |
 | `src/pages/materials.rs` | 232 | 材质与光学页：`materials_backdrop`（`App::backdrop` 的窗口背景舞台）+ 页内彩色舞台 + 8 角色、实时调节 / 当前示例 / 深色岛三列、观察点说明 |

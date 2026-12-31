@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 左侧停靠侧栏 | **贴窗口左缘、通栏全高**、**高浓度玻璃**（`GlassSurfaceRole::Sidebar`：`--shot` / 无实时镜头时为 macOS 实底 `#ECEEF2` / `#15161A`；交互窗口里宿主 `SidebarLiquid` 实时透镜就绪时叠加 75–85% 浓 veil），**无圆角、无外边距、无悬浮阴影** | `GlassSidebar`（page 层）+ `SidebarSpec` |
 | 侧栏顶部 52dp | macOS 27 **三色交通灯**（红=关闭 / 黄=最小化 / 绿=缩放切换）+ **侧栏切换胶囊**（玻璃胶囊，点击或 `Ctrl+B` 折叠 / 展开，宽度弹簧动画） | 运行时内置 `TrafficLights` / `SidebarToggleCapsule`（`ChromeMetrics` 几何） |
-| 侧栏导航 | 品牌标题 `GlassUI` + 分组标题 `导航` + 导航行（图标 + 标题 + 未完成计数 badge；选中胶囊弹簧 / hover / `on_select`）+ 底部 footer `声明式 · glass-view` / `Ctrl+B 折叠侧栏` | `SidebarSpec::new("GlassUI").section_title("导航").item(SidebarItem::new(..).badge(n).on_select(..))…footer(..)` |
+| 侧栏导航 | 品牌标题 `GlassUI` + 分组标题 `导航` + 导航行（图标 + 标题 + 未完成计数 badge；选中胶囊弹簧 / hover / `on_select`）；**默认不声明 footer** —— 底部保持连续的侧栏玻璃，需要底部固定提示 / 状态时才自己加可选的 `.footer(title, subtitle)` | `SidebarSpec::new("GlassUI").section_title("导航").item(SidebarItem::new(..).badge(n).on_select(..))…`（可选 `.footer(title, subtitle)` / `.footer_title(title)`：默认 `None`，不占高度、不画色带；声明后只画 1dp 细线 + 文案） |
 | 右侧 detail | 任意声明式 `Element` 树：自动填满剩余宽度；侧栏折叠时随宽度弹簧左移（折叠后贴窗口左缘）；每页顶部 52dp 标题栏，折叠时标题自动右移 124dp 让开窗口左上角的 chrome（`Cx::sidebar_collapsed()`） | `tasks_page` / `prefs_page` / `blank_page` |
 
 **`window_shell` vs `panel`**：窗口骨架（停靠侧栏 + 窗口 chrome）用 `window_shell`；浮在内容上的玻璃块（卡片、Sheet / Alert / Popover / Menu）继续用 `panel(..)` / `card(..)` 或 `.sheet / .alert`。旧版 starter 那种"用 `panel(role: Sidebar)` 凑出来的悬浮圆角侧栏"已移除。
@@ -53,7 +53,7 @@ cargo run -p glass-starter -- --page 0 --click 201,26 --shot ..\starter-collapse
 cargo run -p glass-starter -- --click 116,166 --shot ..\starter-prefs-click.png         # 点导航「偏好」行 → 切页
 ```
 
-本机 125% 缩放下默认窗口 1080×720 dp → 截图 1350×900 px（`--shot` 原始 PNG 是未压缩存储的 RGBA，约 4.9 MB；仓库内 `preview.png` 已无损重压缩为 1350×900 RGB / ≈148 KB）。窗口背景是运行时默认的**纯色** `theme.window_bg(dark)`：模板不声明 `App::backdrop`；需要玻璃折射彩色内容的页面再自行覆写 `App::backdrop` 返回声明式 raw 舞台（见 `docs/GLASSUI_DECLARATIVE.md` §3.1）。
+本机 175% 缩放下默认窗口 1080×720 dp → 截图像素 1890×1260（`--shot` 原始 PNG 是未压缩存储的 RGBA，约 9.5 MB；仓库内 `preview.png` 由 Lanczos 缩到 1350×900 RGB 并无损重压缩为 ≈152 KB，155,828 字节）。窗口背景是运行时默认的**纯色** `theme.window_bg(dark)`：模板不声明 `App::backdrop`；需要玻璃折射彩色内容的页面再自行覆写 `App::backdrop` 返回声明式 raw 舞台（见 `docs/GLASSUI_DECLARATIVE.md` §3.1）。
 
 ## 页面与交互
 
@@ -101,9 +101,9 @@ cargo run -p glass-starter -- --click 116,166 --shot ..\starter-prefs-click.png 
 | --- | ---: | --- |
 | `src/main.rs` | 24 | 模块声明 + **一行式启动** `glass_view::host::launch::<app::StarterApp>(AppOptions { .. })`；文件头注释列出宿主级 / 应用级参数 |
 | `src/app.rs` | 114 | `StarterApp` 的全部 `State` 字段（`App::new` 里 `cx.use_state` 创建、读取启动参数）、`App::body`（一次性提示 `flash → cx.toast`、主题 → `cx.set_dark`、detail 页面分发 → `window_shell(pages::sidebar_spec(self), detail)` → `with_dialogs` 挂浮层）、`App::on_key`（`Ctrl+N`） |
-| `src/pages.rs` | 447 | 纯函数页面构造：`sidebar_spec`（`SidebarSpec`：品牌标题 + 3 个 `SidebarItem` + `active` + footer）、`chrome_inset`、`tasks_page` / `prefs_page` / `blank_page`（detail 三页，各带 52dp 标题栏）、`with_dialogs`（`.sheet` + `.alert`），每个构造与修饰符都有一行注释 |
+| `src/pages.rs` | 447 | 纯函数页面构造：`sidebar_spec`（`SidebarSpec`：品牌标题 + 3 个 `SidebarItem` + `active`，默认不声明 footer）、`chrome_inset`、`tasks_page` / `prefs_page` / `blank_page`（detail 三页，各带 52dp 标题栏）、`with_dialogs`（`.sheet` + `.alert`），每个构造与修饰符都有一行注释 |
 | `src/model.rs` | 227 | **纯逻辑**（无 GPU / 窗口依赖）：`Task`、`seed_tasks`、`add_task`（空标题拒绝）、`set_done` / `remove_task` / `clear_done`、`stats`、`visible`（过滤 + 显示已完成）、`priority_of`、`parse_page` / `parse_startup`；尾部 `#[cfg(test)]` 5 个单元测试 |
-| `preview.png` | — | `--page 0` 截图（1350×900 RGB，≈148 KB；纯色窗口背景 + 贴边浓玻璃侧栏） |
+| `preview.png` | — | `--page 0` 截图（1350×900 RGB，≈152 KB；纯色窗口背景 + 贴边浓玻璃侧栏，侧栏底部连续、无 footer） |
 | `Cargo.toml` | — | 只依赖 `glass-view = { path = "../glass-view" }` |
 
 合计 `src` **812 行**（其中 `#[cfg(test)]` 测试约 90 行）。
@@ -111,7 +111,7 @@ cargo run -p glass-starter -- --click 116,166 --shot ..\starter-prefs-click.png 
 ## 从模板开始写自己的 App
 
 1. **改状态**：在 `src/app.rs` 的 `StarterApp` 里加字段，在 `App::new` 里 `cx.use_state(..)` 创建（按调用顺序稳定，之后永久复用）。
-2. **改侧栏**：在 `src/pages.rs::sidebar_spec` 里增删 `SidebarItem::new(Icon, "标题").badge(n).on_select(..)`，`active` 指向当前页；`SidebarSpec::new("品牌").section_title("分组").footer("标题", "副标题")`。
+2. **改侧栏**：在 `src/pages.rs::sidebar_spec` 里增删 `SidebarItem::new(Icon, "标题").badge(n).on_select(..)`，`active` 指向当前页；需要底部固定提示时才追加可选的 `.footer("标题", "副标题")`（不声明就是连续的侧栏玻璃）。
 3. **改 detail**：在 `src/pages.rs` 对应页面里用 `Element` 描述 `状态 → UI`；`State::get()` 读取即订阅，变化自动重跑 `body`；页面根用 `vstack(vec![titlebar, main])`（标题栏 52dp 高，`main` 带 `.padding(16.0).flex(1.0)`）。
 4. **加交互**：控件用双向绑定（`toggle` / `slider` / `segmented` / `text_field` 直接收 `State` / `Binding`）；按钮用 `.on_click`，需要 `toast / request_focus / set_dark / toggle_sidebar` 时用 `.on_click_cx(|cx| ..)`。
 5. **加浮层**：任意 `Element` 都能挂 `.sheet(presented, on_dismiss, || ..)` / `.alert(presented, AlertOptions, on_dismiss)` / `.popover(..)` / `.menu(..)`；本模板统一挂在 `window_shell` 根节点（`pages::with_dialogs`）。
@@ -129,7 +129,7 @@ hstack(vec![
 
 ## 模板演示的声明式要点
 
-- **`window_shell`（标准窗口外壳）**：`SidebarSpec` + detail 一行搭出贴边通高高浓玻璃侧栏、交通灯、切换胶囊、导航行（选中胶囊弹簧 / hover / 计数 badge）与 footer；所有几何与命中由运行时负责，应用只写 `SidebarSpec`。
+- **`window_shell`（标准窗口外壳）**：`SidebarSpec` + detail 一行搭出贴边通高高浓玻璃侧栏、交通灯、切换胶囊、导航行（选中胶囊弹簧 / hover / 计数 badge）；footer 是可选声明（默认无）；所有几何与命中由运行时负责，应用只写 `SidebarSpec`。
 - **`Cx::sidebar_collapsed()`**：侧栏折叠时运行时自动重跑 `body`，detail 标题栏据此加前导缩进让开窗口左上角的 chrome（`chrome_inset`）。
 - **`State<T>` + 读取即订阅**：所有状态是 `State` 句柄；`toggle` / `slider` / `segmented` / `text_field` 直接接收 `State` 或 `Binding`，写回后 `body` 自动重跑（计数、过滤、变灰、行高、圆角即时联动）。
 - **`for_each` + key**：任务行按 `id` 作为 key 协调，增删 / 过滤后行内控件（toggle 弹簧、文本焦点）不串位。

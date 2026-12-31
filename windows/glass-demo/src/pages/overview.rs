@@ -91,7 +91,7 @@ pub fn overview_page(app: &DemoApp, cx: &mut Cx) -> Element {
     let help = disclosure("这个演示是怎么搭起来的？", app.help_open.clone(), || {
         vstack(vec![
             text("① App::body 只是「状态 → Element」的纯函数：读取 State 即订阅，写入即触发重跑；没有手算坐标、命中测试或绘制阶段。").font_size(11.5).fg(muted_c).wrap(true),
-            text("② window_shell 提供贴边、通栏全高的高浓度玻璃侧栏（交通灯 + 切换胶囊 + 导航 + footer）；detail 是当前页面。").font_size(11.5).fg(muted_c).wrap(true),
+            text("② window_shell 提供贴边、通栏全高的高浓度玻璃侧栏（交通灯 + 切换胶囊 + 导航；底部无 footer，需要时自行 `.footer(..)` 声明）；detail 是当前页面。").font_size(11.5).fg(muted_c).wrap(true),
             text("③ 图表、进度、列表与浮层全部是普通 Element：State 变化 → body 重跑 → keyed diff 保留控件状态 → 自动布局并重绘。").font_size(11.5).fg(muted_c).wrap(true),
             text("④ 联动试试：组件库页点「记录一次演示」→ 上面「组件演示」+1；材质页拖 tint 滑块 →「材质浓度」变化；删除下方活动 →「最近活动」与图表重算。").font_size(11.5).fg(ACCENT).wrap(true),
         ])

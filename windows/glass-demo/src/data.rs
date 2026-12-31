@@ -5,7 +5,7 @@
 
 use glass_view::prelude::*;
 
-/// 版本号（侧栏 footer / 设置页 About 共用）。
+/// 版本号（设置页 About 用；侧栏 footer 默认不声明）。
 pub const APP_VERSION: &str = "0.1.0";
 /// 「组件演示」统计卡的目标次数（组件库页每点一次「记录一次演示」+1）。
 pub const DEMO_GOAL: u32 = 12;

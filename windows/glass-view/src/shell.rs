@@ -101,8 +101,14 @@ impl std::fmt::Debug for SidebarItem {
 ///     .item(SidebarItem::new(Icon::Check, "任务清单").badge(3).on_select(..))
 ///     .item(SidebarItem::new(Icon::Gear, "偏好").on_select(..))
 ///     .active(0)
-///     .footer("声明式 · glass-view", "Ctrl+B 折叠侧栏")
 /// ```
+///
+/// A footer is **opt-in** and `None` by default: standard shells end in the continuous sidebar
+/// glass with no bottom band, nothing reserved and nothing drawn. Declare
+/// `.footer("title", "subtitle")` or `.footer_title("title")` only when the sidebar really
+/// needs pinned bottom copy (status line, shortcut hint, version); it then reserves
+/// `SIDEBAR_FOOTER_HEIGHT_DP` for a hairline + text on the existing surface — still no
+/// separate opaque background strip.
 #[derive(Clone, Debug)]
 pub struct SidebarSpec {
     /// Expanded width in dp (default [`SIDEBAR_WIDTH_DP`] = 232).
@@ -114,7 +120,8 @@ pub struct SidebarSpec {
     pub items: Vec<SidebarItem>,
     /// Index of the selected row (draws the spring-animated selection pill).
     pub active: usize,
-    /// Pinned footer: `(title, optional subtitle)`.
+    /// Optional pinned footer copy: `(title, optional subtitle)`. Default `None` — no height is
+    /// reserved and no colour band is painted; declare it only when bottom copy is needed.
     pub footer: Option<(String, Option<String>)>,
     /// Initial / declared collapsed state. Changing it between builds toggles the sidebar;
     /// the runtime also collapses / expands it from the toggle capsule, `Ctrl+B`, and
@@ -152,12 +159,13 @@ impl SidebarSpec {
         self.active = index;
         self
     }
-    /// Pinned footer with a title and an optional secondary line.
+    /// Optional pinned footer with a title and a secondary line. Declare only when needed:
+    /// without it the sidebar bottom stays continuous glass (no separator, no band, no text).
     pub fn footer(mut self, title: impl Into<String>, subtitle: impl Into<String>) -> Self {
         self.footer = Some((title.into(), Some(subtitle.into())));
         self
     }
-    /// Corner-free footer variant: title only.
+    /// Optional title-only footer variant of [`SidebarSpec::footer`].
     pub fn footer_title(mut self, title: impl Into<String>) -> Self {
         self.footer = Some((title.into(), None));
         self
@@ -434,12 +442,16 @@ mod tests {
         assert_eq!(l.item_rects.len(), 2);
         assert_eq!(l.item_rects[0], Rect::new(12.0, 108.0, 208.0, 36.0));
         assert_eq!(l.item_rects[1].y, 148.0);
-        // No footer in this spec → content viewport is the full height.
+        // Footer is opt-in: the default spec declares none → no footer rect, full-height viewport.
+        assert_eq!(s.footer, None);
         assert!(l.footer_rect.is_none());
-        let with_footer = spec().footer("声明式 · glass-view", "Ctrl+B 折叠侧栏");
+        assert_eq!(l.content_viewport.h, 700.0);
+        // Declaring one still reserves the pinned footer height (hairline + copy, no colour band).
+        let with_footer = spec().footer("版本 1.0", "Ctrl+B 折叠侧栏");
         let l = shell_sidebar_layout(&with_footer, panel);
         let footer = l.footer_rect.unwrap();
         assert_eq!(footer.y, 700.0 - glass_ui::sidebar::SIDEBAR_FOOTER_HEIGHT_DP);
+        assert_eq!(l.content_viewport.h, 700.0 - glass_ui::sidebar::SIDEBAR_FOOTER_HEIGHT_DP);
     }
 
     #[test]

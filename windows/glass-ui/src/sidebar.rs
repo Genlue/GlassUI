@@ -1,8 +1,13 @@
 //! Reusable docked sidebar host with caller-provided content.
 //!
 //! `GlassSidebar` owns the visual shell (opaque background or liquid veil, separator,
-//! scrolling brand/section/navigation rows, pinned footer, scroll clip) while all copy and
-//! extra content come from the caller. `DockedSidebar` is only a compatibility alias.
+//! scrolling brand/section/navigation rows, optional pinned footer copy, scroll clip) while
+//! all copy and extra content come from the caller. `DockedSidebar` is only a compatibility alias.
+//!
+//! The footer is opt-in: `SidebarOptions::footer` defaults to `None`, in which case the
+//! scrolling content uses the full panel height and nothing is reserved or painted at the
+//! bottom. Declaring a footer only reserves `SIDEBAR_FOOTER_HEIGHT_DP` for pinned copy (hairline
+//! + text on the existing sidebar surface); it never paints a separate opaque band.
 
 use glass_core::{ColorF, Rect};
 use glass_win::GlassEngine;
@@ -18,7 +23,8 @@ use crate::primitives::{
     d2d_rect, draw_icon, draw_text, fill_rect, fill_rrect, GlassContext, Icon,
 };
 
-/// Height of the pinned footer when `SidebarOptions::footer` is present.
+/// Height reserved for the pinned footer **only when `SidebarOptions::footer` is declared**.
+/// An undeclared footer (the default, `None`) reserves no height at all.
 pub const SIDEBAR_FOOTER_HEIGHT_DP: f32 = 68.0;
 /// Base y of the first primary navigation row (brand and section label scroll above it).
 pub const SIDEBAR_FIRST_ITEM_Y_DP: f32 = 108.0;
@@ -64,7 +70,8 @@ pub enum SidebarSurface {
     Veil(ColorF),
 }
 
-/// Pinned footer copy supplied by the host.
+/// Optional pinned footer copy supplied by the host. `None` by default; declare it only
+/// when the sidebar really needs bottom-anchored copy (status line, shortcut hint, version).
 #[derive(Debug, Clone, Copy)]
 pub struct SidebarFooter<'a> {
     pub title: &'a str,
@@ -84,6 +91,7 @@ pub struct SidebarOptions<'a> {
     pub pill_top: f32,
     pub pill_bot: f32,
     pub scroll_y: f32,
+    /// Optional pinned footer copy; `None` (default) reserves no height and paints nothing.
     pub footer: Option<SidebarFooter<'a>>,
     pub surface: SidebarSurface,
 }
@@ -130,6 +138,8 @@ impl<'a> SidebarOptions<'a> {
         self
     }
 
+    /// Opts into a pinned footer (hairline + copy on the sidebar surface, `SIDEBAR_FOOTER_HEIGHT_DP`
+    /// reserved at the bottom). Never paints a background band; leave undeclared unless needed.
     pub const fn footer(mut self, footer: SidebarFooter<'a>) -> Self {
         self.footer = Some(footer);
         self
@@ -162,6 +172,7 @@ pub struct SidebarLayout {
     pub item_rects: Vec<Rect>,
     /// Viewport above the footer in embedded (unscrolled) coordinates.
     pub content_viewport: Rect,
+    /// `Some` only when a footer was declared; `None` means the content viewport is full height.
     pub footer_rect: Option<Rect>,
     pub total_content_height: f32,
     pub max_scroll: f32,
@@ -456,32 +467,14 @@ impl GlassSidebar {
             engine.d2d_dc.PopAxisAlignedClip();
         }
 
-        // ------------------------------------------------------------------ pinned footer
+        // -------------------------------------------------- pinned footer (opt-in text only)
+        // The footer is *not* a standard opaque band: it is declared only when the host needs
+        // pinned bottom copy. When declared it reserves `SIDEBAR_FOOTER_HEIGHT_DP` of height
+        // (so the scrolling content stops above it) and paints a hairline + copy directly on
+        // the sidebar surface — never a separate filled background strip. When undeclared the
+        // footer rect is `None`, the content viewport uses the full height and nothing is drawn.
         if let Some(footer_rect) = layout.footer_rect {
             let footer_y_abs = footer_rect.y;
-            match options.surface {
-                SidebarSurface::Solid => fill_rect(
-                    engine,
-                    Rect::new(
-                        panel.x,
-                        footer_y_abs,
-                        (panel.w - 1.0).max(0.0),
-                        footer_rect.h,
-                    ),
-                    ctx.theme.sidebar_bg(ctx.is_dark),
-                ),
-                SidebarSurface::Transparent => {}
-                SidebarSurface::Veil(color) => fill_rect(
-                    engine,
-                    Rect::new(
-                        panel.x,
-                        footer_y_abs,
-                        (panel.w - 1.0).max(0.0),
-                        footer_rect.h,
-                    ),
-                    color,
-                ),
-            }
             fill_rect(
                 engine,
                 Rect::new(panel.x + 16.0, footer_y_abs, (panel.w - 32.0).max(0.0), 1.0),
@@ -558,7 +551,9 @@ mod tests {
         assert_eq!(layout.item_rects[0], Rect::new(12.0, 108.0, 208.0, 36.0));
         assert_eq!(layout.item_rects[1].y, 148.0);
         assert!(layout.section_title_rect.is_some());
+        // Footer is opt-in: undeclared (default `None`) reserves no height at all.
         assert!(layout.footer_rect.is_none());
+        assert_eq!(layout.content_viewport.h, 600.0);
         let with_footer = SidebarOptions {
             footer: Some(SidebarFooter {
                 title: "v1",

@@ -70,7 +70,7 @@ impl SpringParams {
     pub const NAV_DRAG: Self = Self::smooth(0.14);
     pub const SEGMENT_SLIDE: Self = Self::smooth(0.26);
 
-    // Interactive press feedback (decisive tactile sink, fluid elastic rebound on release)
+    // Interactive press feedback (decisive tactile swell on press, fluid elastic recovery on release)
     pub const PRESS_DOWN: Self = Self::smooth(0.11);
     pub const PRESS_UP: Self = Self::swiftui(0.34, 0.42);
 
@@ -160,8 +160,10 @@ impl SpringValue {
 
 /// Shared tactile click/press feedback state machine with minimum hold pulse.
 ///
-/// Guarantees that even a brief 30–60 ms mouse click reaches a clear, satisfying peak
-/// compression before smoothly rebounding with a gentle elastic spring (`PRESS_UP`).
+/// Matches SwiftUI 27's actual press feel: pressing **swells** the control first
+/// (`scale` rises above `1.0` — `1.0 -> 1.085` by default) and then springs back to rest
+/// with a gentle elastic rebound (`PRESS_UP`). A brief 30–60 ms click still reaches a
+/// clear, satisfying peak expansion before settling.
 #[derive(Debug, Clone, Copy)]
 pub struct PressFeedback {
     pub scale: SpringValue,
@@ -179,9 +181,10 @@ impl Default for PressFeedback {
 }
 
 impl PressFeedback {
-    /// Default depression depth (`1.0 -> 0.915`, unmistakable on compact chrome capsules & buttons).
+    /// Default press swell depth (`1.0 -> 1.085`, unmistakable on compact chrome capsules & buttons).
+    /// Pressing grows the control by this factor, then the release spring recovers to `1.0`.
     pub const DEFAULT_SCALE_DEPTH: f32 = 0.085;
-    /// Default minimum press hold (seconds) so instant mouse clicks reach ~98% peak compression.
+    /// Default minimum press hold (seconds) so instant mouse clicks reach ~98% peak expansion.
     pub const DEFAULT_MIN_HOLD_SECS: f32 = 0.105;
 
     pub const fn new() -> Self {
@@ -228,7 +231,8 @@ impl PressFeedback {
             self.hold_remaining = (self.hold_remaining - dt).max(0.0);
         }
         let engaged = self.down || self.hold_remaining > 0.0;
-        self.scale.target = if engaged { 1.0 - self.scale_depth } else { 1.0 };
+        // Press *expands*: target sits above rest (`1.0 + scale_depth`), release springs back to `1.0`.
+        self.scale.target = if engaged { 1.0 + self.scale_depth } else { 1.0 };
         self.amount.target = if engaged { 1.0 } else { 0.0 };
         let params = if engaged {
             SpringParams::PRESS_DOWN
@@ -254,10 +258,17 @@ impl PressFeedback {
             || !self.amount.is_settled(amt_thresh)
     }
 
-    /// Computes a custom-depth scale sharing this press spring's rebound curve.
+    /// Computes a custom-depth scale sharing this press spring's swell + rebound curve.
+    ///
+    /// `depth` is the swell amount: at full press the result is `1.0 + depth` (e.g. `depth = 0.085`
+    /// → `1.085`), then it springs back to `1.0`. The amount is clamped to `-0.15..=1.2`: the
+    /// upper bound guards against oversized overshoot, the small negative allowance keeps the
+    /// natural release undershoot (~-10.7% at the default `PRESS_UP` bounce → `1.0 - 0.009`),
+    /// mirroring what the built-in `scale` spring does on its own rebound.
     #[inline]
     pub fn scale_for_depth(&self, depth: f32) -> f32 {
-        1.0 - depth * self.amount.value
+        let swell = self.amount.value.clamp(-0.15, 1.2);
+        1.0 + depth * swell
     }
 }
 
@@ -310,25 +321,111 @@ impl ElasticPillState {
 mod tests {
     use super::*;
 
+    /// SwiftUI 27 press direction: pressed controls *grow* first (`scale > 1.0`), then the
+    /// release spring recovers to rest `1.0`. Swell and recovery are both asserted with numbers.
     #[test]
-    fn quick_click_reaches_deep_peak_and_rebounds_elastically() {
+    fn press_swells_above_one_then_recovers_to_rest() {
+        let mut pf = PressFeedback::new();
+        assert_eq!(pf.scale.value, 1.0, "rest scale must be exactly 1.0");
+
+        // Press and advance 50 ms: the control must have EXPANDED (scale > 1.0), never shrunk.
+        pf.press();
+        let mut swell = 0.0_f32;
+        let mut lowest = f32::MAX;
+        for _ in 0..5 {
+            pf.step(0.01);
+            swell = swell.max(pf.scale.value);
+            lowest = lowest.min(pf.scale.value);
+        }
+        assert!(swell > 1.0, "press must expand first (scale > 1.0); peak after 50 ms = {swell}");
+        assert!(lowest >= 1.0, "press must never dip below rest; lowest = {lowest}");
+        assert!(
+            swell <= 1.0 + PressFeedback::DEFAULT_SCALE_DEPTH + 0.001,
+            "swell must stay near 1.0 + depth ({:.3}); peak = {swell}",
+            1.0 + PressFeedback::DEFAULT_SCALE_DEPTH
+        );
+        // Custom depths (runtime passes `scale_for_depth(0.085)` to every button) swell too.
+        let custom_50ms = pf.scale_for_depth(0.085);
+        assert!(custom_50ms > 1.0, "scale_for_depth must expand while pressed, got {custom_50ms}");
+
+        // Hold to the peak, then release: the spring recovers back to rest 1.0.
+        for _ in 0..15 {
+            pf.step(0.01);
+        }
+        let held_peak = pf.scale.value;
+        assert!(
+            (held_peak - (1.0 + PressFeedback::DEFAULT_SCALE_DEPTH)).abs() < 0.002,
+            "held press should sit at 1.0 + depth (1.085), got {held_peak}"
+        );
+        let custom_held = pf.scale_for_depth(0.085);
+        assert!(
+            (custom_held - 1.085).abs() < 0.002,
+            "custom depth held press should sit at 1.085, got {custom_held}"
+        );
+
+        pf.release();
+        let mut rebound_min = f32::MAX;
+        let mut rebound_max = f32::MIN;
+        for _ in 0..80 {
+            pf.step(0.01);
+            rebound_min = rebound_min.min(pf.scale.value);
+            rebound_max = rebound_max.max(pf.scale.value);
+        }
+        assert!(rebound_max <= held_peak + 1.0e-4, "release must not grow past the held peak; {rebound_max} > {held_peak}");
+        assert!(
+            rebound_min < 1.0 && rebound_min > 0.98,
+            "elastic recovery may undershoot rest by ~1% (never the old 0.915 collapse), got {rebound_min}"
+        );
+        assert!(
+            (pf.scale.value - 1.0).abs() <= 0.001,
+            "release must settle back to 1.0, got {}",
+            pf.scale.value
+        );
+        assert!((pf.scale_for_depth(0.085) - 1.0).abs() <= 0.002);
+        assert!(
+            !pf.is_active(),
+            "expected press feedback to settle within 800 ms (scale={}, vel={}, amt={})",
+            pf.scale.value,
+            pf.scale.velocity,
+            pf.amount.value
+        );
+    }
+
+    /// A brief 40 ms click still reaches a clear swell peak before recovering (min-hold pulse).
+    #[test]
+    fn quick_click_reaches_clear_swell_peak_and_recovers() {
         let mut pf = PressFeedback::new();
         pf.press();
-        // Simulate a brief 40 ms mouse click (release before peak).
         for _ in 0..4 {
             pf.step(0.01);
         }
         pf.release();
 
-        let mut min_scale = 1.0_f32;
         let mut max_scale = 1.0_f32;
-        for _ in 0..80 {
+        let mut min_scale = f32::MAX;
+        let mut first_frames = Vec::new();
+        for i in 0..80 {
             pf.step(0.01);
-            min_scale = min_scale.min(pf.scale.value);
             max_scale = max_scale.max(pf.scale.value);
+            min_scale = min_scale.min(pf.scale.value);
+            if i < 4 {
+                first_frames.push(pf.scale.value);
+            }
         }
-        assert!(min_scale < 0.925, "expected clear depression, got {min_scale}");
-        assert!(max_scale > 1.006, "expected gentle elastic overshoot, got {max_scale}");
-        assert!(!pf.is_active(), "expected press feedback to settle within 840 ms (scale={}, vel={}, amt={})", pf.scale.value, pf.scale.velocity, pf.amount.value);
+        assert!(max_scale > 1.05, "expected clear expansion peak, got {max_scale}");
+        assert!(first_frames.iter().any(|&s| s > 1.0), "first frames must expand, got {first_frames:?}");
+        assert!(min_scale > 0.98, "rebound must stay gentle (no 8.5% collapse), got {min_scale}");
+        assert!(
+            (pf.scale.value - 1.0).abs() <= 0.001,
+            "must return to 1.0, got {}",
+            pf.scale.value
+        );
+        assert!(
+            !pf.is_active(),
+            "expected press feedback to settle within 840 ms (scale={}, vel={}, amt={})",
+            pf.scale.value,
+            pf.scale.velocity,
+            pf.amount.value
+        );
     }
 }

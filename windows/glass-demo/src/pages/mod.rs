@@ -158,7 +158,9 @@ pub fn backdrop(app: &DemoApp, cx: &mut Cx) -> Option<Element> {
     }
 }
 
-/// 标准窗口外壳的侧栏描述：品牌标题（来自 `app_title`）+ 4 个导航项 + 选中下标 + footer。
+/// 标准窗口外壳的侧栏描述：品牌标题（来自 `app_title`）+ 4 个导航项 + 选中下标。
+/// 默认**不声明 footer** —— 侧栏底部保持连续的侧栏玻璃；需要底部固定提示/状态时再自行加
+/// `.footer(title, subtitle)`。
 ///
 /// `.active(i)` 让选中胶囊弹簧滑到第 i 行；`.on_select` 只写 `page` State，
 /// `body` 重跑后 detail 就换成对应页面。
@@ -177,7 +179,6 @@ pub fn sidebar_spec(app: &DemoApp) -> SidebarSpec {
         .item(SidebarItem::new(Icon::Sparkle, "材质与光学").on_select(select(Page::Materials)))
         .item(SidebarItem::new(Icon::Sliders, "设置").on_select(select(Page::Settings)))
         .active(active)
-        .footer("声明式 · glass-view", format!("v{} · Ctrl+B 折叠侧栏", data::APP_VERSION))
 }
 
 /// 挂在 `window_shell` 根节点上的三个模态浮层：`.sheet` / `.alert` / `.action_sheet`。

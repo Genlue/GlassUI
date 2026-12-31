@@ -123,8 +123,8 @@ impl GlassToolbar {
                 items: Vec::new(),
             };
         }
-        // Find the most-active press among toolbar items so the whole capsule subtly squishes
-        // and rebounds together with the clicked icon.
+        // Find the most-pressed toolbar item so the whole capsule subtly swells and recovers
+        // together with the pressed icon (press_scale > 1.0 → cap grows by 48% of the swell).
         let mut strongest_scale = 1.0_f32;
         let mut max_dev = 0.0_f32;
         for item in items {

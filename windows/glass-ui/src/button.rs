@@ -43,7 +43,8 @@ pub struct ButtonContentRects {
 }
 
 /// Options builder for `GlassButton`. Replaces the eight positional arguments while
-/// preserving defaults (Glass style, press_scale 1.0, enabled, fully opaque).
+/// preserving defaults (Glass style, press_scale 1.0 = rest, enabled, fully opaque).
+/// A pressed button swells (`press_scale > 1.0`, default `1.085`) before springing back to `1.0`.
 #[derive(Debug, Clone, Copy)]
 pub struct ButtonOptions<'a> {
     pub label: &'a str,
@@ -110,6 +111,8 @@ impl<'a> ButtonOptions<'a> {
         self.style = style;
         self
     }
+    /// Press swell factor: `1.0` = rest, `> 1.0` = pressed/expanded (default press is
+    /// `PressFeedback::scale_for_depth(0.085)` → `1.085`; `press_intensity` reads `scale - 1.0`).
     pub const fn press_scale(mut self, scale: f32) -> Self {
         self.press_scale = scale;
         self
@@ -194,6 +197,8 @@ impl IconButtonOptions {
         self.prominent = prominent;
         self
     }
+    /// Press swell factor: `1.0` = rest, `> 1.0` = pressed/expanded (default press is
+    /// `PressFeedback::scale_for_depth(0.085)` → `1.085`; `press_intensity` reads `scale - 1.0`).
     pub const fn press_scale(mut self, scale: f32) -> Self {
         self.press_scale = scale;
         self

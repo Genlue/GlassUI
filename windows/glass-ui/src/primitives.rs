@@ -243,11 +243,15 @@ pub fn concentric_radius(outer_r: f32, inset: f32, inner: Rect) -> f32 {
     (outer_r - inset).clamp(0.0, inner.w.min(inner.h) * 0.5)
 }
 
-/// Converts a `press_scale` (centered at `1.0`) into normalized press intensity `0.0..=1.0`.
-/// Clamped so elastic rebound overshoots (`> 1.0`) animate scale without negative tint math.
+/// Converts a `press_scale` (rest = `1.0`) into normalized press intensity `0.0..=1.0`.
+///
+/// Press feedback *swells*: while held, `press_scale` is `> 1.0` (default `1.0 -> 1.085`), so
+/// intensity is measured as `(press_scale - 1.0) / DEFAULT_SCALE_DEPTH`. Rest (`1.0`), the
+/// brief elastic undershoot below `1.0` on release, and any out-of-range low value all clamp
+/// to `0.0`, so pressed-state visuals (veil, highlight, `.pressed(..)`) fade out cleanly.
 #[inline]
 pub fn press_intensity(press_scale: f32) -> f32 {
-    ((1.0 - press_scale) / PressFeedback::DEFAULT_SCALE_DEPTH).clamp(0.0, 1.0)
+    ((press_scale - 1.0) / PressFeedback::DEFAULT_SCALE_DEPTH).clamp(0.0, 1.0)
 }
 
 /// Subtle monochrome inner veil used when glass/bordered buttons are actively pressed.
@@ -865,6 +869,40 @@ mod tests {
 
     static OUTLINE_TRIANGLE: IconPath = IconPath::new(&TRIANGLE);
     static FILLED_TRIANGLE: IconPath = IconPath::filled(&TRIANGLE);
+
+    #[test]
+    fn press_intensity_measures_swell_above_rest() {
+        // Rest: no press.
+        assert_eq!(press_intensity(1.0), 0.0);
+        // Elastic undershoot during the release rebound (scale < 1.0) is not a press.
+        assert_eq!(press_intensity(0.991), 0.0);
+        assert_eq!(press_intensity(0.915), 0.0);
+        // Pressed: the control has swollen above 1.0 → intensity grows 0 → 1.
+        let half = press_intensity(1.0 + PressFeedback::DEFAULT_SCALE_DEPTH * 0.5);
+        assert!((half - 0.5).abs() < 1.0e-5, "half swell → press_t = 0.5, got {half}");
+        let full = press_intensity(1.0 + PressFeedback::DEFAULT_SCALE_DEPTH);
+        assert!((full - 1.0).abs() < 1.0e-5, "full swell → press_t = 1.0, got {full}");
+        // Over-swell clamps instead of exceeding 1.0 (guards veil / tint alpha math).
+        assert_eq!(press_intensity(1.2), 1.0);
+        // A swollen tap clears the `.pressed(..)` threshold (> 0.05); rest does not.
+        assert!(press_intensity(1.0 + PressFeedback::DEFAULT_SCALE_DEPTH * 0.06) > 0.05);
+        assert!(press_intensity(1.0) <= 0.05);
+        // Swell + release cycle through the real spring keeps the two consistent.
+        let mut pf = PressFeedback::new();
+        pf.press();
+        for _ in 0..20 {
+            pf.step(0.01);
+        }
+        let held = pf.scale_for_depth(PressFeedback::DEFAULT_SCALE_DEPTH);
+        assert!(held > 1.0 && press_intensity(held) > 0.99, "held button is fully pressed: scale={held}");
+        pf.release();
+        for _ in 0..100 {
+            pf.step(0.01);
+        }
+        let rest = pf.scale_for_depth(PressFeedback::DEFAULT_SCALE_DEPTH);
+        assert!((rest - 1.0).abs() < 0.002, "released button returns to rest, got {rest}");
+        assert_eq!(press_intensity(rest), 0.0);
+    }
 
     #[test]
     fn icon_path_new_is_stroked_by_default() {

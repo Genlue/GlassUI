@@ -132,13 +132,14 @@ impl GlassStepper {
         if pressed_side == Some(1) && press_t > 0.01 {
             fill_rrect(engine, pv, veil_rad, press_veil(ctx.is_dark, press_t));
         }
+        // Press swells the stepper capsule; the pressed glyph grows with it.
         let m_sz = if pressed_side == Some(0) {
-            12.0 * (1.0 - 0.14 * press_t)
+            12.0 * (1.0 + 0.14 * press_t)
         } else {
             12.0
         };
         let p_sz = if pressed_side == Some(1) {
-            12.0 * (1.0 - 0.14 * press_t)
+            12.0 * (1.0 + 0.14 * press_t)
         } else {
             12.0
         };

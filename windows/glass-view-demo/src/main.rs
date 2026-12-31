@@ -6,7 +6,8 @@
 //!
 //! Structure:
 //! - `window_shell(SidebarSpec, detail)`: docked full-height sidebar (traffic lights +
-//!   sidebar toggle capsule + navigation rows + footer) on the left, detail on the right.
+//!   sidebar toggle capsule + navigation rows; footer copy is opt-in via `.footer(..)`)
+//!   on the left, detail on the right.
 //! - Detail: a 52dp titlebar row + a control card (search / toggle / slider / segmented /
 //!   quick-add / keyed task list in a `scroll_view`) and the overview cards.
 
@@ -186,8 +187,10 @@ impl App for DemoApp {
             .item(SidebarItem::new(Icon::Grid, "全部任务").badge(total).on_select(nav(0)))
             .item(SidebarItem::new(Icon::Sliders, "进行中").badge(open_count).on_select(nav(1)))
             .item(SidebarItem::new(Icon::Check, "已完成").badge(done_count).on_select(nav(2)))
-            .active(active_nav)
-            .footer("glass-view-demo", "window_shell · 贴边浓玻璃侧栏");
+            .active(active_nav);
+        // No `.footer(..)` on purpose: the footer is opt-in. Declare
+        // `.footer("title", "subtitle")` / `.footer_title("title")` only when the sidebar needs
+        // pinned bottom copy; the default reserves no height and paints nothing.
 
         // ---- task rows (keyed list) ----
         let rows: Vec<Element> = visible
