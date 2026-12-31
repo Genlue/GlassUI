@@ -449,7 +449,7 @@ cargo run -p glass-starter -- --page 0 --details --shot ..\starter-details.png
 cargo run -p glass-starter -- --page 0 --dark --shot ..\starter-dark.png
 ```
 
-- 模板说明与「从模板开始写自己的 App」：`windows/glass-starter/README.md`；`preview.png` = `--page 0` 截图（1350×900 RGB / ≈98 KB）。
+- 模板说明与「从模板开始写自己的 App」：`windows/glass-starter/README.md`；`preview.png` = `--page 0` 截图（1350×900 RGB / ≈148 KB）。
 - 标准外壳与悬浮面板的分工：**窗口骨架用 `window_shell`**（贴边通高高浓玻璃侧栏 + 交通灯 / 切换胶囊 chrome + detail）；**浮层 / 卡片 / 弹层用 `panel` / `card`**（悬浮淡玻璃 + 圆角 + 阴影）。
 - 立即模式（`glass-ui` / `glass-win` 阶段 API）最小示例见本文档 §12+ 的组件示例（旧立即模式 `windows/glass-demo` 已删除；`glass-demo` 现为声明式展示应用，见 `GLASSUI_DECLARATIVE.md` §12）；更多声明式原语（`.menu` / `.popover` / `.action_sheet` / `.tooltip` / `text_editor` / `rectangle` + `badge` / 滚动条拖拽）见 `glass-view-demo` 的 `glass-view-shapes` / `glass-view-overlays` / `glass-view-polish` / `glass-view-limits` 示例 bin（`docs/GLASSUI_DECLARATIVE.md` §10）。
 - 2026-12-31 晚实测（标准外壳批次）：`cargo test --workspace --no-fail-fast` → **245 passed / 7 ignored / 0 failed**（新增 `glass-view` `tests/shell.rs` 14 个 + `src/shell.rs` 5 个单测）；`cargo build -p glass-starter -p glass-view-demo` 成功；status 截图（`--page 0` / `--page 1` / `--blank` / `--sheet` / `--confirm` / `--dark` / `--click 201,26` 折叠侧栏）全部 exit 0、md5 互异；`--click 116,166`（点导航「偏好」行）与 `--page 1` md5 相同、`--key Ctrl+B` 与 `--click 201,26` md5 相同；`--click 23,26 --click 46,26 --click 69,26`（点三色交通灯）exit 0 且不关窗。

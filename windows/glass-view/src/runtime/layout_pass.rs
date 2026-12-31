@@ -166,7 +166,7 @@ impl Runtime {
 /// Computes `visual` rects, effective opacity / enabled flags and animated clips for the
 /// subtree rooted at `root` inside one arena (`nodes` + `states`). Shared by the live arena
 /// (main tree and overlay subtrees) and by exiting ghosts (their own snapshot arena).
-fn compute_arena_visuals(nodes: &[Node], states: &mut HashMap<u32, NodeState>, root: Option<usize>) {
+pub(super) fn compute_arena_visuals(nodes: &[Node], states: &mut HashMap<u32, NodeState>, root: Option<usize>) {
     let Some(root) = root else {
         return;
     };

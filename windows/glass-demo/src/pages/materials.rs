@@ -12,6 +12,31 @@ use super::{labeled_row, muted, page_header, page_scroll, titlebar, ACCENT, GREE
 use crate::app::DemoApp;
 use crate::data::{self, Page};
 
+/// 「材质与光学」页的**窗口背景舞台**（由 `DemoApp::backdrop` 显式声明，仅本页返回）：
+/// 全视口 `zstack` + 4 块大圆角色块（蓝 / 紫 / 橙 / 青，明暗两套透明度）。渲染在 page 层
+/// ——所有玻璃面板与停靠侧栏之下，供 8 个 `GlassSurfaceRole` 面板做模糊 / 着色 / 折射取样。
+///
+/// 位置与尺寸按视口比例给出：`offset` 相对 ZStack 中心（`frame(w, h)` 先居中再偏移），
+/// 因此 `(cx, cy)` 是该色块中心相对视口中心的偏移比例（-0.5..0.5）。
+pub fn materials_backdrop(dark: bool, vw: f32, vh: f32) -> Element {
+    let (w, h) = (vw.max(1.0), vh.max(1.0));
+    let blob = |fw: f32, fh: f32, cx: f32, cy: f32, r: f32, color: ColorF| -> Element {
+        rectangle().frame(w * fw, h * fh).radius(h * r).fg(color).offset(w * cx, h * cy)
+    };
+    let a = |light: f32, dark_a: f32| if dark { dark_a } else { light };
+    zstack(vec![
+        // 蓝：右上大片
+        blob(0.66, 0.82, 0.35, -0.37, 0.40, ColorF::rgba(0.23, 0.48, 0.98, a(0.18, 0.30))),
+        // 紫：左下
+        blob(0.62, 0.66, -0.35, 0.35, 0.32, ColorF::rgba(0.50, 0.36, 0.95, a(0.15, 0.26))),
+        // 橙：右下
+        blob(0.34, 0.52, 0.27, 0.18, 0.24, ColorF::rgba(0.97, 0.56, 0.40, a(0.14, 0.22))),
+        // 青：左上
+        blob(0.26, 0.30, -0.19, -0.25, 0.15, ColorF::rgba(0.20, 0.82, 0.72, a(0.10, 0.18))),
+    ])
+    .key("materials-backdrop")
+}
+
 pub fn materials_page(app: &DemoApp, cx: &mut Cx) -> Element {
     // ---- 读状态 ----
     let dark = cx.dark();

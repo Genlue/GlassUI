@@ -143,6 +143,21 @@ pub fn page(app: &DemoApp, cx: &mut Cx) -> Element {
     }
 }
 
+/// `App::backdrop` 的页面分发：**只有「材质与光学」页**声明彩色舞台（8 个角色面板需要
+/// 彩色内容供玻璃模糊 / 折射），其余三页返回 `None` → 运行时填纯色 `theme.window_bg(dark)`。
+///
+/// 舞台是 demo 自己的声明式 `Element`（`zstack` + 4 个 `rectangle().fg(..).radius(..).offset(..)`），
+/// 渲染在 page 层（玻璃之下、侧栏之下），不是运行时硬编码。
+pub fn backdrop(app: &DemoApp, cx: &mut Cx) -> Option<Element> {
+    match app.page.get() {
+        Page::Materials => {
+            let (vw, vh) = cx.viewport();
+            Some(materials::materials_backdrop(cx.dark(), vw, vh))
+        }
+        _ => None,
+    }
+}
+
 /// 标准窗口外壳的侧栏描述：品牌标题（来自 `app_title`）+ 4 个导航项 + 选中下标 + footer。
 ///
 /// `.active(i)` 让选中胶囊弹簧滑到第 i 行；`.on_select` 只写 `page` State，

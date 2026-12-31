@@ -53,7 +53,7 @@ cargo run -p glass-starter -- --page 0 --click 201,26 --shot ..\starter-collapse
 cargo run -p glass-starter -- --click 116,166 --shot ..\starter-prefs-click.png         # 点导航「偏好」行 → 切页
 ```
 
-本机 125% 缩放下默认窗口 1080×720 dp → 截图 1350×900 px（`--shot` 原始 PNG 是未压缩存储的 RGBA，约 4.9 MB；仓库内 `preview.png` 已无损重压缩为 1350×900 RGB / ≈98 KB）。
+本机 125% 缩放下默认窗口 1080×720 dp → 截图 1350×900 px（`--shot` 原始 PNG 是未压缩存储的 RGBA，约 4.9 MB；仓库内 `preview.png` 已无损重压缩为 1350×900 RGB / ≈148 KB）。窗口背景是运行时默认的**纯色** `theme.window_bg(dark)`：模板不声明 `App::backdrop`；需要玻璃折射彩色内容的页面再自行覆写 `App::backdrop` 返回声明式 raw 舞台（见 `docs/GLASSUI_DECLARATIVE.md` §3.1）。
 
 ## 页面与交互
 
@@ -103,7 +103,7 @@ cargo run -p glass-starter -- --click 116,166 --shot ..\starter-prefs-click.png 
 | `src/app.rs` | 114 | `StarterApp` 的全部 `State` 字段（`App::new` 里 `cx.use_state` 创建、读取启动参数）、`App::body`（一次性提示 `flash → cx.toast`、主题 → `cx.set_dark`、detail 页面分发 → `window_shell(pages::sidebar_spec(self), detail)` → `with_dialogs` 挂浮层）、`App::on_key`（`Ctrl+N`） |
 | `src/pages.rs` | 447 | 纯函数页面构造：`sidebar_spec`（`SidebarSpec`：品牌标题 + 3 个 `SidebarItem` + `active` + footer）、`chrome_inset`、`tasks_page` / `prefs_page` / `blank_page`（detail 三页，各带 52dp 标题栏）、`with_dialogs`（`.sheet` + `.alert`），每个构造与修饰符都有一行注释 |
 | `src/model.rs` | 227 | **纯逻辑**（无 GPU / 窗口依赖）：`Task`、`seed_tasks`、`add_task`（空标题拒绝）、`set_done` / `remove_task` / `clear_done`、`stats`、`visible`（过滤 + 显示已完成）、`priority_of`、`parse_page` / `parse_startup`；尾部 `#[cfg(test)]` 5 个单元测试 |
-| `preview.png` | — | `--page 0` 截图（1350×900 RGB，≈98 KB） |
+| `preview.png` | — | `--page 0` 截图（1350×900 RGB，≈148 KB；纯色窗口背景 + 贴边浓玻璃侧栏） |
 | `Cargo.toml` | — | 只依赖 `glass-view = { path = "../glass-view" }` |
 
 合计 `src` **812 行**（其中 `#[cfg(test)]` 测试约 90 行）。

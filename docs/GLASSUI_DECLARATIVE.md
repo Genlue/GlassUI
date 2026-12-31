@@ -100,6 +100,7 @@ fn body(&mut self, cx: &mut Cx) -> Element {
 
 ```text
         App::body(&mut Cx) -> Element            （仅 dirty 时重跑）
+        App::backdrop(&mut Cx) -> Option<Element>（同一重建阶段求值；None = 纯色窗口背景）
                   │
                   ▼
    reconcile：扁平 pre-order Node arena，按「路径 + 显式 key」复用实例 id
@@ -116,7 +117,8 @@ fn body(&mut self, cx: &mut Cx) -> Element {
    hit_test：逆 pre-order（后绘制在上）→ 裁剪 / enabled / .hit_test / 透明度 → 顶层命中
                   │   回调：on_hover / on_press / on_click；叶片控件内建按下/拖动语义
                   ▼
-   render：page 背景 → blit → GlassContext::from_engine（Chrome blur）
+   render：page 层 = 纯色 theme.window_bg(dark) + 可选 App::backdrop raw 舞台 → blit
+                  │         → GlassContext::from_engine（Chrome blur）
                   │         → 按树顺序绘制 Panel / Card / 控件（复用 glass-ui 现有 draw API）
                   ▼
    present(false)（截图模式由宿主 capture_after_present 完成）
@@ -134,7 +136,12 @@ fn body(&mut self, cx: &mut Cx) -> Element {
 4. **diff 保留状态**：节点路径 = 父路径 + 子索引（或 `k:<key>`）；`for_each` 自动为每项加
    `.key(...)`。同路径节点复用同一 `NodeState`，因此增删 / 排序列表后焦点、文本编辑缓冲、
    toggle 弹簧、动画状态都跟着 key 走（见 `keyed_diff_preserves_widget_state_and_order` 测试）。
-5. **阶段纪律**：所有渲染走 `render_frame`：`clear_backbuffer → begin_d2d(page) → 背景 → end_d2d →
+5. **窗口背景默认纯色，彩色背景由 App 自己声明**：page 层只有一种默认内容——纯色
+   `theme.window_bg(dark)`（与 `clear_backbuffer` 同色），`--shot` 与交互宿主一致；运行时**不**硬编码
+   任何彩色光斑 / 渐变。需要玻璃折射彩色内容的页面（例如材质演示）由 App 覆写
+   `App::backdrop(&mut Cx) -> Option<Element>` 返回一棵**声明式 raw 舞台**（`zstack` + `rectangle().fg(..).radius(..).offset(..)`
+   等），运行时在重建阶段把它按整窗视口布局并缓存在独立 arena，渲染时画在 page 层（纯色之上、停靠侧栏与所有玻璃之下）。
+6. **阶段纪律**：所有渲染走 `render_frame`：`clear_backbuffer → begin_d2d(page) → 纯色背景 + 可选 backdrop → end_d2d →
    blit → GlassContext::from_engine → 树绘制 → present`。树绘制时：
    - `Panel` / `Card` 通过 `GlassPanel::draw` / `GlassCard::draw_composable` 的内容闭包递归子树（闭包内无 active D2D）；
    - 文本 / 图标 / 自定义 raw 用 `d2d_session` 自包；
@@ -150,7 +157,7 @@ fn body(&mut self, cx: &mut Cx) -> Element {
 
 | 项 | 说明 |
 | --- | --- |
-| `trait App: 'static { fn new(cx: &mut AppCx) -> Self; fn body(&mut self, cx: &mut Cx) -> Element; fn on_key(&mut self, cx: &mut Cx, key: KeyEvent) -> bool { false } }` | 应用入口；`body` 只应为应用状态的纯函数；`on_key` 可选，接收未被控件 / 菜单消费的键盘事件，返回 `true` 表示已消费（见 §3.3「键盘路由」） |
+| `trait App: 'static { fn new(cx: &mut AppCx) -> Self; fn body(&mut self, cx: &mut Cx) -> Element; fn on_key(&mut self, cx: &mut Cx, key: KeyEvent) -> bool { false } fn backdrop(&mut self, cx: &mut Cx) -> Option<Element> { None } }` | 应用入口；`body` 只应为应用状态的纯函数；`on_key` 可选，接收未被控件 / 菜单消费的键盘事件，返回 `true` 表示已消费（见 §3.3「键盘路由」）；`backdrop` 可选（默认 `None`）——**可选的窗口背景**：返回 `Some(el)` 时运行时把这棵声明式树按整窗视口（`cx.viewport()`）布局并 raw 绘制在 **page 层**（纯色 `theme.window_bg(dark)` 之上，停靠侧栏与所有玻璃之下），供玻璃模糊 / 折射取样。只支持 raw 图元：`zstack / vstack / hstack / scroll_view`（容器 + `.clip(true)`）、`rectangle`（`.fg / .radius / .border`）、`divider`、`text`、`icon`、`badge`、`spacer`，均支持 `.opacity / .offset / .scale / .background(..)` 与 `.dark(bool)`；**玻璃控件（`panel / card / button / 输入框 / 各类 widget）及其子树被忽略**。背景是纯色（`None`）还是彩色舞台完全由 App 决定；`backdrop()` 在重建（sync）阶段求值、不在渲染里调用，读取 `State` 的订阅语义与 `body()` 完全相同（写入 → dirty → 下一次 `body + backdrop`），`cx.use_state` 在 `backdrop` 中使用独立的 hook 命名空间（与 `body` 的调用顺序互不影响）；每次重建静态生效（无进场 transition / 弹簧动画），不参与命中 / 焦点 / UIA。`Runtime::backdrop_active()` / `BackdropPrimitive` 列表（`Runtime::backdrop_primitives()`）可无 GPU 断言 |
 | `AppCx::{use_state, args, arg_value, has_flag, viewport, dark}` | `new` 阶段：创建持久 `State`、读取命令行与初始视口 |
 | `Cx::{use_state, viewport, dark, set_dark, request_focus, toast, toast_with, toggle_sidebar, sidebar_collapsed}` | `body` 阶段按调用顺序稳定的 hook `State`；`set_dark(bool)` 切全局明暗（`dark()` 立即反映，触发重建 + 重绘 + 唤醒宿主）；`request_focus(key)` 聚焦指定 key 的可聚焦节点；`toast(msg)` 弹默认 Info 运行时计时 Toast；`toast_with(msg, ToastOptions)` 指定 kind / duration / action（见 §3.3「Toast」）；`toggle_sidebar()` 折叠/展开 `window_shell` 的停靠侧栏（宽度弹簧）；`sidebar_collapsed()` 读取当前停靠侧栏折叠态（切换时运行时自动重跑 `body`，detail 可据此让开窗口左上角的交通灯 + 切换胶囊，见 §3.2「窗口外壳」）。`on_key` 中可用除 `use_state` 外的方法 |
 | `ActionCx`（`Clone` 命令句柄） | `ActionCx::{dark, set_dark, request_focus, toast, toast_with, toggle_sidebar, sidebar_collapsed}` —— 与 `Cx` 同名语义，但用于**事件回调**（`Element::on_click_cx / on_hover_cx / on_press_cx / on_submit_cx`、`MenuItem::on_select_cx`）。命令推入运行时队列，回调返回后立即统一执行（重建 / 焦点 / Toast / 唤醒宿主），无需 `pending_*` State 队列；`--shot` 脚本每一步后 settle，命令即时可见 |
@@ -443,6 +450,7 @@ toast_age}`。`--shot` 下 `settle_animations` 仍把存活 Toast 停在淡入�
 | `hit_test(x, y) -> Option<HitInfo>` / `rect_of_key(key)` / `id_of_key(key)` / `key_rects()` / `paint_clip_of_key(key)` | 查询（测试 / 宿主 caption 区域判断）；`hit_test` 与渲染同序：打开的 `picker` 弹层优先，其次浮层，popover / menu / sheet / picker 弹层遮挡区返回 `None`（不穿透）；入场过渡节点首帧即可命中（按目标可见性而非动画中间 opacity） |
 | `scroll_offset_of_key(key) -> Option<(f32, f32)>` / `scroll_x_offset_of_key(key) -> Option<(f32, f32)>` | `scroll_view` 的纵向 / 横向 `(offset, max)` 滚动状态 |
 | `has_text_focus()` / `focus()` / `text_state(id)` / `node_count()` | 焦点与编辑状态查询 |
+| `backdrop_active() -> bool` / `backdrop_primitives() -> Vec<BackdropPrimitive>` | 当前是否声明了窗口背景（`App::backdrop` 返回 `Some`；`false` = page 层纯色 `theme.window_bg(dark)`）；背景里**实际会被绘制**的 raw 图元（按绘制顺序，`BackdropPrimitive { rect: Rect, kind: &'static str, fill: Option<ColorF> }`，跳过玻璃节点及其子树与 `.opacity(0)` 节点；`rect` 是应用 `.offset / .scale` 后的 `visual`，`fill` 为 `rectangle` 的 `.fg` 或任意节点的 `.background` 颜色）——无 GPU 可断言的测试 / 工具查询 |
 | `HitInfo { id, path }` | 命中结果 |
 | `sidebar_rect() -> Option<Rect>` / `detail_rect() -> Option<Rect>` / `sidebar_collapsed() -> bool` / `sidebar_width() -> f32` | `window_shell` 的停靠侧栏当前（动画中）矩形、detail 矩形、折叠目标态、侧栏当前动画宽度（无 shell 时 `None` / `false` / `0.0`） |
 | `toggle_sidebar()` / `set_sidebar_collapsed(bool)` | 折叠/展开停靠侧栏（宽度弹簧；切换会触发 `App::body` 重跑并唤醒宿主） |
@@ -864,6 +872,14 @@ Slider / Segmented / **Picker / Checkbox / Disclosure 折叠头**，或 `.focusa
     构建（因此必须在 `body` 中使用才会订阅 / 重建）；若 `content` 返回的是 `Group`（`if_else` / `optional` /
     `for_each` 的返回值），`.transition` 无法挂到被透明展开的子节点上——展开 / 收起仍正常，只是没有淡入淡出
     过渡。折叠头不提供 summary / accent 色 / 禁用态参数（可用外层 `.enabled(false)` 弱化整个分组）。
+12. **窗口背景（`App::backdrop`）**：默认是纯色 `theme.window_bg(dark)`，运行时不再自带任何彩色光斑 / 渐变；
+    想要彩色舞台的页面必须由 App 自己声明（见 §3.1 `backdrop`）。限制：只 raw 图元（`zstack / vstack / hstack /
+    scroll_view / rectangle / divider / text / icon / badge / spacer` + 上述修饰符），**玻璃控件、运行时 widget
+    与浮动层（`.overlay / .sheet / ...`）被忽略**（不绘制、不命中、不进 UIA）；每次重建静态求值（`.transition` /
+    `.animation` 弹簧不生效，`.opacity / .offset / .scale` 按目标值直接绘制）；不接收任何指针 / 键盘事件、不进入
+    `rect_of_key` / Tab 序 / `uia_nodes()`；布局是整窗视口，停靠侧栏随后画在它上面（实底侧栏盖住背景的左栏部分；
+    交互窗口的实时透镜模式下，背景只裁剪绘制在 detail 列内，侧栏区域保持透明以透出窗口后的实时透镜）。文本度量用运行时当前 `TextMeasure`（宿主为 DirectWrite），因此背景
+    里的 `text` 尺寸与主树同源；`backdrop()` 求值期间调用 `cx.set_dark` 不会额外重跑 `body`（应在 `body` 里切明暗）。
 
 ---
 
@@ -1164,7 +1180,7 @@ cargo run -p glass-starter -- --page 0 --key Ctrl+B --shot ..\starter-ctrlb.png 
 cargo run -p glass-starter -- --page 0 --click 23,26 --click 46,26 --click 69,26 --shot ..\starter-traffic.png  # 点三色交通灯：只记录 WindowAction，不关窗
 ```
 
-`preview.png` = `--page 0` 截图（1350×900 RGB / ≈98 KB，1080×720 dp @125%）；`--page 0 --details` 展开高级选项、`--page 0 --dark` 深色、`--page 0 --click 201,26` 为侧栏折叠态（`--click 201,26` 是展开态切换胶囊中心，`107,26` 是折叠态胶囊中心，`116,166` 是「偏好」导航行中心；dp 坐标 = 截图像素 ÷ 1.25）。`cargo test -p glass-starter` = 5 passed；`cargo test --workspace --no-fail-fast` = **245 passed / 7 ignored / 0 failed**（新增 `glass-view` `tests/shell.rs` 14 个 + `src/shell.rs` 5 个单测，其余目标与上轮一致）。更多写法说明见 `windows/glass-starter/README.md`。
+`preview.png` = `--page 0` 截图（1350×900 RGB / ≈148 KB，1080×720 dp @125%；纯色窗口背景，模板不声明 `App::backdrop`）；`--page 0 --details` 展开高级选项、`--page 0 --dark` 深色、`--page 0 --click 201,26` 为侧栏折叠态（`--click 201,26` 是展开态切换胶囊中心，`107,26` 是折叠态胶囊中心，`116,166` 是「偏好」导航行中心；dp 坐标 = 截图像素 ÷ 1.25）。`cargo test -p glass-starter` = 5 passed；`cargo test --workspace --no-fail-fast` = **245 passed / 7 ignored / 0 failed**（新增 `glass-view` `tests/shell.rs` 14 个 + `src/shell.rs` 5 个单测，其余目标与上轮一致）。更多写法说明见 `windows/glass-starter/README.md`。
 
 ---
 
@@ -1183,13 +1199,15 @@ cargo run -p glass-starter -- --page 0 --click 23,26 --click 46,26 --click 69,26
 | 文件 | 行数 | 职责 |
 | --- | ---: | --- |
 | `src/main.rs` | 19 | `glass_view::host::launch::<app::DemoApp>(AppOptions { title: "GlassUI Demo", 1280×820 dp, min 1040×680, .. })` |
-| `src/app.rs` | 330 | `DemoApp` 的 `State` 集合、`App::new`（`data::parse_startup(cx.args())`）、`App::body`（`flash → cx.toast_with`、`theme → cx.set_dark`、`window_shell(pages::sidebar_spec(self), pages::page(self, cx))` → `pages::with_overlays`）、`App::on_key`（`Ctrl+1..4` 切页）、`brand()` / `dark_binding()` / `reset_action()` |
+| `src/app.rs` | 330 | `DemoApp` 的 `State` 集合、`App::new`（`data::parse_startup(cx.args())`）、`App::body`（`flash → cx.toast_with`、`theme → cx.set_dark`、`window_shell(pages::sidebar_spec(self), pages::page(self, cx))` → `pages::with_overlays`）、`App::backdrop`（委托 `pages::backdrop`：仅「材质与光学」页声明彩色舞台，其余页 `None` → 纯色）、`App::on_key`（`Ctrl+1..4` 切页）、`brand()` / `dark_binding()` / `reset_action()` |
 | `src/data.rs` | 534 | 纯逻辑：`Page` / `OverlayPreset` / `Startup` 与 CLI 解析、`validate_invite`、`Activity` 种子与增删、33 条组件索引与 `filter_entries` / `group_visible`、图表数据（`scaled` / `bar_data` / `area_data` / `donut_data` / `spark_data`）、`palette` / `done_ratio` / `percent`、`demo_rows`；5 个 `#[cfg(test)]` 单测 |
-| `src/pages/mod.rs` | 288 | 主题色与 `muted` / `surface` / `inset` / `tone_color` / `chrome_inset`、`titlebar` / `page_scroll` / `page_header` / `section_panel` / `labeled_row` 共享助手、`page` 分发、`sidebar_spec`（4 个 `SidebarItem` + `.active(i)` + footer）、`with_overlays`（根节点 `.sheet` / `.alert` / `.action_sheet`） |
+| `src/pages/mod.rs` | 288 | 主题色与 `muted` / `surface` / `inset` / `tone_color` / `chrome_inset`、`titlebar` / `page_scroll` / `page_header` / `section_panel` / `labeled_row` 共享助手、`page` 分发、`backdrop` 分发（仅材质页 → `materials::materials_backdrop`）、`sidebar_spec`（4 个 `SidebarItem` + `.active(i)` + footer）、`with_overlays`（根节点 `.sheet` / `.alert` / `.action_sheet`） |
 | `src/pages/overview.rs` | 284 | 概览页：4 张 `panel` 统计卡（`sparkline` / `progress`）、`disclosure`、`bar_chart` + `area_chart` 图表卡、快捷操作（三种按钮样式 + `icon_button`，`ActionCx::toast_with`）、`scroll_view` 里的 keyed 活动列表（hover 高亮 / 删除 / 空状态）；统计卡数字由其它页面 State 派生（组件演示次数、材质 tint、圆角） |
 | `src/pages/components.rs` | 616 | 组件库页：`search_field` 实时过滤组件索引（keyed `for_each` + 空结果提示）并按分组隐藏 / 显示 6 个分节——01 按钮 / 02 选择 / 03 输入 / 04 进度与图表 / 05 其它 / 06 浮层与反馈（Sheet 校验表单、Alert、ActionSheet、Popover、Menu、Tooltip、三种 Toast + action） |
-| `src/pages/materials.rs` | 232 | 材质与光学页：彩色背景舞台（`rectangle().fill()` + 暖 / 冷圆角色块 + `.clip(true)`）上 8 种 `GlassSurfaceRole` 的 `panel`；tint `slider`（实时 `.tint(..)`）与深色外观 `toggle`（`cx.set_dark`）；节点级 `.dark(true)` 岛（含嵌套 `.dark(false)`）；blur / tint / rim 观察点 |
+| `src/pages/materials.rs` | 232 | 材质与光学页：`materials_backdrop(dark, vw, vh)`（**窗口背景舞台**：全视口 `zstack` + 4 块按视口比例摆放的大圆角色块，明暗两套透明度，由 `DemoApp::backdrop` 仅在材质页返回）；页内彩色舞台（`rectangle().fill()` + 暖 / 冷圆角色块 + `.clip(true)`）上 8 种 `GlassSurfaceRole` 的 `panel`；tint `slider`（实时 `.tint(..)`）与深色外观 `toggle`（`cx.set_dark`）；节点级 `.dark(true)` 岛（含嵌套 `.dark(false)`）；blur / tint / rim 观察点 |
 | `src/pages/settings.rs` | 164 | 设置页：应用标题 `text_field`（侧栏品牌实时变化）、外观 `segmented`、圆角 `slider_range`（预览卡 / 概览统计卡同步）、紧凑列表 / 显示副标题 `toggle`（影响概览与组件库行高 / 副标题）、「恢复默认」、实时预览卡片与 About |
+
+**窗口背景（2026-12-31 修正）**：运行时不再硬编码彩色光斑；`glass-demo` 的四页里**只有「材质与光学」页**通过 `DemoApp::backdrop` 声明彩色舞台（`pages::materials::materials_backdrop`：`zstack` + 4 个 `rectangle().frame(视口比例).radius(..).fg(..).offset(..)` 蓝 / 紫 / 橙 / 青色块，明暗两套 alpha，供 8 个角色面板折射），其余三页（概览 / 组件库 / 设置）`backdrop()` 返回 `None` → page 层纯色 `theme.window_bg(dark)`（浅色 `#F3F3F7` / 深色 `#111114`，主内容照常用 `panel` / `surface()` 表面，出图目检对比度正常，无需额外底板）。切页时 `page` State 变化 → 重建 → `backdrop` 随之切换：`--page overview --click 100,208`（点侧栏「材质与光学」）与 `--page materials` 截图 md5 相同（彩色舞台），`--page materials --click 100,246`（点「设置」）与 `--page settings` md5 相同（纯色）。
 
 **四个页面（detail，全部带 52dp 标题栏 + `page_scroll`）**
 

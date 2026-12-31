@@ -192,6 +192,12 @@ impl App for DemoApp {
         pages::with_overlays(root, self, cx.dark())
     }
 
+    fn backdrop(&mut self, cx: &mut Cx) -> Option<Element> {
+        // 窗口背景：默认纯色（runtime 填 theme.window_bg(dark)）。只有「材质与光学」页
+        // 自带彩色舞台，因为那 8 个 GlassSurfaceRole 对比面板需要彩色内容来展示折射。
+        pages::backdrop(self, cx)
+    }
+
     fn on_key(&mut self, _cx: &mut Cx, key: KeyEvent) -> bool {
         // Ctrl+1..4 切页（数字键的 VK 是 0x31..=0x34）；输入框 / 菜单消费掉的键不会冒泡到这里。
         if key.ctrl && (0x31..=0x34).contains(&key.vk) {

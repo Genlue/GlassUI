@@ -50,34 +50,251 @@ use crate::layout::{
 use crate::runtime::{NodeState, Runtime, ToastKind, WidgetState, TOAST_FADE};
 use crate::tree::{Node, OverlayRoot};
 
-/// Draws the window backdrop inside the page layer (soft accent shapes that give the
-/// liquid-glass panels something to refract).
-fn draw_backdrop(engine: &GlassEngine, vp: (f32, f32), dark: bool) {
-    let (w, h) = (vp.0.max(1.0), vp.1.max(1.0));
-    fill_rrect(
-        engine,
-        Rect::new(w * 0.52, -h * 0.28, w * 0.66, h * 0.82),
-        h * 0.40,
-        ColorF::rgba(0.23, 0.48, 0.98, if dark { 0.30 } else { 0.18 }),
-    );
-    fill_rrect(
-        engine,
-        Rect::new(-w * 0.16, h * 0.52, w * 0.62, h * 0.66),
-        h * 0.32,
-        ColorF::rgba(0.50, 0.36, 0.95, if dark { 0.26 } else { 0.15 }),
-    );
-    fill_rrect(
-        engine,
-        Rect::new(w * 0.60, h * 0.42, w * 0.34, h * 0.52),
-        h * 0.24,
-        ColorF::rgba(0.97, 0.56, 0.40, if dark { 0.22 } else { 0.14 }),
-    );
-    fill_rrect(
-        engine,
-        Rect::new(w * 0.18, h * 0.10, w * 0.26, h * 0.30),
-        h * 0.15,
-        ColorF::rgba(0.20, 0.82, 0.72, if dark { 0.18 } else { 0.10 }),
-    );
+/// Solid rounded block (optional fill + optional inner stroke) without opening a Direct2D
+/// session: for callers already inside a recording (the page-layer backdrop; `end_d2d` is
+/// owned by the caller). See [`draw_solid_block`] for the self-contained variant.
+fn paint_solid_block(
+    engine: &GlassEngine,
+    rect: Rect,
+    fill: Option<ColorF>,
+    radius: f32,
+    stroke: Option<(ColorF, f32)>,
+    alpha: f32,
+) {
+    if !rect.w.gt(&0.0) || !rect.h.gt(&0.0) {
+        return;
+    }
+    let alpha = alpha.clamp(0.0, 1.0);
+    let rad = radius.max(0.0).min(rect.w.min(rect.h) * 0.5);
+    let fill = fill
+        .map(|c| c.with_alpha((c.a * alpha).clamp(0.0, 1.0)))
+        .filter(|c| c.a > 0.0);
+    let stroke = stroke
+        .map(|(c, w)| (c.with_alpha((c.a * alpha).clamp(0.0, 1.0)), w.min(rect.w.min(rect.h))))
+        .filter(|(c, w)| c.a > 0.0 && *w > 0.0);
+    if fill.is_none() && stroke.is_none() {
+        return;
+    }
+    if let Some(c) = fill {
+        if rad > 0.0 {
+            fill_rrect(engine, rect, rad, c);
+        } else {
+            fill_rect(engine, rect, c);
+        }
+    }
+    if let Some((c, w)) = stroke {
+        // `DrawRoundedRectangle` strokes centered on the path: inset by half the width
+        // so the stroke stays fully inside the block.
+        let inset = w * 0.5;
+        let inner = Rect::new(
+            rect.x + inset,
+            rect.y + inset,
+            (rect.w - w).max(0.0),
+            (rect.h - w).max(0.0),
+        );
+        let inner_rad = (rad - inset).max(0.0);
+        stroke_rrect(engine, inner, inner_rad, c, w);
+    }
+}
+
+/// Pill with a centered white 10dp SemiBold label without opening a Direct2D session (see
+/// [`paint_solid_block`]); [`draw_badge_pill`] wraps it for the glass stage.
+fn paint_badge_pill(engine: &GlassEngine, rect: Rect, text: &str, fill_color: ColorF, alpha: f32) {
+    if !rect.w.gt(&0.0) || !rect.h.gt(&0.0) {
+        return;
+    }
+    let alpha = alpha.clamp(0.0, 1.0);
+    let fill = fill_color.with_alpha((fill_color.a * alpha).clamp(0.0, 1.0));
+    let text_color = ColorF::WHITE.with_alpha(alpha);
+    if fill.a > 0.0 {
+        fill_rrect(engine, rect, rect.h * 0.5, fill);
+    }
+    if !text.is_empty() {
+        Text::new(text)
+            .size(BADGE_FONT_SIZE)
+            .weight(FontWeight::SemiBold)
+            .color(text_color)
+            .truncate(false)
+            .centered()
+            .draw(engine, rect);
+    }
+}
+
+// ------------------------------------------------------------------ raw leaves
+
+/// Theme colours a raw (non-glass) painter needs: appearance + accent. Raw text / divider /
+/// badge default colours come from the theme for `dark`; no blurred backdrop is involved,
+/// so this works inside the page-layer recording where a `GlassContext` cannot exist.
+#[derive(Clone, Copy)]
+pub(crate) struct RawPaint<'a> {
+    pub theme: &'a glass_core::ThemeConfig,
+    pub dark: bool,
+    pub accent: ColorF,
+}
+
+impl RawPaint<'_> {
+    fn txt_primary(&self) -> ColorF {
+        self.theme.text_primary(self.dark)
+    }
+    fn separator(&self) -> ColorF {
+        self.theme.separator(self.dark)
+    }
+}
+
+/// Raw-paints one non-container leaf element (`text` / `icon` / `rectangle` / `divider` /
+/// `badge`) directly on `engine`'s bound Direct2D target — the caller owns the session.
+/// Returns `false` (draws nothing) for every other kind (containers, glass controls,
+/// runtime widgets). Shared by [`render_node`] and the page-layer backdrop painter.
+fn paint_raw_leaf(
+    engine: &GlassEngine,
+    paint: &RawPaint,
+    kind: &ElementKind,
+    visual: Rect,
+    alpha: f32,
+) -> bool {
+    match kind {
+        ElementKind::Text(t) => {
+            let base = t.color.unwrap_or_else(|| paint.txt_primary());
+            let color = base.with_alpha(base.a * alpha);
+            let mut tx = Text::new(t.content.clone())
+                .size(t.size)
+                .weight(t.weight)
+                .color(color)
+                .wrap(t.wrap)
+                .truncate(t.truncate);
+            tx = match t.align {
+                TextAlign::Start => tx.leading(),
+                TextAlign::Center => tx.centered(),
+                TextAlign::End => tx.trailing(),
+            };
+            if let Some(lines) = t.lines {
+                tx = tx.max_lines(lines);
+            }
+            tx.draw(engine, visual);
+        }
+        ElementKind::Icon(spec) => {
+            let base = spec.color.unwrap_or_else(|| paint.txt_primary());
+            let color = base.with_alpha(base.a * alpha);
+            if let Ok(brush) = engine.brush(color) {
+                draw_icon(
+                    &engine.d2d_dc,
+                    &engine.d2d_factory,
+                    spec.icon,
+                    visual.x + visual.w * 0.5,
+                    visual.y + visual.h * 0.5,
+                    spec.size,
+                    spec.stroke,
+                    &brush,
+                );
+            }
+        }
+        ElementKind::Shape(spec) => {
+            paint_solid_block(engine, visual, spec.fill, spec.radius, spec.stroke, alpha);
+        }
+        ElementKind::Divider(spec) => {
+            let base = spec.color.unwrap_or_else(|| paint.separator());
+            let color = base.with_alpha((base.a * alpha).clamp(0.0, 1.0));
+            let t = spec.thickness.min(visual.h.max(0.0));
+            if color.a > 0.0 && visual.w > 0.0 && t > 0.0001 {
+                let line = Rect::new(visual.x, visual.y + (visual.h - t) * 0.5, visual.w, t);
+                if t > 1.0 {
+                    fill_rrect(engine, line, t * 0.5, color);
+                } else {
+                    fill_rect(engine, line, color);
+                }
+            }
+        }
+        ElementKind::Badge(spec) => {
+            let fill = spec.color.unwrap_or(paint.accent);
+            paint_badge_pill(engine, visual, &spec.text, fill, alpha);
+        }
+        _ => return false,
+    }
+    true
+}
+
+// ------------------------------------------------------------------ app-declared backdrop
+
+/// Paints the app-declared window background (`App::backdrop`) into the page layer, on top
+/// of the solid window background and below the docked sidebar / every glass surface.
+/// `engine` must already be recording the page layer: this only issues raw Direct2D calls
+/// and never opens a nested session. No-op when the app declares no backdrop.
+pub(crate) fn render_backdrop_page(rt: &Runtime, engine: &GlassEngine) {
+    let Some(bd) = &rt.backdrop else {
+        return;
+    };
+    if bd.nodes.is_empty() {
+        return;
+    }
+    let theme = *rt.theme();
+    let dark = rt.dark();
+    let paint = RawPaint {
+        theme: &theme,
+        dark,
+        accent: theme.accent_color(),
+    };
+    paint_backdrop_node(&bd.nodes, &bd.states, engine, &paint, 0);
+}
+
+/// Backdrop walk over the private, pre-laid-out backdrop arena: the raw part of
+/// [`render_node`] only (`zstack` / `vstack` / `hstack` / `scroll_view` recursion with
+/// `.clip`, `.background(..)`, `.dark(bool)` local colours, and [`paint_raw_leaf`] for
+/// `rectangle` / `divider` / `text` / `icon` / `badge`). Glass controls and runtime
+/// widgets are skipped.
+fn paint_backdrop_node(
+    nodes: &[Node],
+    states: &HashMap<u32, NodeState>,
+    engine: &GlassEngine,
+    paint: &RawPaint,
+    idx: usize,
+) {
+    let node = &nodes[idx];
+    let Some(st) = states.get(&node.id) else {
+        return;
+    };
+    if st.eff_opacity <= 0.003 {
+        return;
+    }
+    let visual = st.visual;
+    let alpha = st.eff_opacity;
+    let kind = &node.el.kind;
+    let props = &node.el.props;
+    // `.dark(bool)` on a backdrop subtree re-resolves the raw theme colours locally.
+    let local;
+    let paint = match props.dark {
+        Some(d) if d != paint.dark => {
+            local = RawPaint { dark: d, ..*paint };
+            &local
+        }
+        _ => paint,
+    };
+    if let Some(bg) = &props.background {
+        paint_solid_block(engine, visual, Some(bg.color), bg.radius, bg.stroke, alpha);
+    }
+    match kind {
+        ElementKind::Stack(_) | ElementKind::Group | ElementKind::Scroll => {
+            let clip = if props.clip || matches!(kind, ElementKind::Scroll) {
+                Some(visual)
+            } else {
+                None
+            };
+            // Offscreen page recordings ignore the engine clip stack, so the clip is a
+            // Direct2D geometric-mask layer on the active (page) target instead.
+            let kids = || {
+                for &c in &node.children {
+                    paint_backdrop_node(nodes, states, engine, paint, c);
+                }
+            };
+            match clip {
+                Some(c) => rounded_clip(engine, c, 0.0, kids),
+                None => kids(),
+            }
+        }
+        ElementKind::Spacer => {}
+        _ => {
+            let _ = paint_raw_leaf(engine, paint, kind, visual, alpha);
+        }
+    }
 }
 
 pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: bool) {
@@ -106,20 +323,28 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
     let opaque = [bg.r, bg.g, bg.b, 1.0];
     engine.clear_backbuffer(if use_live { transparent } else { opaque });
 
-    // 2) Page layer: solid backdrop (hard content only) + docked sidebar.
+    // 2) Page layer: solid window background + optional app-declared backdrop + sidebar.
+    //    The background is the plain solid `theme.window_bg(dark)` (the colour the
+    //    backbuffer was cleared with). Colourful content behind the glass is never
+    //    hard-coded by the runtime: an app opts in by returning elements from
+    //    `App::backdrop`, which are painted raw right here, below the sidebar and glass.
     engine.begin_d2d(
         Some(&engine.pool.page),
         Some(if use_live { transparent } else { opaque }),
     );
+    let (vw, vh) = rt.viewport();
     if use_live {
         // Only the detail column gets an opaque background; the sidebar area stays
         // transparent so the live-liquid lens behind the window shows through the veil.
         if let Some(p) = &shell_paint {
             let detail = crate::shell::shell_detail_rect(p.shell_rect, p.split);
             fill_rect(engine, detail, bg);
+            // Backdrop content stays inside the detail column for the same reason.
+            rounded_clip(engine, detail, 0.0, || render_backdrop_page(rt, engine));
         }
     } else {
-        draw_backdrop(engine, rt.viewport(), dark);
+        fill_rect(engine, Rect::new(0.0, 0.0, vw.max(0.0), vh.max(0.0)), bg);
+        render_backdrop_page(rt, engine);
     }
     if let Some(p) = &shell_paint {
         if sidebar_visible {
@@ -391,67 +616,13 @@ fn draw_solid_block(
     stroke: Option<(ColorF, f32)>,
     alpha: f32,
 ) {
-    if !rect.w.gt(&0.0) || !rect.h.gt(&0.0) {
-        return;
-    }
-    let alpha = alpha.clamp(0.0, 1.0);
-    let rad = radius.max(0.0).min(rect.w.min(rect.h) * 0.5);
-    let fill = fill
-        .map(|c| c.with_alpha((c.a * alpha).clamp(0.0, 1.0)))
-        .filter(|c| c.a > 0.0);
-    let stroke = stroke
-        .map(|(c, w)| (c.with_alpha((c.a * alpha).clamp(0.0, 1.0)), w.min(rect.w.min(rect.h))))
-        .filter(|(c, w)| c.a > 0.0 && *w > 0.0);
-    if fill.is_none() && stroke.is_none() {
-        return;
-    }
-    d2d_session(engine, |e| {
-        if let Some(c) = fill {
-            if rad > 0.0 {
-                fill_rrect(e, rect, rad, c);
-            } else {
-                fill_rect(e, rect, c);
-            }
-        }
-        if let Some((c, w)) = stroke {
-            // `DrawRoundedRectangle` strokes centered on the path: inset by half the width
-            // so the stroke stays fully inside the block.
-            let inset = w * 0.5;
-            let inner = Rect::new(
-                rect.x + inset,
-                rect.y + inset,
-                (rect.w - w).max(0.0),
-                (rect.h - w).max(0.0),
-            );
-            let inner_rad = (rad - inset).max(0.0);
-            stroke_rrect(e, inner, inner_rad, c, w);
-        }
-    });
+    d2d_session(engine, |e| paint_solid_block(e, rect, fill, radius, stroke, alpha));
 }
 
 /// Pill with a centered white 10dp SemiBold label (`badge()` element and `.badge(..)`
 /// overlay share this).
 fn draw_badge_pill(engine: &GlassEngine, rect: Rect, text: &str, fill_color: ColorF, alpha: f32) {
-    if !rect.w.gt(&0.0) || !rect.h.gt(&0.0) {
-        return;
-    }
-    let alpha = alpha.clamp(0.0, 1.0);
-    let fill = fill_color.with_alpha((fill_color.a * alpha).clamp(0.0, 1.0));
-    let text_color = ColorF::WHITE.with_alpha(alpha);
-    d2d_session(engine, |e| {
-        if fill.a > 0.0 {
-            fill_rrect(e, rect, rect.h * 0.5, fill);
-        }
-        if !text.is_empty() {
-            Text::new(text)
-                .size(BADGE_FONT_SIZE)
-                .weight(FontWeight::SemiBold)
-                .color(text_color)
-                .truncate(false)
-                .centered()
-                .draw(e, rect);
-        }
-    });
+    d2d_session(engine, |e| paint_badge_pill(e, rect, text, fill_color, alpha));
 }
 
 /// Overlay badge anchored to the node's top-right corner (`anchor` = the node's visual
@@ -1712,64 +1883,21 @@ fn render_node(
             });
         }
         ElementKind::Spacer => {}
-        ElementKind::Text(t) => {
-            let base = t.color.unwrap_or_else(|| ctx.txt_primary());
-            let color = base.with_alpha(base.a * alpha);
-            let mut tx = Text::new(t.content.clone())
-                .size(t.size)
-                .weight(t.weight)
-                .color(color)
-                .wrap(t.wrap)
-                .truncate(t.truncate);
-            tx = match t.align {
-                TextAlign::Start => tx.leading(),
-                TextAlign::Center => tx.centered(),
-                TextAlign::End => tx.trailing(),
+        // Raw leaves (text / icon / rectangle / divider / badge): shared with the page-layer
+        // backdrop painter via `paint_raw_leaf`, inside a nested backbuffer D2D session.
+        ElementKind::Text(_)
+        | ElementKind::Icon(_)
+        | ElementKind::Shape(_)
+        | ElementKind::Divider(_)
+        | ElementKind::Badge(_) => {
+            let paint = RawPaint {
+                theme: ctx.theme,
+                dark: ctx.is_dark,
+                accent: ctx.accent,
             };
-            if let Some(lines) = t.lines {
-                tx = tx.max_lines(lines);
-            }
-            d2d_session(engine, |e| tx.draw(e, visual));
-        }
-        ElementKind::Icon(spec) => {
-            let base = spec.color.unwrap_or_else(|| ctx.txt_primary());
-            let color = base.with_alpha(base.a * alpha);
             d2d_session(engine, |e| {
-                if let Ok(brush) = e.brush(color) {
-                    draw_icon(
-                        &e.d2d_dc,
-                        &e.d2d_factory,
-                        spec.icon,
-                        visual.x + visual.w * 0.5,
-                        visual.y + visual.h * 0.5,
-                        spec.size,
-                        spec.stroke,
-                        &brush,
-                    );
-                }
+                let _ = paint_raw_leaf(e, &paint, kind, visual, alpha);
             });
-        }
-        ElementKind::Shape(spec) => {
-            draw_solid_block(engine, visual, spec.fill, spec.radius, spec.stroke, alpha);
-        }
-        ElementKind::Divider(spec) => {
-            let base = spec.color.unwrap_or_else(|| ctx.separator());
-            let color = base.with_alpha((base.a * alpha).clamp(0.0, 1.0));
-            let t = spec.thickness.min(visual.h.max(0.0));
-            if color.a > 0.0 && visual.w > 0.0 && t > 0.0001 {
-                let line = Rect::new(visual.x, visual.y + (visual.h - t) * 0.5, visual.w, t);
-                d2d_session(engine, |e| {
-                    if t > 1.0 {
-                        fill_rrect(e, line, t * 0.5, color);
-                    } else {
-                        fill_rect(e, line, color);
-                    }
-                });
-            }
-        }
-        ElementKind::Badge(spec) => {
-            let fill = spec.color.unwrap_or(ctx.accent);
-            draw_badge_pill(engine, visual, &spec.text, fill, alpha);
         }
         ElementKind::Button(spec) => {
             let press_scale = match states.get(&id).map(|s| &s.widget) {

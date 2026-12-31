@@ -328,6 +328,32 @@ pub trait App: 'static {
     /// app state: return a fresh `Element` tree.
     fn body(&mut self, cx: &mut Cx) -> Element;
 
+    /// Optional window background, painted into the **page layer** below every glass panel
+    /// (and below the docked `window_shell` sidebar), so liquid-glass surfaces have
+    /// something to refract.
+    ///
+    /// The default returns `None`: the window background is then the plain solid colour
+    /// `theme.window_bg(dark)` (the same colour the backbuffer is cleared with). A window
+    /// background is always an explicit choice of the app.
+    ///
+    /// - The returned tree is laid out at the full viewport ([`Cx::viewport`]) and painted
+    ///   with raw primitives only: `zstack` / `vstack` / `hstack` / `scroll_view` (container
+    ///   + `.clip(true)`), `rectangle` (`.fg` / `.radius` / `.border`), `divider`, `text`,
+    ///   `icon`, `badge`, `spacer`, plus `.opacity` / `.offset` / `.scale` /
+    ///   `.background(..)` and `.dark(bool)` on any of them. Glass controls (`panel`,
+    ///   `card`, `button`, `text_field`, ...) and runtime widgets are **ignored**.
+    /// - Evaluated during the rebuild (sync) phase, never during render, so reading a
+    ///   `State` inside `backdrop()` subscribes exactly like `body()`: a later write marks
+    ///   the runtime dirty and re-runs `body()` + `backdrop()`. `cx.use_state` inside
+    ///   `backdrop()` uses its own hook namespace (independent of `body()` call order).
+    /// - The backdrop is static per rebuild (no enter `.transition` / spring animation) and
+    ///   never receives input: it is not hit-tested, focused or exposed to UIA. Overlays
+    ///   attached to its nodes are dropped.
+    fn backdrop(&mut self, cx: &mut Cx) -> Option<Element> {
+        let _ = cx;
+        None
+    }
+
     /// Keyboard events that the focused widget did not consume.
     ///
     /// Receives: Esc, Ctrl/Cmd+Enter (and other unhandled modifier combos), every key while
@@ -773,6 +799,11 @@ pub struct Runtime {
     /// Ordered window actions requested by the chrome (traffic-light clicks); the host
     /// drains this with [`Runtime::take_window_actions`].
     window_action_log: Vec<WindowAction>,
+    /// App-declared window background ([`App::backdrop`]) laid out at the viewport, or
+    /// `None` for the plain solid `theme.window_bg(dark)` page layer.
+    pub(crate) backdrop: Option<backdrop::BackdropArena>,
+    /// Hook slots for `App::backdrop` (its own call-order namespace, separate from `body`).
+    backdrop_hooks: HookStore,
 }
 
 /// Multi-click tracking record (`Runtime::last_click`): consecutive clicks at (almost) the
@@ -818,7 +849,9 @@ mod layout_pass;
 mod picker;
 mod shell;
 mod uia;
+mod backdrop;
 
+pub use backdrop::BackdropPrimitive;
 pub use shell::WindowAction;
 
 impl Runtime {
@@ -899,6 +932,8 @@ impl Runtime {
             overlay_stack: Vec::new(),
             last_click: None,
             window_action_log: Vec::new(),
+            backdrop: None,
+            backdrop_hooks: HookStore::default(),
         }
     }
 
@@ -944,6 +979,10 @@ impl Runtime {
             track(waker, || app.body(&mut cx))
         };
         self.hooks = hooks;
+
+        // App-declared window backdrop: evaluated here (rebuild phase, inside the state
+        // tracker) so `State` reads subscribe like `body()` and render never touches the app.
+        self.rebuild_backdrop();
 
         let old_paths = std::mem::take(&mut self.path_ids);
         let mut new_paths: HashMap<String, u32> = HashMap::new();

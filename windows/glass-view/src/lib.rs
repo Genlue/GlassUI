@@ -47,9 +47,9 @@ pub use layout::{
     Measured, TextMeasure, TextRequest,
 };
 pub use runtime::{
-    DragAxis, DragState, ActionCx, App, Cx, HitInfo, Runtime, RuntimeOptions, ToastKind,
-    ToastOptions, UiaNodeInfo, WindowAction, TOAST_DURATION, TOAST_FADE, TOAST_MAX_DURATION,
-    TOAST_MIN_DURATION, TOOLTIP_DELAY,
+    BackdropPrimitive, DragAxis, DragState, ActionCx, App, Cx, HitInfo, Runtime, RuntimeOptions,
+    ToastKind, ToastOptions, UiaNodeInfo, WindowAction, TOAST_DURATION, TOAST_FADE,
+    TOAST_MAX_DURATION, TOAST_MIN_DURATION, TOOLTIP_DELAY,
 };
 pub use state::{AppCx, Binding, State};
 
