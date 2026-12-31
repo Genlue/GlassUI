@@ -18,17 +18,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.NumberPicker
-import top.yukonga.miuix.kmp.basic.NumberPickerDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassDropdownField
-import top.yukonga.miuix.kmp.preference.SliderPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.Card
+import top.yukonga.glassui.kmp.basic.HorizontalDivider
+import top.yukonga.glassui.kmp.basic.NumberPicker
+import top.yukonga.glassui.kmp.basic.NumberPickerDefaults
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.glass.GlassDropdownField
+import top.yukonga.glassui.kmp.preference.SliderPreference
+import top.yukonga.glassui.kmp.preference.SwitchPreference
+import top.yukonga.glassui.kmp.theme.GlassTheme
 import kotlin.math.roundToInt
 
 fun LazyListScope.numberPickerSection(glassBackdrop: Backdrop?) {
@@ -75,7 +75,7 @@ fun LazyListScope.numberPickerSection(glassBackdrop: Backdrop?) {
                     )
                     Text(
                         text = "∶",
-                        style = MiuixTheme.textStyles.title1,
+                        style = GlassTheme.textStyles.title1,
                     )
                     NumberPicker(
                         value = minuteValue,
@@ -113,7 +113,7 @@ fun LazyListScope.numberPickerSection(glassBackdrop: Backdrop?) {
                         wrapAround = wrapAround,
                         itemHeight = itemHeight.dp,
                     )
-                    Text(text = "/", style = MiuixTheme.textStyles.title1)
+                    Text(text = "/", style = GlassTheme.textStyles.title1)
                     NumberPicker(
                         value = month,
                         onValueChange = {
@@ -128,7 +128,7 @@ fun LazyListScope.numberPickerSection(glassBackdrop: Backdrop?) {
                         wrapAround = wrapAround,
                         itemHeight = itemHeight.dp,
                     )
-                    Text(text = "/", style = MiuixTheme.textStyles.title1)
+                    Text(text = "/", style = GlassTheme.textStyles.title1)
                     NumberPicker(
                         value = day,
                         onValueChange = { day = it.coerceAtMost(daysInMonth(year, month)) },

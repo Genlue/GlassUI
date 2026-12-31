@@ -24,27 +24,25 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import component.groupedCardItems
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
-import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
-import top.yukonga.miuix.kmp.squircle.squircleBackground
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.theme.Colors
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.darkColorScheme
-import top.yukonga.miuix.kmp.theme.lightColorScheme
-import top.yukonga.miuix.kmp.theme.platformDynamicColors
+import top.yukonga.glassui.kmp.basic.GlassScrollBehavior
+import top.yukonga.glassui.kmp.basic.Scaffold
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.basic.VerticalScrollBar
+import top.yukonga.glassui.kmp.basic.rememberScrollBarAdapter
+import top.yukonga.glassui.kmp.blur.layerBackdrop
+import top.yukonga.glassui.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.glassui.kmp.squircle.squircleBackground
+import top.yukonga.glassui.kmp.squircle.squircleBorder
+import top.yukonga.glassui.kmp.theme.Colors
+import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.theme.darkColorScheme
+import top.yukonga.glassui.kmp.theme.lightColorScheme
 import utils.AdaptiveTopAppBar
 import utils.BlurredBar
 import utils.pageContentPadding
 import utils.pageScrollModifiers
 import utils.rememberBlurBackdrop
-import kotlin.concurrent.Volatile
 
 private val CamelCaseRegex = Regex("([A-Z])")
 private val ColorBlockCornerRadius = 12.dp
@@ -62,19 +60,14 @@ fun ColorPage(
 ) {
     val appState = LocalAppState.current
     val isWideScreen = LocalIsWideScreen.current
-    val topAppBarScrollBehavior = MiuixScrollBehavior()
+    val topAppBarScrollBehavior = GlassScrollBehavior()
 
     val backdrop = rememberBlurBackdrop()
     val blurActive = backdrop != null
-    val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
+    val barColor = if (blurActive) Color.Transparent else GlassTheme.colorScheme.surface
 
-    val currentColors = MiuixTheme.colorScheme
-    val dynLight = platformDynamicColors(dark = false)
-    val dynDark = platformDynamicColors(dark = true)
-
+    val currentColors = GlassTheme.colorScheme
     val currentRows = remember(currentColors) { buildColorBlockRows(currentColors) }
-    val dynLightRows = rememberDynamicColorRows(dynLight, isDark = false)
-    val dynDarkRows = rememberDynamicColorRows(dynDark, isDark = true)
     Scaffold(
         topBar = {
             BlurredBar(backdrop, blurActive) {
@@ -114,22 +107,10 @@ fun ColorPage(
                     rows = LightColorRows,
                 )
                 colorPaletteSection(
-                    keyPrefix = "dynamic_light",
-                    title = "Dynamic Light Colors",
-                    containerColor = dynLight.surfaceContainer,
-                    rows = dynLightRows,
-                )
-                colorPaletteSection(
                     keyPrefix = "dark",
                     title = "Dark Theme Colors",
                     containerColor = DarkColorScheme.surfaceContainer,
                     rows = DarkColorRows,
-                )
-                colorPaletteSection(
-                    keyPrefix = "dynamic_dark",
-                    title = "Dynamic Dark Colors",
-                    containerColor = dynDark.surfaceContainer,
-                    rows = dynDarkRows,
                     bottomPadding = false,
                 )
                 item(key = "bottom_spacer", contentType = "spacer") { Spacer(modifier = Modifier.height(12.dp)) }
@@ -261,25 +242,6 @@ private val LightColorScheme by lazy { lightColorScheme() }
 private val DarkColorScheme by lazy { darkColorScheme() }
 private val LightColorRows by lazy { buildColorBlockRows(LightColorScheme) }
 private val DarkColorRows by lazy { buildColorBlockRows(DarkColorScheme) }
-
-@Volatile
-private var cachedDynamicLight: Pair<Colors, List<List<ColorBlockData>>>? = null
-
-@Volatile
-private var cachedDynamicDark: Pair<Colors, List<List<ColorBlockData>>>? = null
-
-private fun rememberDynamicColorRows(colors: Colors, isDark: Boolean): List<List<ColorBlockData>> {
-    val cached = if (isDark) cachedDynamicDark else cachedDynamicLight
-    if (cached != null && cached.first == colors) return cached.second
-    val built = buildColorBlockRows(colors)
-    val entry = colors to built
-    if (isDark) {
-        cachedDynamicDark = entry
-    } else {
-        cachedDynamicLight = entry
-    }
-    return built
-}
 
 private fun buildColorBlockRows(colors: Colors): List<List<ColorBlockData>> {
     val specs = ColorSlotSpecs

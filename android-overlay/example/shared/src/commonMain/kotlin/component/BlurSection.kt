@@ -33,25 +33,25 @@ import androidx.compose.ui.unit.sp
 import component.blend.ColorBlendToken
 import component.effect.BgEffectBackground
 import org.jetbrains.compose.resources.painterResource
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.BlendColorEntry
-import top.yukonga.miuix.kmp.blur.BlurBlendMode
-import top.yukonga.miuix.kmp.blur.BlurDefaults
-import top.yukonga.miuix.kmp.blur.ProgressiveBlur
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.glass.GlassDropdownField
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.preference.SliderPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.shared.generated.resources.Res
-import top.yukonga.miuix.kmp.shared.generated.resources.blur_test
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.Card
+import top.yukonga.glassui.kmp.basic.HorizontalDivider
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.blur.BlendColorEntry
+import top.yukonga.glassui.kmp.blur.BlurBlendMode
+import top.yukonga.glassui.kmp.blur.BlurDefaults
+import top.yukonga.glassui.kmp.blur.ProgressiveBlur
+import top.yukonga.glassui.kmp.blur.layerBackdrop
+import top.yukonga.glassui.kmp.blur.progressiveTextureBlur
+import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
+import top.yukonga.glassui.kmp.blur.textureBlur
+import top.yukonga.glassui.kmp.glass.GlassDropdownField
+import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
+import top.yukonga.glassui.kmp.preference.SliderPreference
+import top.yukonga.glassui.kmp.preference.SwitchPreference
+import top.yukonga.glassui.kmp.shared.generated.resources.Res
+import top.yukonga.glassui.kmp.shared.generated.resources.blur_test
+import top.yukonga.glassui.kmp.theme.GlassTheme
 import ui.isInDarkTheme
 import androidx.compose.ui.graphics.BlendMode as ComposeBlendMode
 
@@ -158,7 +158,7 @@ private fun ProgressiveBlurDemo() {
                 ) {
                     Text(
                         text = "Progressive Blur\n${directionItems[directionIndex]} | R=${blurRadius.toInt()} | ${currentBlend.first}",
-                        style = MiuixTheme.textStyles.headline2,
+                        style = GlassTheme.textStyles.headline2,
                         textAlign = TextAlign.Center,
                         color = Color.White,
                     )
@@ -241,7 +241,7 @@ private fun BlurDemo() {
 
     val backdrop = rememberLayerBackdrop()
     val preferenceBackdrop = rememberLayerBackdrop()
-    val surface = MiuixTheme.colorScheme.surface.copy(alpha = 0.6f)
+    val surface = GlassTheme.colorScheme.surface.copy(alpha = 0.6f)
 
     val blurShape = RoundedCornerShape(24.dp)
 
@@ -310,13 +310,13 @@ private fun BlurDemo() {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = "Texture Blur | R=${blurRadiusX.toInt()}",
-                            style = MiuixTheme.textStyles.headline2,
+                            style = GlassTheme.textStyles.headline2,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = currentBlend.first,
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                            style = GlassTheme.textStyles.body2,
+                            color = GlassTheme.colorScheme.onSurfaceVariantActions,
                         )
                     }
                 }
@@ -394,7 +394,7 @@ private fun ForegroundBlurDemo() {
 
     val backdrop = rememberLayerBackdrop()
     val preferenceBackdrop = rememberLayerBackdrop()
-    val onBackground = MiuixTheme.colorScheme.onBackground
+    val onBackground = GlassTheme.colorScheme.onBackground
     val logoBlend = remember(isInDark) {
         if (isInDark) {
             listOf(
@@ -444,7 +444,7 @@ private fun ForegroundBlurDemo() {
             ) {
                 // Foreground blur text
                 Text(
-                    text = "Foreground Blur\nMiuix Demo",
+                    text = "Foreground Blur\nGlassUI Demo",
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Black,
                     textAlign = TextAlign.Center,

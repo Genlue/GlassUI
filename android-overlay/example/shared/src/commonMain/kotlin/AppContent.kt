@@ -79,74 +79,72 @@ import navigation.ComponentDemo
 import navigation.CrossActivityTransition
 import navigation.Navigator
 import navigation.Route
-import top.yukonga.miuix.kmp.basic.Badge
-import top.yukonga.miuix.kmp.basic.FabPosition
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
-import top.yukonga.miuix.kmp.basic.FloatingToolbar
-import top.yukonga.miuix.kmp.basic.FloatingToolbarDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
-import top.yukonga.miuix.kmp.basic.NavigationItem
-import top.yukonga.miuix.kmp.basic.NavigationRail
-import top.yukonga.miuix.kmp.basic.NavigationRailItem
-import top.yukonga.miuix.kmp.basic.NavigationRailValue
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.ToolbarPosition
-import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.BlendColorEntry
-import top.yukonga.miuix.kmp.blur.BlurDefaults
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
-import top.yukonga.miuix.kmp.glass.GlassFloatingToolbar
-import top.yukonga.miuix.kmp.glass.GlassNavigationBar
-import top.yukonga.miuix.kmp.glass.GlassNavigationItem
-import top.yukonga.miuix.kmp.glass.GlassNavigationRail
-import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
-import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
-import top.yukonga.miuix.kmp.glass.ProvideGlassSwitch
-import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.AppSettings
-import top.yukonga.miuix.kmp.icon.symbol.Book
-import top.yukonga.miuix.kmp.icon.symbol.Custom
-import top.yukonga.miuix.kmp.icon.symbol.DecorationMaintenance
-import top.yukonga.miuix.kmp.icon.symbol.Delete
-import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
-import top.yukonga.miuix.kmp.icon.symbol.Link
-import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.Photos
-import top.yukonga.miuix.kmp.icon.symbol.Wallpaper
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.nav.core.NavBackStack
-import top.yukonga.miuix.kmp.nav.core.NavCornerClipMode
-import top.yukonga.miuix.kmp.nav.core.NavDisplay
-import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
-import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
-import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
-import top.yukonga.miuix.kmp.nav.transition.NavMotion
-import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
-import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
-import top.yukonga.miuix.kmp.nav.transition.NavTransition
-import top.yukonga.miuix.kmp.nav.transition.NavTransitions
-import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
-import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
-import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
-import top.yukonga.miuix.kmp.utils.pagerGestureOverride
-import top.yukonga.miuix.kmp.utils.springAnimateToPage
+import top.yukonga.glassui.kmp.basic.Badge
+import top.yukonga.glassui.kmp.basic.FabPosition
+import top.yukonga.glassui.kmp.basic.FloatingActionButton
+import top.yukonga.glassui.kmp.basic.FloatingNavigationBar
+import top.yukonga.glassui.kmp.basic.FloatingNavigationBarItem
+import top.yukonga.glassui.kmp.basic.FloatingToolbar
+import top.yukonga.glassui.kmp.basic.FloatingToolbarDefaults
+import top.yukonga.glassui.kmp.basic.Icon
+import top.yukonga.glassui.kmp.basic.IconButton
+import top.yukonga.glassui.kmp.basic.NavigationBar
+import top.yukonga.glassui.kmp.basic.NavigationBarDisplayMode
+import top.yukonga.glassui.kmp.basic.NavigationBarItem
+import top.yukonga.glassui.kmp.basic.NavigationItem
+import top.yukonga.glassui.kmp.basic.NavigationRail
+import top.yukonga.glassui.kmp.basic.NavigationRailItem
+import top.yukonga.glassui.kmp.basic.NavigationRailValue
+import top.yukonga.glassui.kmp.basic.Scaffold
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.basic.ToolbarPosition
+import top.yukonga.glassui.kmp.basic.rememberNavigationRailState
+import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.blur.BlendColorEntry
+import top.yukonga.glassui.kmp.blur.BlurDefaults
+import top.yukonga.glassui.kmp.blur.LayerBackdrop
+import top.yukonga.glassui.kmp.blur.layerBackdrop
+import top.yukonga.glassui.kmp.blur.textureBlur
+import top.yukonga.glassui.kmp.glass.GlassNavigationBar
+import top.yukonga.glassui.kmp.glass.GlassNavigationItem
+import top.yukonga.glassui.kmp.glass.GlassNavigationRail
+import top.yukonga.glassui.kmp.glass.GlassNavigationRailDefaults
+import top.yukonga.glassui.kmp.glass.GlassNavigationRailState
+import top.yukonga.glassui.kmp.glass.ProvideGlassSwitch
+import top.yukonga.glassui.kmp.glass.rememberGlassNavigationRailState
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.AppSettings
+import top.yukonga.glassui.kmp.icon.symbol.Book
+import top.yukonga.glassui.kmp.icon.symbol.Custom
+import top.yukonga.glassui.kmp.icon.symbol.DecorationMaintenance
+import top.yukonga.glassui.kmp.icon.symbol.Delete
+import top.yukonga.glassui.kmp.icon.symbol.Edit
+import top.yukonga.glassui.kmp.icon.symbol.HomeScreen
+import top.yukonga.glassui.kmp.icon.symbol.Link
+import top.yukonga.glassui.kmp.icon.symbol.More
+import top.yukonga.glassui.kmp.icon.symbol.Photos
+import top.yukonga.glassui.kmp.icon.symbol.Wallpaper
+import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
+import top.yukonga.glassui.kmp.nav.core.NavBackStack
+import top.yukonga.glassui.kmp.nav.core.NavCornerClipMode
+import top.yukonga.glassui.kmp.nav.core.NavDisplay
+import top.yukonga.glassui.kmp.nav.core.NavDisplayEffects
+import top.yukonga.glassui.kmp.nav.core.rememberNavBackStack
+import top.yukonga.glassui.kmp.nav.core.rememberNavSystemCornerRadius
+import top.yukonga.glassui.kmp.nav.transition.NavMotion
+import top.yukonga.glassui.kmp.nav.transition.NavSettleSpec
+import top.yukonga.glassui.kmp.nav.transition.NavSwipeDirection
+import top.yukonga.glassui.kmp.nav.transition.NavTransition
+import top.yukonga.glassui.kmp.nav.transition.NavTransitions
+import top.yukonga.glassui.kmp.nav.transition.navGraphicsTransition
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
+import top.yukonga.glassui.kmp.symbol.toImageVector
+import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.utils.PagerGestureNestedScrollConnection
+import top.yukonga.glassui.kmp.utils.PagerInterceptionMode
+import top.yukonga.glassui.kmp.utils.PagerNavigationSpringSpec
+import top.yukonga.glassui.kmp.utils.pagerGestureOverride
+import top.yukonga.glassui.kmp.utils.springAnimateToPage
 import ui.isInDarkTheme
 import utils.FPSMonitor
 import utils.LocalAppPageInsets
@@ -211,11 +209,11 @@ fun AppContent(
 
     val navigationItems = remember {
         listOf(
-            NavigationItem(UIConstants.PAGE_TITLES[0], MiuixIcons.Symbol.HomeScreen.toImageVector()),
-            NavigationItem(UIConstants.PAGE_TITLES[1], MiuixIcons.Symbol.Photos.toImageVector()),
-            NavigationItem(UIConstants.PAGE_TITLES[2], MiuixIcons.Symbol.DecorationMaintenance.toImageVector()),
-            NavigationItem(UIConstants.PAGE_TITLES[3], MiuixIcons.Symbol.Book.toImageVector()),
-            NavigationItem(UIConstants.PAGE_TITLES[4], MiuixIcons.Symbol.AppSettings.toImageVector()),
+            NavigationItem(UIConstants.PAGE_TITLES[0], GlassIcons.Symbol.HomeScreen.toImageVector()),
+            NavigationItem(UIConstants.PAGE_TITLES[1], GlassIcons.Symbol.Photos.toImageVector()),
+            NavigationItem(UIConstants.PAGE_TITLES[2], GlassIcons.Symbol.DecorationMaintenance.toImageVector()),
+            NavigationItem(UIConstants.PAGE_TITLES[3], GlassIcons.Symbol.Book.toImageVector()),
+            NavigationItem(UIConstants.PAGE_TITLES[4], GlassIcons.Symbol.AppSettings.toImageVector()),
         )
     }
 
@@ -288,7 +286,7 @@ fun AppContent(
             // Match platform screen corners; multi-window has no outer screen corner.
             val navCornerRadius = if (isInMultiWindowMode()) 0.dp else rememberNavSystemCornerRadius()
             val isCrossActivityStyle = appState.navTransitionStyle == 1
-            val backdropColor = MiuixTheme.colorScheme.surface
+            val backdropColor = GlassTheme.colorScheme.surface
             val isDarkTheme = isInDarkTheme()
             val effects = remember(
                 appState.enableCornerClip,
@@ -334,7 +332,7 @@ fun AppContent(
                 suppressNavTransition -> InstantNavTransition
                 appState.navTransitionStyle == 2 -> NavTransitions.Expansion
                 isCrossActivityStyle -> CrossActivityTransition
-                else -> NavTransitions.MiuixDefault
+                else -> NavTransitions.GlassDefault
             }
 
             // Keep overlays above page content and the glass rail.
@@ -367,7 +365,7 @@ fun AppContent(
                                     )
                                     .then(
                                         if (useGlassSidebar) {
-                                            Modifier.background(MiuixTheme.colorScheme.surface)
+                                            Modifier.background(GlassTheme.colorScheme.surface)
                                         } else {
                                             Modifier
                                         },
@@ -525,7 +523,7 @@ private fun PersistentNavigationRail(
     }
     NavigationRail(
         modifier = Modifier
-            .background(MiuixTheme.colorScheme.surface)
+            .background(GlassTheme.colorScheme.surface)
             .windowInsetsPadding(LocalAppPageInsets.current.windowInsets.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)),
         defaultWindowInsetsPadding = false,
         state = railState,
@@ -575,7 +573,7 @@ private fun PersistentGlassNavigationRail(
     }
     val secondaryItems = remember {
         listOf(
-            GlassNavigationItem(icon = MiuixIcons.Symbol.Custom.toImageVector(), label = "偏好"),
+            GlassNavigationItem(icon = GlassIcons.Symbol.Custom.toImageVector(), label = "偏好"),
         )
     }
     val selectedIndex = when (currentRoute) {
@@ -651,21 +649,6 @@ private fun WideScreenContent(
         modifier = Modifier
             .fillMaxSize(),
         contentWindowInsets = LocalAppPageInsets.current.contentInsets,
-        floatingActionButton = {
-            FloatingActionButton(
-                show = appState.showFloatingActionButton,
-                style = appState.floatingActionButtonStyle,
-            )
-        },
-        floatingActionButtonPosition = appState.floatingActionButtonPosition.toFabPosition(),
-        floatingToolbar = {
-            FloatingToolbar(
-                showFloatingToolbar = appState.showFloatingToolbar,
-                floatingToolbarOrientation = appState.floatingToolbarOrientation,
-                style = appState.floatingToolbarStyle,
-            )
-        },
-        floatingToolbarPosition = appState.floatingToolbarPosition.toToolbarPosition(),
     ) { padding ->
         val pagePadding by remember(padding) {
             derivedStateOf {
@@ -701,23 +684,6 @@ private fun CompactScreenLayout(
                 backdrop = backdrop,
             )
         },
-        floatingActionButton = {
-            FloatingActionButton(
-                show = appState.showFloatingActionButton,
-                style = appState.floatingActionButtonStyle,
-                backdrop = backdrop,
-            )
-        },
-        floatingActionButtonPosition = appState.floatingActionButtonPosition.toFabPosition(),
-        floatingToolbar = {
-            FloatingToolbar(
-                showFloatingToolbar = appState.showFloatingToolbar,
-                floatingToolbarOrientation = appState.floatingToolbarOrientation,
-                style = appState.floatingToolbarStyle,
-                backdrop = backdrop,
-            )
-        },
-        floatingToolbarPosition = appState.floatingToolbarPosition.toToolbarPosition(),
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
             pagerContent(
@@ -736,7 +702,7 @@ private fun NavigationBar(
 ) {
     val appState = LocalAppState.current
     val blurActive = appState.enableBlur && backdrop != null && isRuntimeShaderSupported()
-    val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
+    val barColor = if (blurActive) Color.Transparent else GlassTheme.colorScheme.surface
     val page = mainPagerState.selectedPage
 
     AnimatedVisibility(
@@ -759,7 +725,7 @@ private fun NavigationBar(
                                 blurRadius = 25f,
                                 colors = BlurDefaults.blurColors(
                                     blendColors = listOf(
-                                        BlendColorEntry(color = MiuixTheme.colorScheme.surface.copy(0.8f)),
+                                        BlendColorEntry(color = GlassTheme.colorScheme.surface.copy(0.8f)),
                                     ),
                                 ),
                             )
@@ -792,7 +758,7 @@ private fun NavigationBar(
             }
         }
         if (appState.useFloatingNavigationBar) {
-            val floatingBarColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surfaceContainer
+            val floatingBarColor = if (blurActive) Color.Transparent else GlassTheme.colorScheme.surfaceContainer
             val floatingBarShape = RoundedCornerShape(FloatingToolbarDefaults.CornerRadius)
             Box {
                 when (appState.floatingNavigationBarStyle) {
@@ -827,7 +793,7 @@ private fun NavigationBar(
                                         blurRadius = 25f,
                                         colors = BlurDefaults.blurColors(
                                             blendColors = listOf(
-                                                BlendColorEntry(color = MiuixTheme.colorScheme.surfaceContainer.copy(0.6f)),
+                                                BlendColorEntry(color = GlassTheme.colorScheme.surfaceContainer.copy(0.6f)),
                                             ),
                                         ),
                                     )
@@ -853,136 +819,6 @@ private fun NavigationBar(
             }
         }
     }
-}
-
-@Composable
-private fun FloatingActionButton(
-    show: Boolean,
-    style: Int,
-    backdrop: Backdrop? = null,
-) {
-    if (show) {
-        val uriHandler = LocalUriHandler.current
-        if (style == 1) {
-            GlassFloatingActionButton(
-                onClick = {
-                    uriHandler.openUri(UIConstants.GITHUB_URL)
-                },
-                backdrop = backdrop,
-            ) {
-                Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
-                    tint = MiuixTheme.colorScheme.onPrimary,
-                    contentDescription = "GitHub",
-                )
-            }
-        } else {
-            FloatingActionButton(
-                onClick = {
-                    uriHandler.openUri(UIConstants.GITHUB_URL)
-                },
-            ) {
-                Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
-                    tint = MiuixTheme.colorScheme.onPrimary,
-                    contentDescription = "GitHub",
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FloatingToolbar(
-    showFloatingToolbar: Boolean,
-    floatingToolbarOrientation: Int,
-    style: Int,
-    backdrop: Backdrop? = null,
-) {
-    CapturedAnimatedVisibility(
-        visible = showFloatingToolbar,
-        enter = fadeIn(),
-        exit = fadeOut(),
-    ) {
-        val toolbarContent: @Composable () -> Unit = {
-            AnimatedContent(
-                targetState = floatingToolbarOrientation,
-            ) { orientation ->
-                val iconTint = if (style == 1) {
-                    MiuixTheme.colorScheme.onSurface
-                } else {
-                    MiuixTheme.colorScheme.onPrimary
-                }
-                val content = @Composable {
-                    IconButton(onClick = { /* Action 1 */ }) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Edit),
-                            contentDescription = "Edit",
-                            tint = iconTint,
-                        )
-                    }
-                    IconButton(onClick = { /* Action 2 */ }) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
-                            contentDescription = "Delete",
-                            tint = iconTint,
-                        )
-                    }
-                    IconButton(onClick = { /* Action 3 */ }) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
-                            contentDescription = "More",
-                            tint = iconTint,
-                        )
-                    }
-                }
-                when (orientation) {
-                    0 -> Row(
-                        modifier = Modifier.padding(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) { content() }
-
-                    else -> Column(
-                        modifier = Modifier.padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) { content() }
-                }
-            }
-        }
-        if (style == 1) {
-            GlassFloatingToolbar(
-                backdrop = backdrop,
-                cornerRadius = 20.dp,
-            ) {
-                toolbarContent()
-            }
-        } else {
-            FloatingToolbar(
-                color = MiuixTheme.colorScheme.primary,
-                cornerRadius = 20.dp,
-            ) {
-                toolbarContent()
-            }
-        }
-    }
-}
-
-private fun Int.toFabPosition(): FabPosition = when (this) {
-    0 -> FabPosition.Start
-    1 -> FabPosition.Center
-    2 -> FabPosition.End
-    else -> FabPosition.EndOverlay
-}
-
-private fun Int.toToolbarPosition(): ToolbarPosition = when (this) {
-    0 -> ToolbarPosition.TopStart
-    1 -> ToolbarPosition.CenterStart
-    2 -> ToolbarPosition.BottomStart
-    3 -> ToolbarPosition.TopEnd
-    4 -> ToolbarPosition.CenterEnd
-    5 -> ToolbarPosition.BottomEnd
-    6 -> ToolbarPosition.TopCenter
-    else -> ToolbarPosition.BottomCenter
 }
 
 private fun FloatingNavigationBarAlignment.toAlignment(): Alignment.Horizontal = when (this) {

@@ -10,12 +10,10 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.TextStyles
-import top.yukonga.miuix.kmp.theme.ThemeColorSpec
-import top.yukonga.miuix.kmp.theme.ThemeController
-import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
+import top.yukonga.glassui.kmp.theme.ColorSchemeMode
+import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.theme.TextStyles
+import top.yukonga.glassui.kmp.theme.ThemeController
 
 val LocalColorMode = compositionLocalOf { 0 }
 val LocalIsDarkTheme = compositionLocalOf<Boolean?> { null }
@@ -24,29 +22,22 @@ val LocalIsDarkTheme = compositionLocalOf<Boolean?> { null }
 fun AppTheme(
     colorMode: Int = 0,
     keyColor: Color? = null,
-    paletteStyle: Int = 0,
-    colorSpec: Int = 0,
     isDark: Boolean? = null,
-    textStyles: TextStyles = MiuixTheme.textStyles,
+    textStyles: TextStyles = GlassTheme.textStyles,
     content: @Composable () -> Unit,
 ) {
-    val spec = themeColorSpecFor(colorSpec)
-    val style = themePaletteStyleFor(paletteStyle)
     val parentIsDark = LocalIsDarkTheme.current
     val resolvedIsDark = isDark ?: parentIsDark
-    val controller = remember(colorMode, keyColor, spec, style, resolvedIsDark) {
+    val controller = remember(colorMode, keyColor, resolvedIsDark) {
         when (colorMode) {
             1 -> ThemeController(ColorSchemeMode.Light)
             2 -> ThemeController(ColorSchemeMode.Dark)
-            3 -> monetThemeController(ColorSchemeMode.MonetSystem, keyColor, spec, style, isDark = resolvedIsDark)
-            4 -> monetThemeController(ColorSchemeMode.MonetLight, keyColor, spec, style)
-            5 -> monetThemeController(ColorSchemeMode.MonetDark, keyColor, spec, style)
             else -> ThemeController(ColorSchemeMode.System, isDark = resolvedIsDark)
         }
     }
     val rawBaseColors = controller.currentColors()
     val effectiveColors = remember(rawBaseColors, keyColor, colorMode) {
-        if (keyColor != null && colorMode !in 3..5) {
+        if (keyColor != null) {
             val isDarkScheme = rawBaseColors.background.let { (0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue) < 0.5f }
             val onAccent = if ((0.2126f * keyColor.red + 0.7152f * keyColor.green + 0.0722f * keyColor.blue) > 0.58f) {
                 Color(0xFF111111)
@@ -72,14 +63,14 @@ fun AppTheme(
         LocalColorMode provides colorMode,
         LocalIsDarkTheme provides resolvedIsDark,
     ) {
-        if (keyColor != null && colorMode !in 3..5) {
-            MiuixTheme(
+        if (keyColor != null) {
+            GlassTheme(
                 colors = effectiveColors,
                 textStyles = textStyles,
                 content = content,
             )
         } else {
-            MiuixTheme(
+            GlassTheme(
                 controller = controller,
                 textStyles = textStyles,
                 content = content,
@@ -107,8 +98,8 @@ fun TextStyles.withFontFamily(fontFamily: FontFamily): TextStyles = copy(
 
 @Composable
 fun isInDarkTheme(): Boolean = when (LocalColorMode.current) {
-    1, 4 -> false
-    2, 5, 6 -> true
+    1 -> false
+    2 -> true
     else -> LocalIsDarkTheme.current ?: isSystemInDarkTheme()
 }
 
@@ -123,22 +114,3 @@ val KeyColors: List<Pair<String, Color>> = listOf(
 )
 
 fun keyColorFor(index: Int): Color? = if (index <= 0) null else KeyColors.getOrNull(index - 1)?.second
-
-fun themeColorSpecFor(index: Int): ThemeColorSpec = ThemeColorSpec.entries.getOrNull(index) ?: ThemeColorSpec.Spec2021
-
-fun themePaletteStyleFor(index: Int): ThemePaletteStyle = ThemePaletteStyle.entries.getOrNull(index) ?: ThemePaletteStyle.TonalSpot
-
-/** Builds the [ThemeController] for a Monet [mode]; shared by [AppTheme] and the theme settings previews. */
-fun monetThemeController(
-    mode: ColorSchemeMode,
-    keyColor: Color?,
-    colorSpec: ThemeColorSpec,
-    paletteStyle: ThemePaletteStyle,
-    isDark: Boolean? = null,
-): ThemeController = ThemeController(
-    colorSchemeMode = mode,
-    keyColor = keyColor,
-    colorSpec = colorSpec,
-    paletteStyle = paletteStyle,
-    isDark = isDark,
-)

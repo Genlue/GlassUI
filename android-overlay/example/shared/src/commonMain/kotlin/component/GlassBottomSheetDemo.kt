@@ -26,25 +26,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
-import top.yukonga.miuix.kmp.glass.GlassCard
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
-import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.Ok
-import top.yukonga.miuix.kmp.material.LiquidGlass
-import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.BasicComponent
+import top.yukonga.glassui.kmp.basic.Icon
+import top.yukonga.glassui.kmp.basic.IconButton
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.glass.GlassBottomSheet
+import top.yukonga.glassui.kmp.glass.GlassBottomSheetDefaults
+import top.yukonga.glassui.kmp.glass.GlassCard
+import top.yukonga.glassui.kmp.glass.GlassDialogButton
+import top.yukonga.glassui.kmp.glass.GlassDialogButtonRole
+import top.yukonga.glassui.kmp.glass.GlassIconButton
+import top.yukonga.glassui.kmp.glass.GlassSegmentedTabRow
+import top.yukonga.glassui.kmp.glass.GlassTextField
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.Close1
+import top.yukonga.glassui.kmp.icon.symbol.Ok
+import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.symbol.toImageVector
+import top.yukonga.glassui.kmp.theme.GlassTheme
 
 /** A sheet with transparent content, so the shared material remains visible while scrolling. */
 @Composable
@@ -89,9 +89,9 @@ internal fun GlassBottomSheetDemo(
                 contentDescription = "Close",
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
+                    imageVector = GlassIcons.Symbol.Close1.toImageVector(),
                     contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurface,
+                    tint = GlassTheme.colorScheme.onSurface,
                 )
             }
         },
@@ -102,9 +102,9 @@ internal fun GlassBottomSheetDemo(
                 contentDescription = "Confirm",
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Symbol.Ok.toImageVector(),
+                    imageVector = GlassIcons.Symbol.Ok.toImageVector(),
                     contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurface,
+                    tint = GlassTheme.colorScheme.onSurface,
                 )
             }
         },
@@ -120,7 +120,7 @@ internal fun GlassBottomSheetDemo(
                     },
                     backdrop = backdrop,
                     surfaceAlpha = tabSurfaceAlpha,
-                    trackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                    trackColor = GlassTheme.colorScheme.onSurface.copy(alpha = 0.06f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
@@ -167,7 +167,7 @@ internal fun GlassBottomSheetDemo(
                         modifier = Modifier.fillMaxWidth(),
                         role = GlassDialogButtonRole.Primary,
                     ) {
-                        Text("Done", style = MiuixTheme.textStyles.button)
+                        Text("Done", style = GlassTheme.textStyles.button)
                     }
                 } else {
                     repeat(4) { group ->
@@ -209,18 +209,18 @@ internal fun GlassHalfBottomSheetDemo(
         startAction = {
             IconButton(onClick = onDismissRequest) {
                 Icon(
-                    imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
+                    imageVector = GlassIcons.Symbol.Close1.toImageVector(),
                     contentDescription = "Close",
-                    tint = MiuixTheme.colorScheme.onSurface,
+                    tint = GlassTheme.colorScheme.onSurface,
                 )
             }
         },
         endAction = {
             IconButton(onClick = onDismissRequest) {
                 Icon(
-                    imageVector = MiuixIcons.Symbol.Ok.toImageVector(),
+                    imageVector = GlassIcons.Symbol.Ok.toImageVector(),
                     contentDescription = "Confirm",
-                    tint = MiuixTheme.colorScheme.onSurface,
+                    tint = GlassTheme.colorScheme.onSurface,
                 )
             }
         },

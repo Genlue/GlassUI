@@ -28,31 +28,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import component.BackNavigationIcon
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
-import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
-import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SliderPreference
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
-import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.BasicComponent
+import top.yukonga.glassui.kmp.basic.Card
+import top.yukonga.glassui.kmp.basic.GlassScrollBehavior
+import top.yukonga.glassui.kmp.basic.Icon
+import top.yukonga.glassui.kmp.basic.IconButton
+import top.yukonga.glassui.kmp.basic.PullToRefresh
+import top.yukonga.glassui.kmp.basic.Scaffold
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.basic.VerticalScrollBar
+import top.yukonga.glassui.kmp.basic.rememberPullToRefreshState
+import top.yukonga.glassui.kmp.basic.rememberScrollBarAdapter
+import top.yukonga.glassui.kmp.blur.layerBackdrop
+import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
+import top.yukonga.glassui.kmp.glass.GlassIconButton
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.Refresh
+import top.yukonga.glassui.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.glassui.kmp.preference.OverlayDropdownPreference
+import top.yukonga.glassui.kmp.preference.SliderPreference
+import top.yukonga.glassui.kmp.preference.WindowDropdownPreference
+import top.yukonga.glassui.kmp.squircle.squircleClip
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
+import top.yukonga.glassui.kmp.symbol.toImageVector
+import top.yukonga.glassui.kmp.theme.GlassTheme
 import utils.AdaptiveTopAppBar
 import utils.BlurredBar
 import utils.pageContentPadding
@@ -74,12 +74,12 @@ fun PullToRefreshPage(
     val pullToRefreshState = rememberPullToRefreshState(
         refreshThreshold = thresholdValue,
     )
-    val topAppBarScrollBehavior = MiuixScrollBehavior()
+    val topAppBarScrollBehavior = GlassScrollBehavior()
 
     val backdrop = rememberBlurBackdrop()
     val barBackdrop = if (backdrop != null) rememberLayerBackdrop() else null
     val blurActive = backdrop != null
-    val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
+    val barColor = if (blurActive) Color.Transparent else GlassTheme.colorScheme.surface
 
     val dropdownOptions = remember { listOf("Option 1", "Option 2", "Option 3", "Option 4") }
     var dropdownSelectedOption by remember { mutableIntStateOf(0) }
@@ -111,10 +111,10 @@ fun PullToRefreshPage(
                         actions = {
                             GlassIconButton(onClick = { isRefreshing = true }, contentDescription = "Refresh") {
                                 Icon(
-                                    imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                                    imageVector = GlassIcons.Symbol.Refresh.toImageVector(),
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
-                                    tint = MiuixTheme.colorScheme.onBackground,
+                                    tint = GlassTheme.colorScheme.onBackground,
                                 )
                             }
                         },
@@ -196,7 +196,7 @@ fun PullToRefreshPage(
                                         bottomEnd = if (isLast) 16.dp else 0.dp,
                                         bottomStart = if (isLast) 16.dp else 0.dp,
                                     )
-                                    .background(MiuixTheme.colorScheme.surfaceContainer),
+                                    .background(GlassTheme.colorScheme.surfaceContainer),
                             ) {
                                 if (i % 2 == 0) {
                                     OverlayDropdownPreference(
@@ -241,8 +241,8 @@ private fun PullProgressText(
     }
     Text(
         text = "$percent%",
-        style = MiuixTheme.textStyles.body2,
-        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+        style = GlassTheme.textStyles.body2,
+        color = GlassTheme.colorScheme.onSurfaceVariantActions,
     )
 }
 

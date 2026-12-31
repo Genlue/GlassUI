@@ -15,15 +15,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
-import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.material.LiquidGlass
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.glass.GlassDialog
+import top.yukonga.glassui.kmp.glass.GlassDialogButton
+import top.yukonga.glassui.kmp.glass.GlassDialogButtonRole
+import top.yukonga.glassui.kmp.glass.GlassDialogDefaults
+import top.yukonga.glassui.kmp.glass.GlassTextField
+import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.theme.GlassTheme
 
 @Composable
 internal fun GlassDialogDemo(
@@ -54,21 +54,21 @@ internal fun GlassDialogDemo(
             onClick = { showNestedDialog = true },
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
         ) {
-            Text(text = "Show Another Dialog", style = MiuixTheme.textStyles.button)
+            Text(text = "Show Another Dialog", style = GlassTheme.textStyles.button)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             GlassDialogButton(
                 onClick = onDismissRequest,
                 modifier = Modifier.weight(1f),
             ) {
-                Text(text = "Cancel", style = MiuixTheme.textStyles.button)
+                Text(text = "Cancel", style = GlassTheme.textStyles.button)
             }
             GlassDialogButton(
                 onClick = onDismissRequest,
                 modifier = Modifier.weight(1f),
                 role = GlassDialogButtonRole.Primary,
             ) {
-                Text(text = "Confirm", style = MiuixTheme.textStyles.button)
+                Text(text = "Confirm", style = GlassTheme.textStyles.button)
             }
         }
         GlassDialog(
@@ -84,7 +84,7 @@ internal fun GlassDialogDemo(
                 modifier = Modifier.fillMaxWidth(),
                 role = GlassDialogButtonRole.Primary,
             ) {
-                Text(text = "Close", style = MiuixTheme.textStyles.button)
+                Text(text = "Close", style = GlassTheme.textStyles.button)
             }
         }
     }

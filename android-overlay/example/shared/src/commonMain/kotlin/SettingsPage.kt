@@ -19,22 +19,22 @@ import component.CardItem
 import component.groupedCardItems
 import misc.VersionInfo
 import navigation.Route
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
-import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassDropdownField
-import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
-import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
-import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.CardDefaults
+import top.yukonga.glassui.kmp.basic.GlassScrollBehavior
+import top.yukonga.glassui.kmp.basic.Scaffold
+import top.yukonga.glassui.kmp.basic.ScrollBehavior
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.VerticalScrollBar
+import top.yukonga.glassui.kmp.basic.rememberScrollBarAdapter
+import top.yukonga.glassui.kmp.blur.LayerBackdrop
+import top.yukonga.glassui.kmp.blur.layerBackdrop
+import top.yukonga.glassui.kmp.glass.GlassDropdownField
+import top.yukonga.glassui.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.glassui.kmp.nav.transition.NavTransitionCorners
+import top.yukonga.glassui.kmp.nav.transition.navTransitionSource
+import top.yukonga.glassui.kmp.preference.ArrowPreference
+import top.yukonga.glassui.kmp.preference.SwitchPreference
+import top.yukonga.glassui.kmp.theme.GlassTheme
 import utils.AdaptiveTopAppBar
 import utils.BlurredBar
 import utils.pageContentPadding
@@ -59,8 +59,8 @@ fun SettingsPage(
     val isWideScreen = LocalIsWideScreen.current
     val backdrop = rememberBlurBackdrop()
     val blurActive = backdrop != null
-    val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
-    val topAppBarScrollBehavior = MiuixScrollBehavior()
+    val barColor = if (blurActive) Color.Transparent else GlassTheme.colorScheme.surface
+    val topAppBarScrollBehavior = GlassScrollBehavior()
 
     Scaffold(
         topBar = {
@@ -126,7 +126,7 @@ private fun SettingsContent(
                                 title = "主题设置",
                                 modifier = Modifier.navTransitionSource(
                                     Route.ThemeSettings,
-                                    containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                    containerColor = GlassTheme.colorScheme.surfaceContainer,
                                     corners = NavTransitionCorners(0.dp, 0.dp, 0.dp, 0.dp),
                                     sourceKey = "themeSettings",
                                 ),
@@ -236,81 +236,6 @@ private fun SettingsContent(
                             )
                         },
                     )
-                    add(
-                        CardItem("showFloatingToolbar") {
-                            SwitchPreference(
-                                title = "显示悬浮工具栏",
-                                checked = appState.showFloatingToolbar,
-                                onCheckedChange = { updateAppState { state -> state.copy(showFloatingToolbar = it) } },
-                            )
-                        },
-                    )
-                    add(
-                        CardItem("floatingToolbarPosition", visible = appState.showFloatingToolbar) {
-                            GlassDropdownField(
-                                backdrop = backdrop,
-                                title = "悬浮工具栏位置",
-                                items = FloatingToolbarPositionOptions,
-                                selectedIndex = appState.floatingToolbarPosition,
-                                onSelectedIndexChange = { updateAppState { state -> state.copy(floatingToolbarPosition = it) } },
-                            )
-                        },
-                    )
-                    add(
-                        CardItem("floatingToolbarOrientation", visible = appState.showFloatingToolbar) {
-                            GlassDropdownField(
-                                backdrop = backdrop,
-                                title = "悬浮工具栏方向",
-                                items = FloatingToolbarOrientationOptions,
-                                selectedIndex = appState.floatingToolbarOrientation,
-                                onSelectedIndexChange = { updateAppState { state -> state.copy(floatingToolbarOrientation = it) } },
-                            )
-                        },
-                    )
-                    add(
-                        CardItem("floatingToolbarStyle", visible = appState.showFloatingToolbar) {
-                            GlassDropdownField(
-                                backdrop = backdrop,
-                                title = "悬浮工具栏样式",
-                                items = TopAppBarStyleOptions,
-                                selectedIndex = appState.floatingToolbarStyle,
-                                onSelectedIndexChange = { updateAppState { state -> state.copy(floatingToolbarStyle = it) } },
-                            )
-                        },
-                    )
-                    add(
-                        CardItem("showFloatingActionButton") {
-                            SwitchPreference(
-                                title = "显示悬浮操作按钮",
-                                checked = appState.showFloatingActionButton,
-                                onCheckedChange = { updateAppState { state -> state.copy(showFloatingActionButton = it) } },
-                            )
-                        },
-                    )
-                    add(
-                        CardItem("floatingActionButtonPosition", visible = appState.showFloatingActionButton) {
-                            GlassDropdownField(
-                                backdrop = backdrop,
-                                title = "悬浮操作按钮位置",
-                                items = FabPositionOptions,
-                                selectedIndex = appState.floatingActionButtonPosition,
-                                onSelectedIndexChange = {
-                                    updateAppState { state -> state.copy(floatingActionButtonPosition = it) }
-                                },
-                            )
-                        },
-                    )
-                    add(
-                        CardItem("floatingActionButtonStyle", visible = appState.showFloatingActionButton) {
-                            GlassDropdownField(
-                                backdrop = backdrop,
-                                title = "悬浮操作按钮样式",
-                                items = TopAppBarStyleOptions,
-                                selectedIndex = appState.floatingActionButtonStyle,
-                                onSelectedIndexChange = { updateAppState { state -> state.copy(floatingActionButtonStyle = it) } },
-                            )
-                        },
-                    )
                 },
             )
             item(key = "settingsAboutTitle") { SmallTitle("其他") }
@@ -324,7 +249,7 @@ private fun SettingsContent(
                         ArrowPreference(
                             title = "关于",
                             summary = "关于此示例应用",
-                            modifier = Modifier.navTransitionSource(Route.About, containerColor = MiuixTheme.colorScheme.surfaceContainer, sourceKey = "about"),
+                            modifier = Modifier.navTransitionSource(Route.About, containerColor = GlassTheme.colorScheme.surfaceContainer, sourceKey = "about"),
                             onClick = { navigator.push(Route.About) },
                         )
                     },

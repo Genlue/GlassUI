@@ -13,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CANONICAL = ROOT / 'glass-native' / 'glass-core' / 'src' / 'tokens.rs'
 OUTPUT = (
-    ROOT / 'miuix' / 'miuix-material' / 'src' / 'commonMain' / 'kotlin' / 'top' / 'yukonga'
-    / 'miuix' / 'kmp' / 'material' / 'internal' / 'GlassTokensGenerated.kt'
+    ROOT / 'glassui' / 'glassui-material' / 'src' / 'commonMain' / 'kotlin' / 'top' / 'yukonga'
+    / 'glassui' / 'kmp' / 'material' / 'internal' / 'GlassTokensGenerated.kt'
 )
 
 ROLE_FIELDS = [
@@ -129,7 +129,7 @@ def render(source: str) -> str:
         '// Regenerate: python tools/sync_glass_tokens.py',
         '// Verify: python tools/sync_glass_tokens.py --check',
         '',
-        'package top.yukonga.miuix.kmp.material.internal',
+        'package top.yukonga.glassui.kmp.material.internal',
         '',
         '/** Constants mirrored 1:1 from Windows glass-core/src/tokens.rs. */',
         'internal object GlassTokensGenerated {',

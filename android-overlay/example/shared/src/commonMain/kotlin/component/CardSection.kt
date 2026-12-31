@@ -18,16 +18,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
+import top.yukonga.glassui.kmp.basic.Card
+import top.yukonga.glassui.kmp.basic.CardDefaults
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.glass.GlassDialog
+import top.yukonga.glassui.kmp.glass.GlassDialogButton
+import top.yukonga.glassui.kmp.glass.GlassDialogButtonRole
+import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.utils.PressFeedbackType
 
 fun LazyListScope.cardSection(backdrop: Backdrop? = null) {
     item(key = "card") {
@@ -38,20 +38,20 @@ fun LazyListScope.cardSection(backdrop: Backdrop? = null) {
                 .padding(horizontal = 12.dp)
                 .padding(bottom = 12.dp),
             colors = CardDefaults.defaultColors(
-                color = MiuixTheme.colorScheme.primaryVariant,
+                color = GlassTheme.colorScheme.primaryVariant,
             ),
             insideMargin = PaddingValues(16.dp),
             pressFeedbackType = PressFeedbackType.None,
             showIndication = true,
         ) {
             Text(
-                color = MiuixTheme.colorScheme.onPrimaryVariant,
+                color = GlassTheme.colorScheme.onPrimaryVariant,
                 text = "卡片",
                 fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                color = MiuixTheme.colorScheme.onPrimaryVariant,
+                color = GlassTheme.colorScheme.onPrimaryVariant,
                 text = "ShowIndication: true",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Normal,
@@ -71,15 +71,15 @@ fun LazyListScope.cardSection(backdrop: Backdrop? = null) {
                 onClick = { println("Card click") },
                 content = {
                     Text(
-                        color = MiuixTheme.colorScheme.onSurface,
+                        color = GlassTheme.colorScheme.onSurface,
                         text = "卡片",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        color = GlassTheme.colorScheme.onSurfaceVariantSummary,
                         text = "PressFeedback\nType: Sink",
-                        style = MiuixTheme.textStyles.paragraph,
+                        style = GlassTheme.textStyles.paragraph,
                     )
                 },
             )
@@ -90,15 +90,15 @@ fun LazyListScope.cardSection(backdrop: Backdrop? = null) {
                 onLongPress = { println("Card long press") },
                 content = {
                     Text(
-                        color = MiuixTheme.colorScheme.onSurface,
+                        color = GlassTheme.colorScheme.onSurface,
                         text = "卡片",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        color = GlassTheme.colorScheme.onSurfaceVariantSummary,
                         text = "PressFeedback\nType: Tilt",
-                        style = MiuixTheme.textStyles.paragraph,
+                        style = GlassTheme.textStyles.paragraph,
                     )
                 },
             )
@@ -127,15 +127,15 @@ private fun LongPressHoldDownCardDemo(backdrop: Backdrop?) {
         },
         content = {
             Text(
-                color = MiuixTheme.colorScheme.onSurface,
+                color = GlassTheme.colorScheme.onSurface,
                 text = "卡片",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium,
             )
             Text(
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = GlassTheme.colorScheme.onSurfaceVariantSummary,
                 text = "Long press to show dialog",
-                style = MiuixTheme.textStyles.paragraph,
+                style = GlassTheme.textStyles.paragraph,
             )
         },
     )
@@ -159,14 +159,14 @@ private fun LongPressHoldDownCardDemo(backdrop: Backdrop?) {
                 onClick = dismissDialog,
                 modifier = Modifier.weight(1f),
             ) {
-                Text(text = "Cancel", style = MiuixTheme.textStyles.button)
+                Text(text = "Cancel", style = GlassTheme.textStyles.button)
             }
             GlassDialogButton(
                 onClick = dismissDialog,
                 modifier = Modifier.weight(1f),
                 role = GlassDialogButtonRole.Primary,
             ) {
-                Text(text = "Confirm", style = MiuixTheme.textStyles.button)
+                Text(text = "Confirm", style = GlassTheme.textStyles.button)
             }
         }
     }

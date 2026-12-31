@@ -35,16 +35,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.theme.GlassTheme
 import ui.KeyColors
 
 /**
  * Visible in-app accent color selector shared by Settings and Theme Settings.
  *
- * Updates `appState.seedIndex`, which overrides `MiuixTheme.colorScheme.primary` directly across
- * BOTH standard light/dark themes and Monet dynamic color mode — matching the explicit in-app
- * accent contract documented in `SWIFTUI27_MAPPING.md`.
+ * Updates `appState.seedIndex`, which overrides `GlassTheme.colorScheme.primary` directly across
+ * BOTH standard light/dark themes — matching the explicit in-app accent contract documented in
+ * `SWIFTUI27_MAPPING.md`.
  */
 @Composable
 fun AccentColorPreferenceRow(
@@ -65,13 +65,13 @@ fun AccentColorPreferenceRow(
         ) {
             Text(
                 text = "强调色",
-                style = MiuixTheme.textStyles.headline1,
-                color = MiuixTheme.colorScheme.onSurface,
+                style = GlassTheme.textStyles.headline1,
+                color = GlassTheme.colorScheme.onSurface,
             )
             Text(
                 text = selectedName,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                style = GlassTheme.textStyles.body2,
+                color = GlassTheme.colorScheme.onSurfaceVariantActions,
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -110,7 +110,7 @@ private fun AccentSwatch(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val ringColor = MiuixTheme.colorScheme.onSurface
+    val ringColor = GlassTheme.colorScheme.onSurface
     val checkColor = if (color.luminance() > 0.58f) Color(0xFF111111) else Color.White
     Box(
         modifier = Modifier

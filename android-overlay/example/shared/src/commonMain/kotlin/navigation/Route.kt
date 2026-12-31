@@ -4,10 +4,10 @@
 package navigation
 
 import kotlinx.serialization.Serializable
-import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.glassui.kmp.nav.core.NavKey
 
 /**
- * Type-safe navigation keys for the app, backed by miuix-nav.
+ * Type-safe navigation keys for the app, backed by glassui-nav.
  * Each destination is a NavKey (data object/data class) and can be saved/restored in the back stack.
  */
 @Serializable

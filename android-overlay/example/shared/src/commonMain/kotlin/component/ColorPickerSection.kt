@@ -29,20 +29,20 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.ColorPalette
-import top.yukonga.miuix.kmp.basic.ColorPicker
-import top.yukonga.miuix.kmp.basic.ColorSpace
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.color.api.toHsv
-import top.yukonga.miuix.kmp.glass.GlassDropdownField
-import top.yukonga.miuix.kmp.preference.SliderPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.BasicComponent
+import top.yukonga.glassui.kmp.basic.Card
+import top.yukonga.glassui.kmp.basic.ColorPalette
+import top.yukonga.glassui.kmp.basic.ColorPicker
+import top.yukonga.glassui.kmp.basic.ColorSpace
+import top.yukonga.glassui.kmp.basic.HorizontalDivider
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.color.api.toHsv
+import top.yukonga.glassui.kmp.glass.GlassDropdownField
+import top.yukonga.glassui.kmp.preference.SliderPreference
+import top.yukonga.glassui.kmp.preference.SwitchPreference
+import top.yukonga.glassui.kmp.theme.GlassTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -54,7 +54,7 @@ fun LazyListScope.colorPickerSection(glassBackdrop: Backdrop?) {
 
 fun LazyListScope.colorPaletteSection() {
     item(key = "colorPalette") {
-        val glassAccentColor = MiuixTheme.colorScheme.primary
+        val glassAccentColor = GlassTheme.colorScheme.primary
         var selectedColor by remember { mutableStateOf(glassAccentColor) }
         var rows by remember { mutableIntStateOf(7) }
         var hueColumns by remember { mutableIntStateOf(12) }
@@ -136,7 +136,7 @@ private fun PaletteSettingSlider(
 
 @Composable
 private fun ColorPickerDemo(glassBackdrop: Backdrop?) = Column {
-    val glassAccentColor = MiuixTheme.colorScheme.primary
+    val glassAccentColor = GlassTheme.colorScheme.primary
     var selectedColor by remember { mutableStateOf(glassAccentColor) }
     var colorSpaceIndex by remember { mutableIntStateOf(0) }
     var showPreview by remember { mutableStateOf(false) }
@@ -227,8 +227,8 @@ private fun ColorCodeRow(label: String, value: String) {
             Text(
                 text = value,
                 textAlign = TextAlign.End,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                style = GlassTheme.textStyles.body2,
+                color = GlassTheme.colorScheme.onSurfaceVariantActions,
                 modifier = Modifier
                     .pointerInput(Unit) { detectTapGestures(onLongPress = { copyValue() }) }
                     .semantics {

@@ -46,32 +46,32 @@ import component.tooltipSection
 import navigation.ComponentDemo
 import navigation.ComponentDemoGroup
 import navigation.Route
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TooltipBox
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
-import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassIconMenu
-import top.yukonga.miuix.kmp.glass.GlassMenuItem
-import top.yukonga.miuix.kmp.glass.GlassMenuSection
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.Tune
-import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
-import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.Card
+import top.yukonga.glassui.kmp.basic.CardDefaults
+import top.yukonga.glassui.kmp.basic.GlassScrollBehavior
+import top.yukonga.glassui.kmp.basic.Icon
+import top.yukonga.glassui.kmp.basic.IconButton
+import top.yukonga.glassui.kmp.basic.Scaffold
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.TooltipBox
+import top.yukonga.glassui.kmp.basic.VerticalScrollBar
+import top.yukonga.glassui.kmp.basic.rememberScrollBarAdapter
+import top.yukonga.glassui.kmp.blur.layerBackdrop
+import top.yukonga.glassui.kmp.glass.GlassIconButton
+import top.yukonga.glassui.kmp.glass.GlassIconMenu
+import top.yukonga.glassui.kmp.glass.GlassMenuItem
+import top.yukonga.glassui.kmp.glass.GlassMenuSection
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.More
+import top.yukonga.glassui.kmp.icon.symbol.Tune
+import top.yukonga.glassui.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
+import top.yukonga.glassui.kmp.nav.transition.NavTransitionCorners
+import top.yukonga.glassui.kmp.nav.transition.navTransitionSource
+import top.yukonga.glassui.kmp.preference.ArrowPreference
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
+import top.yukonga.glassui.kmp.symbol.toImageVector
+import top.yukonga.glassui.kmp.theme.GlassTheme
 import utils.AdaptiveTopAppBar
 import utils.BlurredBar
 import utils.TopLayer
@@ -93,9 +93,9 @@ fun MainPage(
     val backdrop = rememberBlurBackdrop()
     val pageBackdrop = rememberBlurBackdrop()
     val blurActive = backdrop != null
-    val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
+    val barColor = if (blurActive) Color.Transparent else GlassTheme.colorScheme.surface
 
-    val topAppBarScrollBehavior = MiuixScrollBehavior()
+    val topAppBarScrollBehavior = GlassScrollBehavior()
     val lazyListState = rememberLazyListState()
     val contentUnderTopBar by remember(lazyListState) {
         computedStateOf { lazyListState.canScrollBackward }
@@ -167,7 +167,7 @@ fun MainPage(
                                                     title = "下拉刷新",
                                                     modifier = Modifier.navTransitionSource(
                                                         Route.PullToRefresh,
-                                                        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                                        containerColor = GlassTheme.colorScheme.surfaceContainer,
                                                         corners = NavTransitionCorners(CardDefaults.CornerRadius, CardDefaults.CornerRadius, 0.dp, 0.dp),
                                                         sourceKey = "pullToRefresh",
                                                     ),
@@ -186,7 +186,7 @@ fun MainPage(
                                                     title = demo.title,
                                                     modifier = Modifier.navTransitionSource(
                                                         destination,
-                                                        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                                        containerColor = GlassTheme.colorScheme.surfaceContainer,
                                                         corners = NavTransitionCorners(top, top, bottom, bottom),
                                                         sourceKey = demo.name,
                                                     ),
@@ -199,13 +199,13 @@ fun MainPage(
                             )
                         }
                     }
-                    item(key = "miuix-glass", contentType = "glass_section") {
+                    item(key = "glassui-glass", contentType = "glass_section") {
                         SmallTitle(text = "组件目录")
                         Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
                             ArrowPreference(
                                 title = "组件目录",
                                 summary = "按钮、输入、选择、弹层与导航",
-                                modifier = Modifier.navTransitionSource(Route.LiquidCatalog, containerColor = MiuixTheme.colorScheme.surfaceContainer, sourceKey = "liquid_catalog"),
+                                modifier = Modifier.navTransitionSource(Route.LiquidCatalog, containerColor = GlassTheme.colorScheme.surfaceContainer, sourceKey = "liquid_catalog"),
                                 onClick = { navigator.push(Route.LiquidCatalog) },
                             )
                         }
@@ -240,7 +240,7 @@ private fun rememberMainPageMenuState(): MainPageMenuState = remember { MainPage
 @Composable
 private fun MainPageTopBarActions(
     menuState: MainPageMenuState,
-    pageBackdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    pageBackdrop: top.yukonga.glassui.kmp.blur.Backdrop?,
 ) {
     val optionSections = rememberMainPageOptionSections(menuState)
     val moreSections = rememberMainPageMoreSections(menuState)
@@ -252,7 +252,7 @@ private fun MainPageTopBarActions(
         ) { open ->
             GlassIconButton(onClick = open, contentDescription = "选项") {
                 Icon(
-                    imageVector = MiuixIcons.Symbol.Tune.toImageVector(),
+                    imageVector = GlassIcons.Symbol.Tune.toImageVector(),
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
@@ -268,7 +268,7 @@ private fun MainPageTopBarActions(
         ) { open ->
             GlassIconButton(onClick = open, contentDescription = "更多") {
                 Icon(
-                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                    imageVector = GlassIcons.Symbol.More.toImageVector(),
                     contentDescription = null,
                     modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = 90f },
                 )

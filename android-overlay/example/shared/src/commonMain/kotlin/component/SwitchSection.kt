@@ -12,12 +12,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.Card
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.Switch
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.preference.SwitchPreference
+import top.yukonga.glassui.kmp.theme.GlassTheme
 
 fun LazyListScope.switchSection() {
     item(key = "switch") {
@@ -87,7 +87,7 @@ fun LazyListScope.switchPreferenceSection() {
                         endActions = {
                             Text(
                                 text = superSwitch.value,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                color = GlassTheme.colorScheme.onSurfaceVariantActions,
                             )
                         },
                         onCheckedChange = {

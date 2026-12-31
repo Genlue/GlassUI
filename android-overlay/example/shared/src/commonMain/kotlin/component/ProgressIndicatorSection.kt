@@ -18,10 +18,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.CircularProgressIndicator
+import top.yukonga.glassui.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.glassui.kmp.basic.LinearProgressIndicator
+import top.yukonga.glassui.kmp.basic.SmallTitle
 
 fun LazyListScope.progressIndicatorSection() {
     item(key = "progressIndicator") {

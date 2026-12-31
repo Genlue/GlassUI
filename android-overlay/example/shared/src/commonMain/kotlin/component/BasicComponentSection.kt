@@ -9,11 +9,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.BasicComponent
+import top.yukonga.glassui.kmp.basic.Card
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.theme.GlassTheme
 
 fun LazyListScope.basicComponentSection() {
     item(key = "basicComponent") {
@@ -34,14 +34,14 @@ fun LazyListScope.basicComponentSection() {
                 endActions = {
                     Text(
                         text = "尾项1",
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                        fontSize = GlassTheme.textStyles.body2.fontSize,
+                        color = GlassTheme.colorScheme.onSurfaceVariantActions,
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = "尾项2",
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                        fontSize = GlassTheme.textStyles.body2.fontSize,
+                        color = GlassTheme.colorScheme.onSurfaceVariantActions,
                     )
                 },
                 enabled = true,
@@ -52,20 +52,20 @@ fun LazyListScope.basicComponentSection() {
                 startAction = {
                     Text(
                         text = "前置",
-                        color = MiuixTheme.colorScheme.disabledOnSecondaryVariant,
+                        color = GlassTheme.colorScheme.disabledOnSecondaryVariant,
                     )
                 },
                 endActions = {
                     Text(
                         text = "尾项1",
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        color = MiuixTheme.colorScheme.disabledOnSecondaryVariant,
+                        fontSize = GlassTheme.textStyles.body2.fontSize,
+                        color = GlassTheme.colorScheme.disabledOnSecondaryVariant,
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = "尾项2",
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        color = MiuixTheme.colorScheme.disabledOnSecondaryVariant,
+                        fontSize = GlassTheme.textStyles.body2.fontSize,
+                        color = GlassTheme.colorScheme.disabledOnSecondaryVariant,
                     )
                 },
                 enabled = false,

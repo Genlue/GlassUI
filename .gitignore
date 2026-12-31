@@ -13,4 +13,4 @@ local.properties
 
 # Local upstream reference checkouts (exported cleanly under android-overlay/)
 /LiquidTab/
-/miuix/
+/glassui/

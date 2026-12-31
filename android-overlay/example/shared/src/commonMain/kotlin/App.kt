@@ -16,10 +16,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.drop
 import navigation.Route
-import top.yukonga.miuix.kmp.glass.GlassUITheme
-import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.TextStyles
+import top.yukonga.glassui.kmp.glass.GlassUITheme
+import top.yukonga.glassui.kmp.squircle.LocalSquircleEnabled
+import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.theme.TextStyles
 import ui.AppTheme
 import ui.keyColorFor
 
@@ -27,7 +27,7 @@ import ui.keyColorFor
 fun App(
     padding: PaddingValues = PaddingValues(0.dp),
     onColorModeChange: ((Int) -> Unit)? = null,
-    textStyles: TextStyles = MiuixTheme.textStyles,
+    textStyles: TextStyles = GlassTheme.textStyles,
     initialColorMode: Int = 0,
     initialPredictiveBack: Boolean = true,
     onPredictiveBackChange: ((Boolean) -> Unit)? = null,
@@ -62,8 +62,6 @@ fun App(
     AppTheme(
         colorMode = appState.colorMode,
         keyColor = keyColorFor(appState.seedIndex),
-        paletteStyle = appState.paletteStyle,
-        colorSpec = appState.colorSpec,
         textStyles = textStyles,
     ) {
         App(

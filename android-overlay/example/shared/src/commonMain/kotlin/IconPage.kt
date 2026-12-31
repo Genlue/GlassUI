@@ -70,39 +70,39 @@ import component.SearchPager
 import component.groupedCardItems
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.SnackbarDuration
-import top.yukonga.miuix.kmp.basic.SnackbarHost
-import top.yukonga.miuix.kmp.basic.SnackbarHostState
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
-import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
-import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
-import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
-import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.symbol.Symbol
-import top.yukonga.miuix.kmp.symbol.SymbolWeights
-import top.yukonga.miuix.kmp.symbol.VariableSymbol
-import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import top.yukonga.glassui.kmp.basic.BasicComponent
+import top.yukonga.glassui.kmp.basic.Card
+import top.yukonga.glassui.kmp.basic.GlassScrollBehavior
+import top.yukonga.glassui.kmp.basic.Icon
+import top.yukonga.glassui.kmp.basic.Scaffold
+import top.yukonga.glassui.kmp.basic.Slider
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.SnackbarDuration
+import top.yukonga.glassui.kmp.basic.SnackbarHost
+import top.yukonga.glassui.kmp.basic.SnackbarHostState
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.basic.VerticalScrollBar
+import top.yukonga.glassui.kmp.basic.rememberScrollBarAdapter
+import top.yukonga.glassui.kmp.blur.layerBackdrop
+import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
+import top.yukonga.glassui.kmp.glass.GlassDialog
+import top.yukonga.glassui.kmp.glass.GlassDialogButton
+import top.yukonga.glassui.kmp.glass.GlassIconButton
+import top.yukonga.glassui.kmp.glass.GlassSearchOverlay
+import top.yukonga.glassui.kmp.glass.GlassSearchOverlayDefaults
+import top.yukonga.glassui.kmp.glass.glassSearchBarTransition
+import top.yukonga.glassui.kmp.glass.rememberGlassSearchBarAlpha
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.Close1
+import top.yukonga.glassui.kmp.icon.symbol.Search
+import top.yukonga.glassui.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
+import top.yukonga.glassui.kmp.symbol.Symbol
+import top.yukonga.glassui.kmp.symbol.SymbolWeights
+import top.yukonga.glassui.kmp.symbol.VariableSymbol
+import top.yukonga.glassui.kmp.symbol.toImageVector
+import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.theme.GlassTheme.colorScheme
 import utils.AdaptiveTopAppBar
 import utils.AllVariableSymbols
 import utils.BlurredBar
@@ -178,7 +178,7 @@ fun IconsPage(
     val appState = LocalAppState.current
     val glassTopBar = true
     val isWideScreen = LocalIsWideScreen.current
-    val topAppBarScrollBehavior = MiuixScrollBehavior()
+    val topAppBarScrollBehavior = GlassScrollBehavior()
     val searchBarTopPadding = remember(topAppBarScrollBehavior) {
         { 12.dp * (1f - topAppBarScrollBehavior.state.collapsedFraction) }
     }
@@ -323,7 +323,7 @@ fun IconsPage(
                             if (glassTopBar) {
                                 GlassIconButton(onClick = { searchExpanded = true }, contentDescription = "Search icons") {
                                     Icon(
-                                        imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                                        imageVector = GlassIcons.Symbol.Search.toImageVector(),
                                         contentDescription = null,
                                         modifier = Modifier.size(20.dp),
                                         tint = colorScheme.onSurface,
@@ -417,12 +417,12 @@ fun IconsPage(
                                 ) {
                                     Text(
                                         text = "Variable Weight (wght)",
-                                        style = MiuixTheme.textStyles.body2,
+                                        style = GlassTheme.textStyles.body2,
                                         modifier = Modifier.weight(1f),
                                     )
                                     Text(
                                         text = "${symbolWeight.roundToInt()}",
-                                        style = MiuixTheme.textStyles.body2,
+                                        style = GlassTheme.textStyles.body2,
                                         color = colorScheme.onSurfaceVariantActions,
                                     )
                                 }
@@ -493,7 +493,7 @@ fun IconsPage(
                                                 Spacer(modifier = Modifier.height(6.dp))
                                                 Text(
                                                     text = iconNames[iconIndex],
-                                                    style = MiuixTheme.textStyles.footnote2,
+                                                    style = GlassTheme.textStyles.footnote2,
                                                     color = colorScheme.onSurfaceVariantActions,
                                                     textAlign = TextAlign.Center,
                                                     maxLines = 1,
@@ -552,7 +552,7 @@ fun IconsPage(
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "wght = ${dialogWeight.roundToInt()} (${selectedSymbol.category.name})",
-                                style = MiuixTheme.textStyles.footnote2,
+                                style = GlassTheme.textStyles.footnote2,
                                 color = colorScheme.onSurfaceVariantActions,
                             )
                             Slider(
@@ -588,7 +588,7 @@ fun IconsPage(
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
                                             text = label,
-                                            style = MiuixTheme.textStyles.footnote2,
+                                            style = GlassTheme.textStyles.footnote2,
                                             color = colorScheme.onSurfaceVariantActions,
                                             textAlign = TextAlign.Center,
                                             maxLines = 1,
@@ -603,7 +603,7 @@ fun IconsPage(
                         ) {
                             Text(
                                 text = "Close",
-                                style = MiuixTheme.textStyles.button,
+                                style = GlassTheme.textStyles.button,
                             )
                         }
                     }
@@ -631,8 +631,8 @@ fun IconsPage(
                 searchTopPadding = pageInsets.searchTop,
                 blurEnabled = appState.enableBlur,
                 horizontalInsetsModifier = Modifier.appPageHorizontalInsets(),
-                searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
-                closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+                searchIcon = GlassIcons.Symbol.Search.toImageVector(),
+                closeIcon = GlassIcons.Symbol.Close1.toImageVector(),
                 queryState = queryState,
             ) { query ->
                 LaunchedEffect(query) {

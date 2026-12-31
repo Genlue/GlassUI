@@ -2,7 +2,7 @@
 
 > 目标：后续产品采用**统一后端 + 三端 UI** 架构：
 > - **macOS**：直接使用原生 **SwiftUI 27**（Liquid Glass）
-> - **Android**：使用本仓库 KMP 糅合组件库（Miuix 视觉语言 + LiquidTab 液态玻璃与悬浮语言），渲染走 Android AGSL
+> - **Android**：使用本仓库 KMP 糅合组件库（GlassUI 视觉语言 + LiquidTab 液态玻璃与悬浮语言），渲染走 Android AGSL
 > - **KMP Desktop（Skiko）**：可选共享源码路径，复用同一套 `commonMain` 糅合组件库，渲染走 Skiko SkSL
 > - **Windows 原生**：当前 Windows 交付主线是 `glass-native/`（纯 Rust + D3D11/D2D1/DirectWrite/DirectComposition + HLSL），与本文档规范 1:1 对齐；使用与映射见 [docs/WINDOWS_GLASSUI_SWIFTUI27.md](docs/WINDOWS_GLASSUI_SWIFTUI27.md)。KMP Desktop 仅作为同一份组件源码的补充运行路径，不是 Windows 的发布实现。
 
@@ -11,7 +11,7 @@
 ## 1. 核心设计原则（三端一致）
 
 1. **玻璃仅用于悬浮铬层（Chrome），内容保持实体**：
-   - 悬浮底栏（`TabView` / `GlassNavigationBar`）、侧边栏、顶栏悬浮按钮、悬浮工具栏、FAB、弹出菜单、对话框、底部弹层采用**液态玻璃**。
+   - 悬浮底栏（`TabView` / `GlassNavigationBar`）、侧边栏、顶栏悬浮按钮、弹出菜单、对话框、底部弹层采用**液态玻璃**。
    - 正文列表、卡片（`Card`）、设置项（`Preference`）保持**高可读实体表面**。
 2. **玻璃内非强调色前景必须独立自动反色**：
    - 未选中/非强调色图标与文字依据**各自正下方元素的真实亮度（含玻璃自身底色叠加）**，自动切换为高对比度的近黑或纯白。
@@ -31,7 +31,7 @@
 | 弹层玻璃 | `.sheet` / `.popover` 系统液态层 | `LiquidGlass.Overlay` / `GlassSurfaceRole.Modal` / `Popover` | 通用 `Overlay`：`blur = 8 dp`, `saturation = 1.5x`；`Modal`：`blur 8–22 dp`, 遮罩浅 `44–90%` / 深 `46–92%`, 折射 `8/3 dp`, 圆角 `20 dp`；`Popover`：`blur 5–18 dp`, 遮罩浅 `30–84%` / 深 `32–86%`, 折射 `10/4 dp`, 圆角 `25 dp` |
 | 激活态透镜 | 交互态系统折射放大透镜 | `LiquidGlass.PillLens` / `GlassSurfaceRole.ControlLens` | 按压/拖动放大（`PillPressScale = 1.392857`）、`10/14 dp` SDF 折射、`0.5` 七频段色散；`ControlLens` 角色 `0 dp` 模糊、遮罩 `50%`、折射 `14/10 dp`、圆角 `32 dp` |
 | 无玻璃态 | `Glass.identity` | `LiquidGlass.Identity` | 无模糊、无折射、无描边 |
-| 强调染色 | `.tint(color)` | `LiquidGlass.tint(color)` | 覆盖主操作/FAB/选中态色相 |
+| 强调染色 | `.tint(color)` | `LiquidGlass.tint(color)` | 覆盖主操作与选中态色相 |
 | 交互反馈 | `.interactive(_:)` | `LiquidGlass.interactive(enabled)` | 开启按压缩放与镜面高光响应 |
 | 窗口失焦态 | `@Environment(\.appearsActive)` | `LocalAppearsActive`（Android 真实 `onWindowFocusChanged` 接线） | 失焦时柔和镜面高光（`×0.45`）与底色（`×0.85`），**不改变强调色色相** |
 | 连续圆角 | `RoundedRectangle(cornerRadius:style:.continuous)` / `Capsule` | `LiquidSquircleShape`（四角独立半径；`smoothing = -1` 使用 AppleGlass-17 圆角场） | 与 Windows `nativeGlassRoundedField` / AGSL `agRoundedField` 同一场；满半径方形/胶囊退化为真圆，面板保留连续圆角。容器内选中/按压态用 `LiquidGlassTokens.concentricRadius(outer, inset)`（内半径 = 外半径 − inset，并夹到内层短边一半），不再写死内层圆角 |
@@ -42,24 +42,20 @@
 
 ## 3. 组件与修饰符 1:1 映射表
 
-| 功能 | SwiftUI 27（macOS） | 糅合组件库（`miuix-glass`） | 关键差异与对齐点 |
+| 功能 | SwiftUI 27（macOS） | 糅合组件库（`glassui-glass`） | 关键差异与对齐点 |
 | :--- | :--- | :--- | :--- |
 | 任意视图加玻璃 | `.glassEffect(_:in:isEnabled:)` | `Modifier.glassEffect(glass, shape, backdrop, isEnabled)` | 同样要求绑定形状（默认胶囊 `CircleShape`） |
 | 玻璃分组协调容器 | `GlassEffectContainer(spacing:)` | `GlassEffectContainer(spacing, backdrop) { ... }` | 共享单一背景采样上下文与统一间距；页面场景用 `GlassScene(pageContent, overlayContent)` 分槽，overlay 不进入页面 backdrop |
 | 悬浮底栏 / Tab | `TabView`（Liquid Glass 胶囊） | `GlassNavigationBar` | `56 dp` 胶囊、宽 `items * 76 dp`（上限 `380 dp`）、`CombinedBackdrop` 按压折射放大胶囊 |
 | 侧边导航栏 | `NavigationSplitView` Sidebar | `GlassNavigationRail` | 展开/收起过渡与失焦联动 |
 | 圆形玻璃按钮 | `Button { ... }.buttonStyle(.glass)` | `GlassIconButton` | 默认 44 dp、图标 20 dp、Chrome 角色、强制 AppleGlass-17 边缘与共享按压弹簧；非强调色图标自动反色，无障碍输出单个带标签可点击节点 |
-| 主强调悬浮按钮 | `Button { ... }.buttonStyle(.glassProminent)` | `GlassFloatingActionButton` | 读取 `MiuixTheme.colorScheme.primary`，禁用自动反色 |
-| 悬浮工具栏 | `.toolbar` 液态玻璃组 | `GlassFloatingToolbar` | `10 dp` 环境阴影 + 胶囊造型 |
 | 分段 / 药丸标签 | `Picker(.segmented)` / 胶囊 Tab | `GlassSegmentedTabRow` / `GlassTabRow` | 未选中标签自动反色，选中态保持强调色 |
 | 顶栏模糊栏 | `.scrollEdgeEffectStyle` | `GlassTopBlurBar` / `GlassTopAppBar` | 统一磨砂顶部模糊栏（已取消金字塔模糊），悬浮胶囊按钮严格压在模糊栏**上方**，底部渐变模糊全局关闭；栏上方胶囊必须采样 `LocalGlassChromeBackdrop`（页面 + 毛玻璃栏的合成结果），不能采样原始页面 backdrop，否则会出现胶囊压在模糊栏上却折射出未模糊内容的错位。顶栏返回 / 更多 / 加号统一为 44 dp `GlassIconButton`（20 dp 图标、水平省略号），按钮材质始终显示，只切换 backdrop 采样 |
 | 开关与滑块 | `Toggle(.switch)` / `Slider` | `GlassToggle` / `Switch`（经 `ProvideGlassSwitch` 全局接管）/ `GlassSlider` | `8 dp` 加粗滑条；静止态纯白实体胶囊，按压/拖拽瞬间通过自包含 `trackBackdrop` 折射轨道呈现 `AppleGlass-17` 放大透镜 |
-| 矢量图标 | SF Symbols | `MiuixIcons.Symbol`（`GlassSymbols` 薄门面） | 统一使用 `miuix-icons-symbol` 可变符号库；禁止 Emoji / Unicode 符号及第二套手绘图标系统 |
+| 矢量图标 | SF Symbols | `GlassIcons.Symbol`（`GlassSymbols` 薄门面） | 统一使用 `glassui-icons-symbol` 可变符号库；禁止 Emoji / Unicode 符号及第二套手绘图标系统 |
 | GPU 融球容器 | `GlassEffectContainer(spacing:)` | `GlassFusionContainer` | 基于 `META_FUSION_SHADER` 多项式 `smin` 实时融合（最多 8 个胶囊/圆角矩形），附 `AppleGlass-17` 边缘高光与两侧黑线 |
 | 对话框 / 弹层 / 气泡 | `.alert` / `.sheet` / `.popover` / `Menu` | `glassDialogSurface` / `glassBottomSheetSurface` / `GlassPopover` / `GlassSheet` / `GlassAlert` / `GlassDropdownField` / `GlassIconMenu` | 统一的 AppleGlass 弹层与菜单体系；旧 `GlassPopup*` / `GlassDropdown*` 已删除 |
 | 右键 / 长按上下文菜单 | `.contextMenu { ... }` | `GlassContextMenu` | 图标、快捷键提示、分割线、`destructive` 红色豁免反色 |
-| 全局命令面板 | Spotlight / `Cmd+K` 启动器 | `GlassCommandPalette` | 实时筛选、方向键/回车/Esc、强调色高亮选中项 |
-| 悬浮轻提示条 | 自定义液态 Toast Banner | `GlassToast` / `GlassToastHost` | 消息与图标自动反色，操作按钮保持应用内强调色 |
 | 悬浮提示气泡 | `.help(_:)` / Popover Hint | `GlassTooltip` / `GlassTooltipBox` | Desktop 悬停延迟 + Android 长按触发，文本自动反色 |
 | 三栏分屏 + 检视面板 | `NavigationSplitView` + `.inspector` | `GlassSplitView` / `GlassInspector` / `GlassSplitHandle` | 悬浮 AppleGlass 侧栏/检视栏 + 实体主内容区，双侧可拖拽并按 min/max 宽度约束，折叠动画可共存 |
 | 表格 | `Table`（排序、多选） | `GlassTable` | 数值感知可排序表头、全选/多选复选框、原始行号选择与无障碍状态 |
@@ -72,11 +68,11 @@
 
 ## 4. 前景自动反色实现约束
 
-在 `miuix-glass` 中，[LiquidAutoContrast.kt](file:///c:/Users/25659/Desktop/Project/GlassUI/miuix/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/LiquidAutoContrast.kt) 使用 `BlendMode.DstIn` + `LIQUID_AUTO_CONTRAST_SHADER`：
+在 `glassui-glass` 中，[LiquidAutoContrast.kt](file:///c:/Users/25659/Desktop/Project/GlassUI/glassui/glassui-glass/src/commonMain/kotlin/top/yukonga/glassui/kmp/glass/LiquidAutoContrast.kt) 使用 `BlendMode.DstIn` + `LIQUID_AUTO_CONTRAST_SHADER`：
 
 1. **按元素独立判定**：例如底栏中 `Home` 位于白色卡片上时显示**近黑**，同一底栏的 `TextStyle` / `Settings` 位于深栗色卡片上时独立显示**纯白**；即便在**深色主题下**，只要某图标正下方滚过纯白图片/卡片，也会实时反色为**近黑**。
 2. **图标与文字各自独立**：`LiquidNavTabContent` 对 `Icon` 和 `Text` 分别套用，徽章（`badge`）放在外层不参与反色以保持提示红点鲜艳。
-3. **强调色豁免**：选中态 Tab、`GlassFloatingActionButton` 等强调色元素必须设置 `enabled = false`。
+3. **强调色豁免**：选中态 Tab 等应用自有强调色元素如需保持固定颜色，必须设置 `enabled = false`。
 4. **KMP Desktop/Skiko 与 Android 完全一致**：`AUTO_CONTRAST_SHADER` 使用展开的 9 次采样（无循环、`uniform float4`），在 Android AGSL 与 Desktop/Windows Skiko SkSL 下零差异运行；Windows 原生 `glass-native` 的 `AUTO_CONTRAST_PS`（HLSL）采用同一 9 点采样算法与阈值（`AUTO_CONTRAST_LIGHT_LOW/HIGH`），三端判定一致。
 
 ---
@@ -121,7 +117,7 @@ struct MyApp: App {
 - **正确**：显式绑定应用强调色：
 
 ```swift
-// 主操作按钮（对应 GlassFloatingActionButton）
+// 主操作按钮（对应 GlassButton 的 GlassProminent 样式）
 Button(action: submit) {
     Image(systemName: "plus")
 }
@@ -172,8 +168,8 @@ Text("Active")
 | 字段 | Android / Windows（KMP） | macOS（SwiftUI 27） |
 | :--- | :--- | :--- |
 | `colorMode` | `ThemeController` (`Light`/`Dark`/`System`) | `.preferredColorScheme(...)` |
-| `accentColorHex` | 覆盖 `MiuixTheme.colorScheme.primary`（默认与 Monet 模式均生效） | `theme.accentColor` + 全场景 `.tint(theme.accentColor)` |
-| `followSystemAccent` | 默认 **`false`**（仅显式开启时启用 Monet/壁纸取色） | 默认 **`false`**（严禁静默覆盖软件内强调色） |
+| `accentColorHex` | 覆盖 `GlassTheme.colorScheme.primary`（标准浅色/深色主题均生效） | `theme.accentColor` + 全场景 `.tint(theme.accentColor)` |
+| `followSystemAccent` | 不提供：不读取系统壁纸或系统强调色，始终使用应用内 `accentColorHex` | 默认 **`false`**（严禁静默覆盖软件内强调色） |
 | `glassClarity` | `GlassUITheme(clarity)` → `LocalGlassClarity`（默认 `0.5`）；`0..1` 同时缩放模糊半径与遮罩 alpha | 同级全局外观状态；映射系统 Liquid Glass 外观档位 |
 | `glassBlurDp` / `glassTintAlpha` | `LiquidGlassTokens` / `LiquidGlass`（基准模糊与基准遮罩，最终值由 `glassClarity` 缩放） | 对应系统 `Glass.regular` / `Glass.clear` 档位映射 |
 | `reduceTransparency` | `GlassUITheme(reduceTransparency)` → `LocalReduceTransparency`；实体哑光降级 | 系统 Reduce Transparency 无障碍设置 |

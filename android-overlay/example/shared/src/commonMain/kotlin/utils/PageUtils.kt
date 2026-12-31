@@ -36,21 +36,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.blur.BlendColorEntry
-import top.yukonga.miuix.kmp.blur.BlurColors
-import top.yukonga.miuix.kmp.blur.BlurDefaults
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.glassui.kmp.basic.ScrollBehavior
+import top.yukonga.glassui.kmp.basic.TopAppBar
+import top.yukonga.glassui.kmp.blur.BlendColorEntry
+import top.yukonga.glassui.kmp.blur.BlurColors
+import top.yukonga.glassui.kmp.blur.BlurDefaults
+import top.yukonga.glassui.kmp.blur.LayerBackdrop
+import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
+import top.yukonga.glassui.kmp.blur.textureBlur
+import top.yukonga.glassui.kmp.glass.GlassNavigationRailDefaults
+import top.yukonga.glassui.kmp.glass.GlassTopAppBar
+import top.yukonga.glassui.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
+import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.utils.overScrollVertical
+import top.yukonga.glassui.kmp.utils.scrollEndHaptic
 
 val LocalTopAppBarBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
@@ -264,8 +264,8 @@ fun AdaptiveTopAppBar(
     contentModifier: Modifier = Modifier,
     expandable: Boolean = !isWideScreen,
     subtitle: String = "",
-    color: Color = MiuixTheme.colorScheme.surface,
-    titleColor: Color = MiuixTheme.colorScheme.onSurface,
+    color: Color = GlassTheme.colorScheme.surface,
+    titleColor: Color = GlassTheme.colorScheme.onSurface,
     isContentScrolled: Boolean? = null,
     titleAlpha: () -> Float = { titleColor.alpha },
     backgroundAlpha: () -> Float = { 1f },
@@ -279,7 +279,7 @@ fun AdaptiveTopAppBar(
     val chromeTitleAlpha = LocalTopAppBarTitleAlpha.current
     val centerObstructionStart = LocalTopAppBarCenterObstructionStart.current()
     val backdrop = LocalTopAppBarBackdrop.current
-    val surfaceColor = MiuixTheme.colorScheme.surface
+    val surfaceColor = GlassTheme.colorScheme.surface
     val bandBrush = remember(surfaceColor) { GlassTopAppBarDefaults.bandBrush(surfaceColor) }
     val contentScrolled by remember(scrollBehavior, isContentScrolled) {
         computedStateOf {
@@ -311,7 +311,7 @@ fun AdaptiveTopAppBar(
 fun rememberBlurBackdrop(): LayerBackdrop? {
     val appState = LocalAppState.current
     if (!appState.enableBlur || !isRuntimeShaderSupported()) return null
-    return rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+    return rememberLayerBackdrop(backgroundColor = GlassTheme.colorScheme.surface)
 }
 
 @Composable

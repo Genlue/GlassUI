@@ -53,32 +53,32 @@ import component.liquid.rememberCombinedBackdrop
 import misc.VersionInfo
 import navigation.Route
 import org.jetbrains.compose.resources.painterResource
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
-import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.BlendColorEntry
-import top.yukonga.miuix.kmp.blur.BlurBlendMode
-import top.yukonga.miuix.kmp.blur.BlurDefaults
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.glass.GlassCard
-import top.yukonga.miuix.kmp.glass.GlassDropdownField
-import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
-import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.shared.generated.resources.Res
-import top.yukonga.miuix.kmp.shared.generated.resources.ic_launcher
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.GlassScrollBehavior
+import top.yukonga.glassui.kmp.basic.Scaffold
+import top.yukonga.glassui.kmp.basic.ScrollBehavior
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.basic.VerticalScrollBar
+import top.yukonga.glassui.kmp.basic.rememberScrollBarAdapter
+import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.blur.BlendColorEntry
+import top.yukonga.glassui.kmp.blur.BlurBlendMode
+import top.yukonga.glassui.kmp.blur.BlurDefaults
+import top.yukonga.glassui.kmp.blur.layerBackdrop
+import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
+import top.yukonga.glassui.kmp.blur.textureBlur
+import top.yukonga.glassui.kmp.glass.GlassBottomSheet
+import top.yukonga.glassui.kmp.glass.GlassCard
+import top.yukonga.glassui.kmp.glass.GlassDropdownField
+import top.yukonga.glassui.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
+import top.yukonga.glassui.kmp.nav.transition.NavTransitionCorners
+import top.yukonga.glassui.kmp.nav.transition.navTransitionSource
+import top.yukonga.glassui.kmp.preference.ArrowPreference
+import top.yukonga.glassui.kmp.preference.SwitchPreference
+import top.yukonga.glassui.kmp.shared.generated.resources.Res
+import top.yukonga.glassui.kmp.shared.generated.resources.ic_launcher
+import top.yukonga.glassui.kmp.squircle.squircleSurface
+import top.yukonga.glassui.kmp.theme.GlassTheme
 import ui.isInDarkTheme
 import utils.AdaptiveTopAppBar
 import utils.BlurredBar
@@ -91,7 +91,7 @@ import androidx.compose.ui.graphics.BlendMode as ComposeBlendMode
 fun AboutPage(
     padding: PaddingValues,
 ) {
-    val topAppBarScrollBehavior = MiuixScrollBehavior()
+    val topAppBarScrollBehavior = GlassScrollBehavior()
     val navigator = LocalNavigator.current
     val lazyListState = rememberLazyListState()
     val contentUnderTopBar by remember(lazyListState) {
@@ -129,14 +129,14 @@ fun AboutPage(
             val barColor = if (blurActive) {
                 Color.Transparent
             } else {
-                if (collapsed) MiuixTheme.colorScheme.surface else Color.Transparent
+                if (collapsed) GlassTheme.colorScheme.surface else Color.Transparent
             }
             val showTitle by remember { computedStateOf { scrollProgress >= 0.45f } }
             val titleAlpha by animateFloatAsState(
                 targetValue = if (showTitle) 1f else 0f,
                 animationSpec = tween(durationMillis = 200),
             )
-            val titleColor = MiuixTheme.colorScheme.onSurface.copy(alpha = titleAlpha)
+            val titleColor = GlassTheme.colorScheme.onSurface.copy(alpha = titleAlpha)
             Box(modifier = if (barBackdrop != null) Modifier.layerBackdrop(barBackdrop) else Modifier) {
                 BlurredBar(backdrop, blurActive) {
                     AdaptiveTopAppBar(
@@ -283,8 +283,8 @@ private fun AboutContent(
                                     Modifier
                                 },
                             ),
-                        text = "Miuix for Compose",
-                        color = MiuixTheme.colorScheme.onBackground,
+                        text = "GlassUI for Compose",
+                        color = GlassTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.Bold,
                         fontSize = 35.sp,
                     )
@@ -296,7 +296,7 @@ private fun AboutContent(
                                 scaleX = 1 - (versionCodeProgress * 0.05f)
                                 scaleY = 1 - (versionCodeProgress * 0.05f)
                             },
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        color = GlassTheme.colorScheme.onSurfaceVariantSummary,
                         text = "v" + VersionInfo.VERSION_NAME + " (" + VersionInfo.VERSION_CODE + ")",
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
@@ -363,8 +363,8 @@ private fun AboutContent(
                                             endActions = {
                                                 Text(
                                                     text = "GitHub",
-                                                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                                                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                                    fontSize = GlassTheme.textStyles.body2.fontSize,
+                                                    color = GlassTheme.colorScheme.onSurfaceVariantActions,
                                                 )
                                             },
                                             onClick = { uriHandler.openUri("https://github.com/compose-miuix-ui/miuix") },
@@ -374,8 +374,8 @@ private fun AboutContent(
                                             endActions = {
                                                 Text(
                                                     text = "Telegram",
-                                                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                                                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                                    fontSize = GlassTheme.textStyles.body2.fontSize,
+                                                    color = GlassTheme.colorScheme.onSurfaceVariantActions,
                                                 )
                                             },
                                             onClick = { uriHandler.openUri("https://t.me/YuKongA13579") },
@@ -391,8 +391,8 @@ private fun AboutContent(
                                             endActions = {
                                                 Text(
                                                     text = "Apache-2.0",
-                                                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                                                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                                    fontSize = GlassTheme.textStyles.body2.fontSize,
+                                                    color = GlassTheme.colorScheme.onSurfaceVariantActions,
                                                 )
                                             },
                                             onClick = {
@@ -401,7 +401,7 @@ private fun AboutContent(
                                         )
                                         ArrowPreference(
                                             title = "第三方许可",
-                                            modifier = Modifier.navTransitionSource(Route.License, containerColor = MiuixTheme.colorScheme.surfaceContainer, corners = NavTransitionCorners(0.dp, 0.dp, 16.dp, 16.dp), sourceKey = "license"),
+                                            modifier = Modifier.navTransitionSource(Route.License, containerColor = GlassTheme.colorScheme.surfaceContainer, corners = NavTransitionCorners(0.dp, 0.dp, 16.dp, 16.dp), sourceKey = "license"),
                                             onClick = { navigator.push(Route.License) },
                                         )
                                     }

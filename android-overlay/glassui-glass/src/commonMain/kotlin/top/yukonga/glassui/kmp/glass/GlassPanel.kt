@@ -1,0 +1,92 @@
+// Copyright 2026, compose-miuix-ui contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package top.yukonga.glassui.kmp.glass
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
+import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.material.GlassShadow
+import top.yukonga.glassui.kmp.material.GlassShadows
+import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassTokens
+import top.yukonga.glassui.kmp.material.LocalAppearsActive
+import top.yukonga.glassui.kmp.material.LocalGlassClarity
+import top.yukonga.glassui.kmp.material.LocalReduceTransparency
+import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
+import top.yukonga.glassui.kmp.material.resolveForEnvironment
+import top.yukonga.glassui.kmp.theme.GlassTheme
+
+/**
+ * Applies a Liquid Glass surface and ambient shadow over [backdrop].
+ *
+ * When no backdrop/runtime shader is available, or when Reduce Transparency is enabled,
+ * the surface falls back to the same solid matte used by `Modifier.glassEffect`.
+ */
+fun Modifier.glassPanel(
+    backdrop: Backdrop?,
+    shape: Shape,
+    glass: LiquidGlass = LiquidGlass.Regular,
+    alpha: Float = 1f,
+    shadow: GlassShadow? = GlassShadows.Regular,
+    shading: Boolean = true,
+    fallback: Modifier? = null,
+): Modifier = composed {
+    if (glass.isIdentity) return@composed this
+    val clarity = LocalGlassClarity.current
+    val reduceTransparency = LocalReduceTransparency.current
+    val appearsActive = LocalAppearsActive.current
+    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val resolved = remember(glass, clarity, reduceTransparency, appearsActive, isDark) {
+        glass.resolveForEnvironment(isDark, clarity, appearsActive, reduceTransparency)
+    }
+    if (backdrop == null || !isRuntimeShaderSupported() || resolved.isSolidFallback) {
+        val fill = if (resolved.tintColor != Color.Unspecified) {
+            resolved.tintColor.copy(alpha = (resolved.tintColor.alpha * alpha).coerceIn(0f, 1f))
+        } else {
+            GlassTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha.coerceIn(0f, 1f))
+        }
+        var result = this
+            .graphicsLayer { this.alpha = alpha }
+            .glassShadow(shape, shadow)
+        result = if (resolved.isSolidFallback || fallback == null) {
+            var solid = result
+                .clip(shape)
+                .background(fill)
+            if (resolved.strokeEnabled) {
+                solid = solid.border(
+                    width = 0.75.dp,
+                    color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f),
+                    shape = shape,
+                )
+            }
+            solid
+        } else {
+            result.then(fallback)
+        }
+        if (resolved.strokeEnabled) {
+            // Even without a backdrop, glass keeps the mandatory AppleGlass-17 edge.
+            result = result.glassFallbackEdge(shape, isDark, resolved.highlightFactor * alpha.coerceIn(0f, 1f))
+        }
+        result
+    } else {
+        this
+            .glassShadow(shape, shadow, alpha)
+            .glass(
+                backdrop = backdrop,
+                shape = shape,
+                glass = glass,
+                alpha = alpha,
+                shading = shading,
+            )
+    }
+}

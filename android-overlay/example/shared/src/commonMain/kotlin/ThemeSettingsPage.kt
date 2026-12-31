@@ -51,40 +51,33 @@ import androidx.compose.ui.unit.dp
 import component.BackNavigationIcon
 import component.CardItem
 import component.groupedCardItems
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SliderDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
-import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassDropdownField
-import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import top.yukonga.miuix.kmp.theme.Colors
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeColorSpec
-import top.yukonga.miuix.kmp.theme.ThemeController
-import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
+import top.yukonga.glassui.kmp.basic.Card
+import top.yukonga.glassui.kmp.basic.CardDefaults
+import top.yukonga.glassui.kmp.basic.GlassScrollBehavior
+import top.yukonga.glassui.kmp.basic.Scaffold
+import top.yukonga.glassui.kmp.basic.Slider
+import top.yukonga.glassui.kmp.basic.SliderDefaults
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.basic.VerticalScrollBar
+import top.yukonga.glassui.kmp.basic.rememberScrollBarAdapter
+import top.yukonga.glassui.kmp.blur.LayerBackdrop
+import top.yukonga.glassui.kmp.blur.layerBackdrop
+import top.yukonga.glassui.kmp.glass.GlassDialog
+import top.yukonga.glassui.kmp.glass.GlassDialogButton
+import top.yukonga.glassui.kmp.glass.GlassDialogButtonRole
+import top.yukonga.glassui.kmp.glass.GlassDropdownField
+import top.yukonga.glassui.kmp.glass.GlassTextField
+import top.yukonga.glassui.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
+import top.yukonga.glassui.kmp.preference.ArrowPreference
+import top.yukonga.glassui.kmp.preference.SwitchPreference
+import top.yukonga.glassui.kmp.squircle.squircleBorder
+import top.yukonga.glassui.kmp.squircle.squircleClip
+import top.yukonga.glassui.kmp.theme.ColorSchemeMode
+import top.yukonga.glassui.kmp.theme.GlassTheme
 import ui.isInDarkTheme
 import ui.keyColorFor
-import ui.monetThemeController
-import ui.themeColorSpecFor
-import ui.themePaletteStyleFor
 import utils.AdaptiveTopAppBar
 import utils.BlurredBar
 import utils.pageContentPadding
@@ -92,16 +85,7 @@ import utils.pageScrollModifiers
 import utils.rememberBlurBackdrop
 import kotlin.math.roundToInt
 
-private val PaletteStyleOptions = ThemePaletteStyle.entries.map { it.name }
-private val ColorSpecOptions = ThemeColorSpec.entries.map { it.name }
-private val KeyColorOptions = listOf("默认") + ui.KeyColors.map { it.first }
-private val Spec2025SupportedPaletteStyles = setOf(
-    ThemePaletteStyle.TonalSpot,
-    ThemePaletteStyle.Neutral,
-    ThemePaletteStyle.Vibrant,
-    ThemePaletteStyle.Expressive,
-)
-private val NavTransitionStyleOptions = listOf("Miuix", "AOSP", "展开")
+private val NavTransitionStyleOptions = listOf("GlassUI", "AOSP", "展开")
 private val PagerGestureModeOptions = listOf("默认", "交叉轴")
 private val DensityScaleKeyPoints = listOf(80f, 90f, 100f, 110f)
 
@@ -116,15 +100,14 @@ fun ThemeSettingsPage(
     val onPredictiveBackChange = LocalOnPredictiveBackChange.current
     val backdrop = rememberBlurBackdrop()
     val blurActive = backdrop != null
-    val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
-    val topAppBarScrollBehavior = MiuixScrollBehavior()
+    val barColor = if (blurActive) Color.Transparent else GlassTheme.colorScheme.surface
+    val topAppBarScrollBehavior = GlassScrollBehavior()
     val lazyListState = rememberLazyListState()
 
-    val isMonet = appState.colorMode in 3..5
-    val isSystem = appState.colorMode == 0 || appState.colorMode == 3
+    val isSystem = appState.colorMode == 0
     val isDark = when (appState.colorMode) {
-        2, 5 -> true
-        1, 4 -> false
+        2 -> true
+        1 -> false
         else -> isInDarkTheme()
     }
 
@@ -156,16 +139,6 @@ fun ThemeSettingsPage(
                 contentPadding = pageContentPadding(innerPadding, padding),
             ) {
                 item(key = "themePreview") {
-                    val lightPreviewColors = if (isMonet) {
-                        rememberMonetPreviewColors(appState.seedIndex, appState.colorSpec, appState.paletteStyle, dark = false)
-                    } else {
-                        null
-                    }
-                    val darkPreviewColors = if (isMonet) {
-                        rememberMonetPreviewColors(appState.seedIndex, appState.colorSpec, appState.paletteStyle, dark = true)
-                    } else {
-                        null
-                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -177,11 +150,10 @@ fun ThemeSettingsPage(
                             title = "浅色模式",
                             dark = false,
                             wide = isWideScreen,
-                            monetColors = lightPreviewColors,
                             isSelected = !isDark,
                             onClick = {
                                 updateAppState { state ->
-                                    state.copy(colorMode = if (isMonet) 4 else 1)
+                                    state.copy(colorMode = 1)
                                 }
                             },
                             modifier = Modifier.weight(1f),
@@ -190,11 +162,10 @@ fun ThemeSettingsPage(
                             title = "深色模式",
                             dark = true,
                             wide = isWideScreen,
-                            monetColors = darkPreviewColors,
                             isSelected = isDark,
                             onClick = {
                                 updateAppState { state ->
-                                    state.copy(colorMode = if (isMonet) 5 else 2)
+                                    state.copy(colorMode = 2)
                                 }
                             },
                             modifier = Modifier.weight(1f),
@@ -214,16 +185,13 @@ fun ThemeSettingsPage(
                             checked = isSystem,
                             onCheckedChange = { followSystem ->
                                 updateAppState { state ->
-                                    val newMode = if (followSystem) {
-                                        if (isMonet) 3 else 0
-                                    } else {
-                                        if (isMonet) {
-                                            if (isDark) 5 else 4
-                                        } else {
-                                            if (isDark) 2 else 1
-                                        }
-                                    }
-                                    state.copy(colorMode = newMode)
+                                    state.copy(
+                                        colorMode = when {
+                                            followSystem -> 0
+                                            isDark -> 2
+                                            else -> 1
+                                        },
+                                    )
                                 }
                             },
                         )
@@ -243,81 +211,6 @@ fun ThemeSettingsPage(
                         )
                     }
                 }
-
-                item(key = "monetTitle") {
-                    SmallTitle(text = "动态取色")
-                }
-
-                groupedCardItems(
-                    keyPrefix = "themeMonet",
-                    outerTopPadding = 0.dp,
-                    outerBottomPadding = 12.dp,
-                    items = buildList {
-                        add(
-                            CardItem("monetSwitch") {
-                                SwitchPreference(
-                                    title = "莫奈动态取色",
-                                    checked = isMonet,
-                                    onCheckedChange = { enableMonet ->
-                                        updateAppState { state ->
-                                            val newMode = when {
-                                                enableMonet && isSystem -> 3
-                                                enableMonet && isDark -> 5
-                                                enableMonet -> 4
-                                                isSystem -> 0
-                                                isDark -> 2
-                                                else -> 1
-                                            }
-                                            state.copy(colorMode = newMode)
-                                        }
-                                    },
-                                )
-                            },
-                        )
-                        add(
-                            CardItem("keyColor", visible = isMonet) {
-                                GlassDropdownField(
-                                    backdrop = backdrop,
-                                    title = "主题强调色",
-                                    items = KeyColorOptions,
-                                    selectedIndex = appState.seedIndex,
-                                    onSelectedIndexChange = { updateAppState { state -> state.copy(seedIndex = it) } },
-                                )
-                            },
-                        )
-                        add(
-                            CardItem("paletteStyle", visible = isMonet && appState.seedIndex > 0) {
-                                GlassDropdownField(
-                                    backdrop = backdrop,
-                                    title = "调色板风格",
-                                    items = PaletteStyleOptions,
-                                    selectedIndex = appState.paletteStyle,
-                                    onSelectedIndexChange = { updateAppState { state -> state.copy(paletteStyle = it) } },
-                                )
-                            },
-                        )
-                        add(
-                            CardItem("colorSpec", visible = isMonet && appState.seedIndex > 0) {
-                                val currentStyle = themePaletteStyleFor(appState.paletteStyle)
-                                val isCmf = currentStyle == ThemePaletteStyle.Cmf
-                                val isSpec2025Supported = currentStyle in Spec2025SupportedPaletteStyles
-                                val (colorSpecItems, colorSpecIndex, colorSpecEnabled) = when {
-                                    isCmf -> Triple(listOf("Spec2026"), 0, false)
-                                    !isSpec2025Supported -> Triple(listOf("Spec2021"), 0, false)
-                                    else -> Triple(ColorSpecOptions, appState.colorSpec, true)
-                                }
-                                GlassDropdownField(
-                                    backdrop = backdrop,
-                                    title = "色彩规范",
-                                    enabled = colorSpecEnabled,
-                                    items = colorSpecItems,
-                                    selectedIndex = colorSpecIndex,
-                                    onSelectedIndexChange = { updateAppState { state -> state.copy(colorSpec = it) } },
-                                )
-                            },
-                        )
-                    },
-                )
 
                 item(key = "appearanceTitle") {
                     SmallTitle(text = "外观与交互")
@@ -518,7 +411,6 @@ private fun ThemeModePreview(
     title: String,
     dark: Boolean,
     wide: Boolean,
-    monetColors: Colors?,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -538,18 +430,18 @@ private fun ThemeModePreview(
                 .fillMaxWidth()
                 .squircleBorder(
                     width = 3.dp,
-                    color = if (isSelected) MiuixTheme.colorScheme.primary else Color.Transparent,
+                    color = if (isSelected) GlassTheme.colorScheme.primary else Color.Transparent,
                     cornerRadius = 26.dp,
                 )
                 .padding(6.dp),
         ) {
-            ThemeModeIllustration(dark = dark, wide = wide, monetColors = monetColors)
+            ThemeModeIllustration(dark = dark, wide = wide)
         }
         Text(
             text = title,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            color = if (isSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
-            style = MiuixTheme.textStyles.body2,
+            color = if (isSelected) GlassTheme.colorScheme.primary else GlassTheme.colorScheme.onSurfaceSecondary,
+            style = GlassTheme.textStyles.body2,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
         )
@@ -560,7 +452,6 @@ private fun ThemeModePreview(
 private fun ThemeModeIllustration(
     dark: Boolean,
     wide: Boolean,
-    monetColors: Colors?,
     modifier: Modifier = Modifier,
 ) {
     Spacer(
@@ -569,17 +460,10 @@ private fun ThemeModeIllustration(
             .aspectRatio(if (wide) 2f else 1f)
             .squircleClip(20.dp)
             .drawWithCache {
-                val bgBrush = if (monetColors == null) Brush.verticalGradient(ThemeIllustrationGradientColors) else null
-                val bgColor = monetColors?.background ?: Color.Unspecified
-                val defaultPanelColor = if (dark) ThemeIllustrationDarkPanelColor else ThemeIllustrationLightPanelColor
-                val defaultLineColor = if (dark) ThemeIllustrationDarkLineColor else ThemeIllustrationLightLineColor
-                // Monet: first row uses the accent container, the rest use the neutral surface container.
-                val accentPanelColor = monetColors?.secondaryContainerVariant ?: defaultPanelColor
-                val accentLineColor = monetColors?.onSecondaryContainerVariant ?: defaultLineColor
-                val panelColor = monetColors?.surfaceContainer ?: defaultPanelColor
-                val lineColor = monetColors?.onSurfaceContainer ?: defaultLineColor
+                val panelColor = if (dark) ThemeIllustrationDarkPanelColor else ThemeIllustrationLightPanelColor
+                val lineColor = if (dark) ThemeIllustrationDarkLineColor else ThemeIllustrationLightLineColor
                 onDrawBehind {
-                    if (bgBrush != null) drawRect(brush = bgBrush) else drawRect(color = bgColor)
+                    drawRect(brush = Brush.verticalGradient(ThemeIllustrationGradientColors))
                     val illustrationWidth = size.width * if (wide) 0.7f else 1f
                     val start = (size.width - illustrationWidth) / 2f
                     val unitX = illustrationWidth / 680f
@@ -592,16 +476,15 @@ private fun ThemeModeIllustration(
                     val lineH = 24f * unitY
                     for (i in ThemeIllustrationRowTops.indices) {
                         val top = ThemeIllustrationRowTops[i]
-                        val rowLineColor = if (i == 0) accentLineColor else lineColor
                         drawRoundRect(
-                            color = if (i == 0) accentPanelColor else panelColor,
+                            color = panelColor,
                             topLeft = Offset(start + 48f * unitX, top * unitY),
                             size = panelSize,
                             cornerRadius = panelCorner,
                         )
                         for (j in ThemeIllustrationLineOffsets.indices) {
                             drawRoundRect(
-                                color = rowLineColor,
+                                color = lineColor,
                                 topLeft = Offset(lineX, (top + ThemeIllustrationLineOffsets[j]) * unitY),
                                 size = Size(ThemeIllustrationLineWidths[j] * unitX, lineH),
                                 cornerRadius = lineCorner,
@@ -611,22 +494,6 @@ private fun ThemeModeIllustration(
                 }
             },
     )
-}
-
-/**
- * The colors used by the light/dark preview illustrations when Monet dynamic color is enabled.
- * Mirrors [ThemeController] resolution so the previews match the real theme, including the
- * `keyColor == null` (system wallpaper palette) path.
- */
-@Composable
-private fun rememberMonetPreviewColors(seedIndex: Int, colorSpec: Int, paletteStyle: Int, dark: Boolean): Colors {
-    val keyColor = keyColorFor(seedIndex)
-    val spec = themeColorSpecFor(colorSpec)
-    val style = themePaletteStyleFor(paletteStyle)
-    val controller = remember(keyColor, spec, style, dark) {
-        monetThemeController(if (dark) ColorSchemeMode.MonetDark else ColorSchemeMode.MonetLight, keyColor, spec, style)
-    }
-    return controller.currentColors()
 }
 
 private val ThemeIllustrationGradientColors = listOf(Color(0xFF406EFF), Color(0xFF55B9FA))
@@ -656,8 +523,8 @@ private fun GlassClarityPreference(
         endActions = {
             Text(
                 text = "$percent%",
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                fontSize = GlassTheme.textStyles.body2.fontSize,
+                color = GlassTheme.colorScheme.onSurfaceVariantActions,
             )
         },
         bottomAction = {
@@ -703,8 +570,8 @@ private fun GlobalScalePreference(
         endActions = {
             Text(
                 text = formatDensityScalePercent(densityScaleDraft),
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                fontSize = GlassTheme.textStyles.body2.fontSize,
+                color = GlassTheme.colorScheme.onSurfaceVariantActions,
             )
         },
         bottomAction = {
@@ -781,7 +648,7 @@ private fun DensityScaleDialog(
                 Text(
                     text = "%",
                     modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                    color = GlassTheme.colorScheme.onSurfaceVariantActions,
                 )
             },
         )
@@ -794,7 +661,7 @@ private fun DensityScaleDialog(
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
             ) {
-                Text(text = "取消", style = MiuixTheme.textStyles.button)
+                Text(text = "取消", style = GlassTheme.textStyles.button)
             }
             GlassDialogButton(
                 onClick = {
@@ -804,7 +671,7 @@ private fun DensityScaleDialog(
                 modifier = Modifier.weight(1f),
                 role = GlassDialogButtonRole.Primary,
             ) {
-                Text(text = "确定", style = MiuixTheme.textStyles.button)
+                Text(text = "确定", style = GlassTheme.textStyles.button)
             }
         }
     }

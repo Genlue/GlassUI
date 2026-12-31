@@ -9,12 +9,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import navigation.Route
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
-import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.CardDefaults
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.nav.transition.NavTransitionCorners
+import top.yukonga.glassui.kmp.nav.transition.navTransitionSource
+import top.yukonga.glassui.kmp.preference.ArrowPreference
+import top.yukonga.glassui.kmp.theme.GlassTheme
 import kotlin.random.Random
 
 fun LazyListScope.otherPageSection() {
@@ -34,7 +34,7 @@ fun LazyListScope.otherPageSection() {
                     summary = "跳转到导航测试页面",
                     modifier = Modifier.navTransitionSource(
                         destination,
-                        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                        containerColor = GlassTheme.colorScheme.surfaceContainer,
                         corners = NavTransitionCorners(CardDefaults.CornerRadius, CardDefaults.CornerRadius, 0.dp, 0.dp),
                         sourceKey = "navigationTest",
                     ),
@@ -46,7 +46,7 @@ fun LazyListScope.otherPageSection() {
                 ArrowPreference(
                     title = "多脚手架测试",
                     summary = "跳转到多脚手架页面",
-                    modifier = Modifier.navTransitionSource(Route.MultiScaffold, containerColor = MiuixTheme.colorScheme.surfaceContainer, cornerRadius = 0.dp, sourceKey = "multiScaffoldTest"),
+                    modifier = Modifier.navTransitionSource(Route.MultiScaffold, containerColor = GlassTheme.colorScheme.surfaceContainer, cornerRadius = 0.dp, sourceKey = "multiScaffoldTest"),
                     onClick = { navigator.push(Route.MultiScaffold) },
                 )
             },
@@ -55,7 +55,7 @@ fun LazyListScope.otherPageSection() {
                 ArrowPreference(
                     title = "嵌套导航测试",
                     summary = "条目内嵌 NavDisplay",
-                    modifier = Modifier.navTransitionSource(Route.NestedNav, containerColor = MiuixTheme.colorScheme.surfaceContainer, cornerRadius = 0.dp, sourceKey = "nestedNavTest"),
+                    modifier = Modifier.navTransitionSource(Route.NestedNav, containerColor = GlassTheme.colorScheme.surfaceContainer, cornerRadius = 0.dp, sourceKey = "nestedNavTest"),
                     onClick = { navigator.push(Route.NestedNav) },
                 )
             },
@@ -66,7 +66,7 @@ fun LazyListScope.otherPageSection() {
                     summary = "滑到底部后继续滑动触发",
                     modifier = Modifier.navTransitionSource(
                         Route.OverscrollLoadMore,
-                        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                        containerColor = GlassTheme.colorScheme.surfaceContainer,
                         corners = NavTransitionCorners(0.dp, 0.dp, CardDefaults.CornerRadius, CardDefaults.CornerRadius),
                         sourceKey = "overscrollLoadMoreTest",
                     ),

@@ -16,13 +16,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.CheckboxLocation
-import top.yukonga.miuix.kmp.preference.CheckboxPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.glassui.kmp.basic.Card
+import top.yukonga.glassui.kmp.basic.Checkbox
+import top.yukonga.glassui.kmp.basic.SmallTitle
+import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.preference.CheckboxLocation
+import top.yukonga.glassui.kmp.preference.CheckboxPreference
+import top.yukonga.glassui.kmp.theme.GlassTheme
 
 fun LazyListScope.checkboxSection() {
     item(key = "checkbox") {
@@ -121,8 +121,8 @@ private fun CheckboxPreferenceEndDemo() {
         endActions = {
             Text(
                 text = "$checked",
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                fontSize = GlassTheme.textStyles.body2.fontSize,
+                color = GlassTheme.colorScheme.onSurfaceVariantActions,
             )
         },
         onCheckedChange = { checked = it },

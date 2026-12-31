@@ -10,12 +10,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import top.yukonga.glassui.kmp.basic.Icon
+import top.yukonga.glassui.kmp.glass.GlassIconButton
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.ChevronBackward
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
+import top.yukonga.glassui.kmp.theme.GlassTheme.colorScheme
 
 @Composable
 fun BackNavigationIcon(
@@ -30,7 +30,7 @@ fun BackNavigationIcon(
                 .graphicsLayer {
                     if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                 },
-            painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward),
+            painter = rememberSymbolPainter(GlassIcons.Symbol.ChevronBackward),
             contentDescription = null,
             tint = colorScheme.onSurface,
         )
