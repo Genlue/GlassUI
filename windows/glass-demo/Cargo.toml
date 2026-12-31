@@ -4,9 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+# 纯声明式：只依赖 glass-view（运行时 / 宿主 / 自动布局 / 渲染桥都在它里面）。
 [dependencies]
-glass-core.workspace = true
-glass-win.workspace = true
-glass-ui.workspace = true
-windows.workspace = true
-windows-numerics = "0.2"
+glass-view = { path = "../glass-view" }

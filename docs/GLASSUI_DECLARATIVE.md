@@ -11,7 +11,8 @@
 - 设计、API、SwiftUI 27 对照、修饰符与限制：本文档
 - 底层组件阶段规则 / 固有尺寸：`docs/GLASSUI_WINDOWS_API.md` §2 / §2.1 / §15
 - 官方模板：**`windows/glass-starter`**（官方 `glass-view` 声明式应用模板，只依赖 `glass-view`，`cargo run -p glass-starter`，见 §11）—— 骨架是**标准窗口外壳** `window_shell`：贴窗口左缘、通栏全高的**高浓度玻璃侧栏**（浓磨砂 / 实底 `GlassSurfaceRole::Sidebar`）+ 顶部 macOS 27 窗口 chrome（三色交通灯 + 侧栏切换胶囊）+ 右侧 detail（见 §3.2「窗口外壳」与 §1）
-- 示例：`windows/glass-view-demo/src/main.rs`（458 行，含 1 个完整 App，同样用 `window_shell` 标准外壳：贴边浓玻璃侧栏 + chrome + detail 内的任务控件卡片 / 概览卡片）；附加示例见 §10
+- **完整展示应用：`windows/glass-demo`**（纯 `glass-view`，只依赖 `glass-view`；标准窗口外壳 + 概览 / 组件库 / 材质与光学 / 设置四页，`cargo run -p glass-demo`，见 §12）
+- 轻量示例：`windows/glass-view-demo/src/main.rs`（458 行，含 1 个完整 App，同样用 `window_shell` 标准外壳：贴边浓玻璃侧栏 + chrome + detail 内的任务控件卡片 / 概览卡片）；逐控件单点示例 bin 见 §10
 - 截图：**仓库不再存放截图**（仓库根 `glass-view-*.png` 已由 `.gitignore` 的 `/*.png` 忽略）。下文提到的 `glass-view-default.png`、`glass-view-active-dark.png`（`--preset active --dark --click 715,225`，悬停弹簧卡片 + 过滤后列表 + 草稿联动）、`glass-view-toast-kinds.png`（Success/Warning/Info + action）、`glass-view-menu-rich.png`（图标 + 快捷键 + 分隔线 + 选中 + 禁用）、`glass-view-editor-selection.png`（`text_editor` 跨行选区高亮）以及 **§7 限制清单批次截图**（`glass-view-limits` 示例）：`glass-view-limits-caret.png`（单行框点击「上海|周末」后输入 X → `上海X周末`）、`glass-view-limits-drag.png`（`text_editor` 真实 DirectWrite 跨行拖选高亮）、`glass-view-limits-selection.png`（失焦后选区仍以较淡 accent 绘制）、`glass-view-limits-alert.png`（`.alert` 模态对话框）、`glass-view-limits-scroll.png`（横向滚动条 + 拖动 thumb 后的纵向滚动）、`glass-view-limits-dark.png`（浅色窗口内 `.dark(true)` 卡片：深色玻璃按钮 / 输入框 / 嵌套 `.dark(false)`）、`glass-view-limits-toast.png`（一次触发 5 条只显示 3 条，其余排队），均由 `glass-view-demo/src/bin/glass-view-*.rs` 等示例 bin 用 `--shot <png>` 重新生成到仓库根（命令见 §10 末尾）
 
 ---
@@ -353,7 +354,7 @@ toast_age}`。`--shot` 下 `settle_animations` 仍把存活 Toast 停在淡入�
 
 **窗口外壳（`window_shell`）的运行时语义**：
 
-- **画法**：侧栏在 **page 层**用 `glass_ui::GlassSidebar`（`SidebarOptions` + `SidebarSurface`）绘制——`glass-view` 把 `SidebarSpec` 映射成 `SidebarOptions::new(brand, nav).section_title(..).active(..).hovered(..).selection_pill(..).scroll(..).footer(..).surface(..)`，所以品牌行、分组标题、导航行、选中胶囊、底部 footer、滚动裁剪与原 `glass-demo` 的停靠侧栏同源；计数 badge 由运行时用 accent 胶囊 + 白字 10dp 叠画在行尾。`SidebarSurface::Solid` = macOS 实底侧栏（`--shot`、无 GPU 实时镜头时的默认）；宿主 `glass_ui::SidebarLiquid` 就绪（交互窗口）时 `glass-view` 改用 `SidebarSurface::Veil(Sidebar 角色 tint, alpha 0.75–0.85)` + 透出窗口后的实时透镜（透明后缓冲只保留 detail 背景）。窗口 chrome（`TrafficLights::draw` + `SidebarToggleCapsule::draw`）画在 **glass 阶段**、随 shell 节点绘制顺序（在 detail 之后、overlay 之前）。
+- **画法**：侧栏在 **page 层**用 `glass_ui::GlassSidebar`（`SidebarOptions` + `SidebarSurface`）绘制——`glass-view` 把 `SidebarSpec` 映射成 `SidebarOptions::new(brand, nav).section_title(..).active(..).hovered(..).selection_pill(..).scroll(..).footer(..).surface(..)`，所以品牌行、分组标题、导航行、选中胶囊、底部 footer、滚动裁剪与旧立即模式 `glass-demo` 的停靠侧栏同源（旧立即模式 demo 已删除，现 `glass-demo` 是纯声明式展示应用，见 §12）；计数 badge 由运行时用 accent 胶囊 + 白字 10dp 叠画在行尾。`SidebarSurface::Solid` = macOS 实底侧栏（`--shot`、无 GPU 实时镜头时的默认）；宿主 `glass_ui::SidebarLiquid` 就绪（交互窗口）时 `glass-view` 改用 `SidebarSurface::Veil(Sidebar 角色 tint, alpha 0.75–0.85)` + 透出窗口后的实时透镜（透明后缓冲只保留 detail 背景）。窗口 chrome（`TrafficLights::draw` + `SidebarToggleCapsule::draw`）画在 **glass 阶段**、随 shell 节点绘制顺序（在 detail 之后、overlay 之前）。
 - **布局**：`sidebar = (shell.x, shell.y, split, shell.h)`、`detail = (shell.x + split, shell.y, shell.w - split, shell.h)`；`split` 是宽度弹簧的当前值（`0` 折叠 ↔ `spec.width` 展开）。布局 pass 每帧读取 `split`，`detail` 子树按新宽度重新排布；`sidebar` 宽 0 时 `detail` 贴到窗口左缘。
 - **折叠/展开**：点击切换胶囊（同一控件按下并抬起）、`Ctrl+B`（`App::on_key` 未消费时由运行时默认处理）、`Cx::toggle_sidebar()` / `ActionCx::toggle_sidebar()`、`Runtime::{toggle_sidebar, set_sidebar_collapsed}` 都改运行时拥有的折叠态并设目标宽度；弹簧用 `SpringParams::smooth(0.24)`，收敛时精确落到目标（折叠后宽恰为 0）。切换会让运行时**重跑 `App::body`**，app 可用 `Cx::sidebar_collapsed()` 让 detail 让开窗口左上角的 chrome（官方模板在侧栏折叠时给标题栏加 124dp 前导缩进）。
 - **命中优先级**：`resolve_hit` = 顶层浮层 → **shell（切换胶囊 → 交通灯三色柱列 → 侧栏行 → 侧栏空白面）** → 主树。所以 chrome 控件与整个停靠侧栏都不会落到宿主 `WM_NCHITTEST` 的"顶部 44dp 空白处拖窗"分支（`Runtime::hit_test` 对 shell 的命中返回 shell 根节点 `HitInfo`）；detail 顶部没有控件的空白处仍然返回 `None` → 可拖动窗口。侧栏空白区域的点击被吞掉，不会穿透到 detail。
@@ -837,7 +838,7 @@ Slider / Segmented / **Picker / Checkbox / Disclosure 折叠头**，或 `.focusa
    - UIA core 对 HWND raw provider 的**树遍历**不转发 `Navigate`（`FindFirst` / `ControlViewWalker.GetFirstChildElement` 返回默认 Win32 client 子节点而非我们的子 fragment）——子 fragment 目前只能由直接调用 provider COM 接口的客户端 / 辅助技术访问；`FrameworkId` 由 UIA core 固定为 `"Win32"`（provider 自己的 `UIA_FrameworkIdPropertyId` 返回值被覆盖）。
 2. **文本分词（词典分词）**：`word_range_at` 仍为规则式（CJK 单字 + 拉丁 / 数字 / 下划线串 + 词内撇号 / 连字符），非 UAX #29 词典分词；泰语等无空格语言的词典切分未做（双击只按上述规则；三击选整行不受影响）。
 3. **IME preedit 选区**：选区索引已按 preedit 插入位置与宽度映射（`map_selection_over_preedit`，夹取不越界），选区矩形与字形对齐；但当选区**跨过光标**（同时包含 preedit 前后的文本）时高亮仍是一段连续区间，会把 preedit 字形一起覆盖（不做分段镂空）。
-4. **窗口外壳（`window_shell`）—— 实时液态镜头**：`SidebarLiquid` 只在**交互式宿主**里启用，且需要 `engine.sidebar_liquid_ready` 就绪（依赖显示器捕获 + 独立 GpuLens 交换链，与 `glass-demo` 同一套）；`--shot`、headless / 测试、以及镜头尚未就绪或捕获不可用时，侧栏自动使用 `SidebarSurface::Solid`（macOS 实底 `#ECEEF2` / `#15161A`）——视觉上仍是"贴边、通高、浓玻璃"，但没有实时折射；Veil（75–85% 浓 tint）只在实时镜头之上叠加。未对真实交互窗口的实时透镜做自动化截图断言（本仓库的环境只能用 `--shot` 验证 Solid 路径）。
+4. **窗口外壳（`window_shell`）—— 实时液态镜头**：`SidebarLiquid` 只在**交互式宿主**里启用，且需要 `engine.sidebar_liquid_ready` 就绪（依赖显示器捕获 + 独立 GpuLens 交换链，与旧立即模式 `glass-demo` 同一套）；`--shot`、headless / 测试、以及镜头尚未就绪或捕获不可用时，侧栏自动使用 `SidebarSurface::Solid`（macOS 实底 `#ECEEF2` / `#15161A`）——视觉上仍是"贴边、通高、浓玻璃"，但没有实时折射；Veil（75–85% 浓 tint）只在实时镜头之上叠加。未对真实交互窗口的实时透镜做自动化截图断言（本仓库的环境只能用 `--shot` 验证 Solid 路径）。
 5. **窗口外壳 —— 侧栏内容不是树节点**：导航行 / 品牌 / footer 由运行时按 `SidebarSpec` 用 `GlassSidebar` 绘制，**不**进入 Element 树：没有各自的 `key` / `rect_of_key`、不参与 Tab 焦点遍历、不出现在 `Runtime::uia_nodes()`（UIA 子 fragment）里；hover / 选中 / 滚动都是运行时状态。`window_shell` 的 detail 子树照常有完整节点能力。一个树只支持一个 `window_shell`（取首个）。
 6. **窗口外壳 —— 侧栏滚动与细节**：侧栏只支持滚轮滚动（弹簧偏移，`sidebar_scroll_offset` 可查），没有可拖拽的 overlay thumb，也不支持拖拽滚动；侧栏行计数 badge 宽度在绘制时用 `TextMeasure` 量，不参与布局。detail 的标题栏需由应用自己在顶部留出 52dp（官方模板用 `.height(52.0)` 的 hstack），侧栏折叠后 chrome 位于窗口左上角 x ≤ 124dp，应用用 `Cx::sidebar_collapsed()` 决定是否加前导缩进；`Cx::sidebar_collapsed()` 只反映"目标折叠态"，不反映弹簧中间值。折叠侧栏的中途宽度下导航行仍按当前宽度绘制（极窄时文字被裁），不单独做淡出。
 7. **`picker` 弹层细节**：几何沿用 `GlassPicker::menu_frame` 的 macOS 锚定语义——选中行对齐触发器中心，
@@ -1026,7 +1027,7 @@ Slider / Segmented / **Picker / Checkbox / Disclosure 折叠头**，或 `.focusa
 > 切换胶囊 / Ctrl+B 往返、导航行点击切页与胶囊弹簧、跨行松手不触发、侧栏滚轮溢出滚动、交通灯 `WindowAction` 日志、
 > chrome 命中先于标题栏拖拽、detail 事件仍生效、视口 resize 重排、`Cx::sidebar_collapsed` 重跑 body + `ActionCx::toggle_sidebar`）。
 > `glass-view` 单 crate：13 单元 + 22 declarative + 5 finalizer + 17 interaction + 14 limits + 8 polish + 14 shell + 1 uia = **94 项**；
-> 全工作区 `cargo test --workspace --no-fail-fast` = **245 passed / 7 ignored / 0 failed**。
+> 全工作区 `cargo test --workspace --no-fail-fast` = **264 passed / 7 ignored / 0 failed**（2026-12-31 `glass-demo` 声明式重做后实测：含 `glass-demo` 新增 5 个 `data::tests` 单测；另见 §12）。
 >
 > 2026-12-31 深夜（声明式控件补齐 / SwiftUI 27 对齐批次）：新增 `glass-view/tests/widgets.rs` 14 项（picker /
 > checkbox / radio_group / stepper / progress / progress_ring / gauge / bar_chart / area_chart / donut_chart /
@@ -1164,3 +1165,56 @@ cargo run -p glass-starter -- --page 0 --click 23,26 --click 46,26 --click 69,26
 ```
 
 `preview.png` = `--page 0` 截图（1350×900 RGB / ≈98 KB，1080×720 dp @125%）；`--page 0 --details` 展开高级选项、`--page 0 --dark` 深色、`--page 0 --click 201,26` 为侧栏折叠态（`--click 201,26` 是展开态切换胶囊中心，`107,26` 是折叠态胶囊中心，`116,166` 是「偏好」导航行中心；dp 坐标 = 截图像素 ÷ 1.25）。`cargo test -p glass-starter` = 5 passed；`cargo test --workspace --no-fail-fast` = **245 passed / 7 ignored / 0 failed**（新增 `glass-view` `tests/shell.rs` 14 个 + `src/shell.rs` 5 个单测，其余目标与上轮一致）。更多写法说明见 `windows/glass-starter/README.md`。
+
+---
+
+## 12. 完整展示应用（`windows/glass-demo`）
+
+三个声明式示例的分工（2026-12-31 起）：
+
+| 目录 | 定位 | 入口 |
+| --- | --- | --- |
+| `windows/glass-demo` | **完整声明式 showcase**：纯 `glass-view` 的多页面展示应用（标准窗口外壳 + 四页 + 跨页联动 + 浮层与反馈），也是「一个真实应用怎么组织 State / 页面 / 数据 / 测试」的参考实现 | `cargo run -p glass-demo` |
+| `windows/glass-starter` | **起步模板**：新应用从这里的任务清单 / 偏好 / 空白模板三页骨架开始改 | `cargo run -p glass-starter` |
+| `windows/glass-view-demo` | **控件单点示例 bins**：`glass-view-demo` 主示例 + `glass-view-widgets` / `glass-view-overlays` / `glass-view-shapes` / `glass-view-polish` / `glass-view-limits` 每个 bin 只聚焦一类控件或修饰符（见 §10） | `cargo run -p glass-view-demo --bin <名字>` |
+
+`glass-demo` 的 `Cargo.toml` 只有 `glass-view = { path = "../glass-view" }`；旧立即模式 `glass-demo`（`src/main.rs` 2 751 行 + `src/app.rs` 2 244 行 + `src/scene.rs` 4 179 行，0 测试）已整体删除。新 `src` 共 2 467 行（含教学注释与 5 个 `#[cfg(test)]` 单测），`src/` 中 `glass_ui` / `glass_win` / `windows::` / `Rect::new` / `hit_test` / `pointer_down` / `begin_d2d` / `d2d_session` / `GlassContext` 出现次数为 0。
+
+| 文件 | 行数 | 职责 |
+| --- | ---: | --- |
+| `src/main.rs` | 19 | `glass_view::host::launch::<app::DemoApp>(AppOptions { title: "GlassUI Demo", 1280×820 dp, min 1040×680, .. })` |
+| `src/app.rs` | 330 | `DemoApp` 的 `State` 集合、`App::new`（`data::parse_startup(cx.args())`）、`App::body`（`flash → cx.toast_with`、`theme → cx.set_dark`、`window_shell(pages::sidebar_spec(self), pages::page(self, cx))` → `pages::with_overlays`）、`App::on_key`（`Ctrl+1..4` 切页）、`brand()` / `dark_binding()` / `reset_action()` |
+| `src/data.rs` | 534 | 纯逻辑：`Page` / `OverlayPreset` / `Startup` 与 CLI 解析、`validate_invite`、`Activity` 种子与增删、33 条组件索引与 `filter_entries` / `group_visible`、图表数据（`scaled` / `bar_data` / `area_data` / `donut_data` / `spark_data`）、`palette` / `done_ratio` / `percent`、`demo_rows`；5 个 `#[cfg(test)]` 单测 |
+| `src/pages/mod.rs` | 288 | 主题色与 `muted` / `surface` / `inset` / `tone_color` / `chrome_inset`、`titlebar` / `page_scroll` / `page_header` / `section_panel` / `labeled_row` 共享助手、`page` 分发、`sidebar_spec`（4 个 `SidebarItem` + `.active(i)` + footer）、`with_overlays`（根节点 `.sheet` / `.alert` / `.action_sheet`） |
+| `src/pages/overview.rs` | 284 | 概览页：4 张 `panel` 统计卡（`sparkline` / `progress`）、`disclosure`、`bar_chart` + `area_chart` 图表卡、快捷操作（三种按钮样式 + `icon_button`，`ActionCx::toast_with`）、`scroll_view` 里的 keyed 活动列表（hover 高亮 / 删除 / 空状态）；统计卡数字由其它页面 State 派生（组件演示次数、材质 tint、圆角） |
+| `src/pages/components.rs` | 616 | 组件库页：`search_field` 实时过滤组件索引（keyed `for_each` + 空结果提示）并按分组隐藏 / 显示 6 个分节——01 按钮 / 02 选择 / 03 输入 / 04 进度与图表 / 05 其它 / 06 浮层与反馈（Sheet 校验表单、Alert、ActionSheet、Popover、Menu、Tooltip、三种 Toast + action） |
+| `src/pages/materials.rs` | 232 | 材质与光学页：彩色背景舞台（`rectangle().fill()` + 暖 / 冷圆角色块 + `.clip(true)`）上 8 种 `GlassSurfaceRole` 的 `panel`；tint `slider`（实时 `.tint(..)`）与深色外观 `toggle`（`cx.set_dark`）；节点级 `.dark(true)` 岛（含嵌套 `.dark(false)`）；blur / tint / rim 观察点 |
+| `src/pages/settings.rs` | 164 | 设置页：应用标题 `text_field`（侧栏品牌实时变化）、外观 `segmented`、圆角 `slider_range`（预览卡 / 概览统计卡同步）、紧凑列表 / 显示副标题 `toggle`（影响概览与组件库行高 / 副标题）、「恢复默认」、实时预览卡片与 About |
+
+**四个页面（detail，全部带 52dp 标题栏 + `page_scroll`）**
+
+- **概览**（`--page overview` / `0` / `Ctrl+1`）：页头大标题 + 副标题（受「显示副标题」控制）；顶部 4 张统计卡——最近活动（条数 + `sparkline`，删行后实时变化）、组件演示（`demos_done / 12` + `progress`，组件库页「记录一次演示」+1）、材质浓度（`sample_tint` 百分比 + `progress`，材质页滑块联动）、卡片圆角（`radius` dp + `progress`，设置页滑块联动且统计卡自身圆角同步）；`disclosure` 折叠说明；图表卡（`bar_chart` + `area_chart`，热度系数随活动条数变化）；快捷操作面板（Prominent / Glass / Bordered 按钮、`icon_button` 的 `prominent / radius / icon_size`，均 `ActionCx::toast_with(Success/Info)`）；`scroll_view` 里 5 条活动的 keyed `for_each` 列表（行 hover 高亮、`icon_button(Close)` 删除、`if_else` 空状态 + 恢复示例）。
+- **组件库**（`--page components` / `1` / `Ctrl+2`）：顶部索引面板 = `search_field`（绑定 `comp_query`）+ `N / 33 条` 计数 + keyed `for_each` 结果列表（96dp `scroll_view`，无结果显示提示）；查询为空显示全部 6 个分节，否则只保留命中条目的分组，全部不命中时显示「没有找到匹配的组件」空状态卡片 + 「清空搜索」。左列 01 按钮（三种 `GlassButtonStyle`、leading / trailing 图标、禁用按钮、计数器 State `-1 / +1 / 清零`、5 种 `icon_button`）、02 选择（`toggle`、带 `.label` 的 `slider`「演示强度」与 `slider_range` 0–100、`segmented` 每日/每周/每月、`picker` 配色、`checkbox`（含 `.enabled(false)`）、`radio_group.horizontal(true)`、`stepper` 0..=20 步长 1、`disclosure` 高级选项内含 checkbox + picker）、03 输入（`text_field` + 实时问候预览、`secure_field`、独立 `search_field`、`text_editor` `.min_height(84).max_height(132)` + 字数 / 行数）；右列 04 进度与图表（`progress` + `.animation`、`progress_ring`、`gauge`、`bar_chart`、`area_chart`、`donut_chart`、`sparkline`，全部由「演示强度」×「范围」×「配色」实时计算；「每月」柱状图含负值演示有符号柱）、05 其它（`badge` 元素与 `.badge(..)` / `.badge_dot()` 叠加、`divider`、`rectangle` 色板 / 圆点 / 描边 / HStack + flex 自绘进度条、14 行 keyed 长列表在 `scroll_view` 里）、06 浮层与反馈（按钮触发 `.sheet` 邀请表单〔名称 + 邮箱实时校验，确认后向概览活动列表顶部插入一条「已邀请 …」并 toast〕、`.alert` 删除确认〔Destructive + Cancel〕、`.action_sheet` 分享操作表、`.popover` 筛选气泡（内含 checkbox）、`.menu`〔图标 + 快捷键 + 选中 ✓ + 分隔线 + 禁用项〕、`.tooltip`、默认 Info Toast、Success + 「撤销」action Toast、Warning Toast）。
+- **材质与光学**（`--page materials` / `2` / `Ctrl+3`）：舞台（`zstack` 高度 212dp、`.clip(true)`）= `rectangle().fill()` 圆角底板 + 5 个暖 / 冷色圆角色块（`rectangle().frame(w,w).radius(w/2).offset(..)`）+ 2×4 个不同 `.role(GlassSurfaceRole)` 的 `panel`（Sidebar / Popover / ContextMenu / Toolbar / Chrome / Toast / Modal / Inspector，各标注角色名与观察点）；下方三列——实时调节（`slider` 示例浓度 tint、`toggle` 深色外观 → `theme` → `cx.set_dark(bool)`、当前全局外观徽标）、当前示例（`panel(...).tint(accent × (0.10 + 0.55 × tint))` 实时随滑块变浓 / 变淡，内含开关与按钮）、节点级 `.dark(true)` 岛（深色材质卡：按钮 / 输入框 / 开关 / 嵌套 `.dark(false)` 浅色按钮）；底部观察点三行（blur / tint / rim）+ 侧栏实底回退说明。
+- **设置**（`--page settings` / `3` / `Ctrl+4`）：品牌与外观卡（应用标题 `text_field` → 侧栏品牌标题实时变化；外观 `segmented` 浅色 / 深色 → `cx.set_dark`；圆角 `slider_range` 4–24dp）；列表密度与显示卡（`toggle` 紧凑列表：概览活动行 54→40dp、组件索引行 32→26dp、长列表行 32→26dp、预览卡 padding 16→10dp；`toggle` 显示副标题：隐藏页头副标题与活动行说明；「恢复默认」→ `reset_action()` 一次性重置全部演示 State 并弹 Success Toast，保留当前页面）；预览卡片（`panel` 的 `.radius(radius)` 与 `.padding(if compact {10} else {16})` 实时变化）；关于卡片（版本、仅依赖 `glass-view`、5 个单测、目录结构）。
+
+**CLI**（在 `windows/` 下）
+
+- 应用级（`App::new` 读 `cx.args()`）：`--page overview|components|materials|settings`（也接受 `0..3` 与中文名；未知值回退概览）、`--overlay sheet|alert|actionsheet|popover|menu`（启动即打开对应浮层）、`--filter <关键词>`（预填组件过滤）、`--expand`（展开概览提示与组件库高级选项）。
+- 宿主级（`glass_view::host`，见 §1 / §3.7）：`--shot <png>`、`--dark`、`--size WxH`、`--click x,y`、`--type`、`--key`（`Ctrl+1..4` 由 `App::on_key` 处理）、`--wheel`、`--drag`、`--dblclick`。
+
+```powershell
+cd windows
+cargo run -p glass-demo                                                # 交互运行（概览）
+cargo run -p glass-demo -- --page components --shot $env:TEMP\glassui-demo\components.png
+cargo run -p glass-demo -- --page materials --dark --shot $env:TEMP\glassui-demo\materials-dark.png
+cargo run -p glass-demo -- --page components --overlay sheet --shot $env:TEMP\glassui-demo\sheet.png
+cargo run -p glass-demo -- --page components --filter picker --shot $env:TEMP\glassui-demo\filter.png
+cargo run -p glass-demo -- --click 116,166 --shot $env:TEMP\glassui-demo\nav.png          # 点侧栏「组件库」行（y=126+40i）
+cargo run -p glass-demo -- --page components --wheel 700,500,-22 --click 839,653 --shot $env:TEMP\glassui-demo\click-sheet.png
+cargo test -p glass-demo                                               # 5 passed（data::tests::*）
+```
+
+- 侧栏导航行中心（dp，x=116）：概览 `126` / 组件库 `166` / 材质与光学 `206` / 设置 `246`；组件库滚到底（`--wheel 700,500,-22`）后浮层触发按钮：`Sheet 表单` (839,653)、`Alert 确认` (940,653)、`Popover 气泡` (846,695)、`Menu 菜单` (997,695)、`Success + 撤销` Toast (946,748)；标题栏「记录一次演示」中心 (1216,26)。
+- 已用 `--click` 验证：点导航切页（`--click 116,166` 与 `--page components` 截图 md5 相同；`--page components --click 116,126` 与 `--page overview` md5 相同）；切页保留状态（`--click 116,166 --click 1216,26 --click 116,246 --click 116,126` → 概览「组件演示」统计卡 1/12）；滚到底后点击打开 `.sheet` / `.alert` / `.menu` / `.popover` 与 Success Toast 并截图。
+- 截图写到系统 Temp（本机 175% 缩放：1280×820 dp → 2240×1435 px，未压缩 RGBA ≈ 12.9 MB / 张），不写入仓库。更多说明见 `windows/glass-demo/README.md`。

@@ -10,11 +10,7 @@ version = "0.1.0"
 name = "glass-demo"
 version = "0.1.0"
 dependencies = [
- "glass-core",
- "glass-ui",
- "glass-win",
- "windows",
- "windows-numerics",
+ "glass-view",
 ]
 
 [[package]]
