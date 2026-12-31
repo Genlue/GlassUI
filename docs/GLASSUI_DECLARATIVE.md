@@ -10,8 +10,8 @@
 
 - 设计、API、SwiftUI 27 对照、修饰符与限制：本文档
 - 底层组件阶段规则 / 固有尺寸：`docs/GLASSUI_WINDOWS_API.md` §2 / §2.1 / §15
-- 示例：`windows/glass-view-demo/src/main.rs`（约 320 行，含 1 个完整 App）
-- 截图：`glass-view-default.png`（默认态）、`glass-view-active-dark.png`（`--preset active --dark --click 715,225`，悬停弹簧卡片 + 过滤后列表 + 草稿联动）；P2 打磨截图：`glass-view-toast-kinds.png`（Success/Warning/Info + action）、`glass-view-menu-rich.png`（图标 + 快捷键 + 分隔线 + 选中 + 禁用）、`glass-view-editor-selection.png`（`text_editor` 跨行选区高亮）；**§7 限制清单批次截图**（`glass-view-limits` 示例）：`glass-view-limits-caret.png`（单行框点击「上海|周末」后输入 X → `上海X周末`）、`glass-view-limits-drag.png`（`text_editor` 真实 DirectWrite 跨行拖选高亮）、`glass-view-limits-selection.png`（失焦后选区仍以较淡 accent 绘制）、`glass-view-limits-alert.png`（`.alert` 模态对话框）、`glass-view-limits-scroll.png`（横向滚动条 + 拖动 thumb 后的纵向滚动）、`glass-view-limits-dark.png`（浅色窗口内 `.dark(true)` 卡片：深色玻璃按钮 / 输入框 / 嵌套 `.dark(false)`）、`glass-view-limits-toast.png`（一次触发 5 条只显示 3 条，其余排队）
+- 示例：`windows/glass-view-demo/src/main.rs`（427 行，含 1 个完整 App）；附加示例见 §10
+- 截图：**仓库不再存放截图**（仓库根 `glass-view-*.png` 已由 `.gitignore` 的 `/*.png` 忽略）。下文提到的 `glass-view-default.png`、`glass-view-active-dark.png`（`--preset active --dark --click 715,225`，悬停弹簧卡片 + 过滤后列表 + 草稿联动）、`glass-view-toast-kinds.png`（Success/Warning/Info + action）、`glass-view-menu-rich.png`（图标 + 快捷键 + 分隔线 + 选中 + 禁用）、`glass-view-editor-selection.png`（`text_editor` 跨行选区高亮）以及 **§7 限制清单批次截图**（`glass-view-limits` 示例）：`glass-view-limits-caret.png`（单行框点击「上海|周末」后输入 X → `上海X周末`）、`glass-view-limits-drag.png`（`text_editor` 真实 DirectWrite 跨行拖选高亮）、`glass-view-limits-selection.png`（失焦后选区仍以较淡 accent 绘制）、`glass-view-limits-alert.png`（`.alert` 模态对话框）、`glass-view-limits-scroll.png`（横向滚动条 + 拖动 thumb 后的纵向滚动）、`glass-view-limits-dark.png`（浅色窗口内 `.dark(true)` 卡片：深色玻璃按钮 / 输入框 / 嵌套 `.dark(false)`）、`glass-view-limits-toast.png`（一次触发 5 条只显示 3 条，其余排队），均由 `glass-view-demo/src/bin/glass-view-*.rs` 等示例 bin 用 `--shot <png>` 重新生成到仓库根（命令见 §10 末尾）
 
 ---
 
@@ -648,13 +648,13 @@ Slider / Segmented，或 `.focusable(true)`）之间循环；`Space` / `Enter` �
     与 DirectWrite 前缀宽度（`IDWriteTextLayout::GetMetrics().widthIncludingTrailingWhitespace`）找最近光标位；无引擎时用
     `TextMeasure`（单测用 `FakeTextMeasure`）。多行 `text_editor` 复用 `editor::char_index_at_point` + `DwriteProbe /
     MeasureProbe`（换行 / 软折行 / `editor_scroll` 内部滚动偏移）。新增宿主入口 `Runtime::pointer_{down,move,up}_with_engine`
-    （旧签名保留并沿用已安装度量）。单行长文本超出文本区时按 `h_scroll` 横向滚动以保持光标可见（`search_field` 由
-    glass-ui 裁剪，不做横向滚动）。
+    （旧签名保留并沿用已安装度量）。单行长文本超出文本区时按 `h_scroll` 横向滚动以保持光标可见；`text_field` /
+    `secure_field` / `search_field` 都适用（`search_field` 由 glass-ui 按同一 `h_scroll` 左移并裁剪，见 §7.1b）。
   - 按下拖动扩选：`text_drag { id, anchor }`，锚点 = 按下点字符，`cursor` 随指针（拖出控件外仍跟踪并夹到两端）；
     松手保留选区；点击选区外重定位光标并清选区；松手后点击行为与普通点击一致。不与父级滚动冲突（`scroll_view` 无拖拽滚动，
     thumb 拖拽在文本节点之前优先处理）。
   - 双击选词覆盖 `text_field / secure_field / search_field`（与 `text_editor` 共用 `word_range_at` + `select_word_at`），
-    双击后输入 / Backspace 替换整词。三击选整行**未做**（无三击计时器）。
+    双击后输入 / Backspace 替换整词。**三击选整行已实现**（见 §7.1b：`ClickRecord` + `MULTI_CLICK_INTERVAL`/`MULTI_CLICK_SLOP`，`text_editor` 选光标所在逻辑行、单行框全选；`tests/finalizer.rs::triple_click_selects_logical_line_in_editor_and_all_in_single_line`）。
   - 选区绘制：`text_editor` 不再只在聚焦时绘制（未聚焦 ×0.7 较淡）；单行控件聚焦时由 glass-ui 绘制、**失焦后**由运行时
     在文本区裁剪内以较淡 accent（0.14/0.24 × 0.7）绘制选区。IME preedit 作为合成串参与同一 DWrite 布局：光标 / 下划线按
     preedit 字符宽度对齐，选区索引夹到文本长度不越界。
@@ -680,7 +680,7 @@ Slider / Segmented，或 `.focusable(true)`）之间循环；`Space` / `Enter` �
     （背景节点不再持有焦点、`tab_order()` 为空），关闭后焦点还原到打开前节点；scrim 与面板空白区吞掉所有命中，背景不可点。
   - `sheet / popover / menu` 打开时同样限制 Tab 在浮层内（sheet / popover：仅内容子树可聚焦；menu：Tab 被吞掉且焦点从背景移入菜单），
     Esc 关最上层，关闭后焦点还原到打开前节点。`Runtime::alert_geometry / alert_button_rects / alert_focus_index / tab_order` 可查询。
-  - 仍未做：action sheet（用 `.alert` 多按钮或 `.sheet` + 卡片组合）、浮层嵌套时各自独立的焦点栈（当前以最上层阻塞浮层为作用域）。
+  - **action sheet 与嵌套浮层焦点栈已在 §7.1b 实现**（`.action_sheet(presented, ActionSheetOptions, on_dismiss)`、`overlay_stack` 逐层焦点还原、`tests/finalizer.rs` 覆盖），不再是遗留项；本节 C 条仅记录 alert 原语本身。
 - **D. 节点级 `.dark(bool)` 完整材质（原第 6 条）**
   - 子树 `.dark(true/false)` 时用最近祖先的值作为局部 `is_dark`，并通过 `render::resolve_appearance(theme, dark, accent)`
     （与 `GlassContext::from_engine` 同一算法）重新解析 `glass / overlay_glass / tint`，渲染上下文 `resolve_dark_ctx` 替换后传给
@@ -691,18 +691,18 @@ Slider / Segmented，或 `.focusable(true)`）之间循环；`Space` / `Enter` �
   - 退出过渡：被移除且带 `.transition(..)` 的节点（含 keyed 列表删除）整棵子树作为 `Ghost`（独立 arena 快照 + 状态）保留，
     目标 opacity → 0、offset_y +10dp，按该 `SpringSpec` 收敛；ghost 不在活动树内——`hit_test` 不命中、不收事件、不参与焦点；
     收敛后释放状态；`settle_animations()` 直接落定并释放。退出动画期间重新插入同 key（无 key 用同路径）节点**接管** ghost 当前
-    opacity / offset 弹簧值继续回到目标（不闪断）。`Runtime::ghost_count / ghost_opacity / opacity_of_key` 可查询。
-    限制：ghost 使用移除瞬间的布局矩形；不影响布局（不占位）；最多同时保留 24 个 ghost（超出丢最旧）。
+    opacity / offset 弹簧值继续回到目标（不闪断）。`Runtime::ghost_count / ghost_opacity / opacity_of_key / ghost_rects` 可查询。
+    限制：ghost 不占布局（不影响兄弟排布）；每次布局后 `relayout_ghosts` 按新布局重算其 slot 并让整棵 ghost 子树跟随重排（见 §7.1b）；最多同时保留 24 个 ghost（超出丢最旧）。
   - 手势：`.on_drag(|phase: DragPhase, dx, dy|)`（`DragPhase::{Start, Move, End}`，dx/dy 为相对按下点的 dp 位移；按下后拖出元素
     仍持续收到；移动 > 3dp 后松手不触发 `on_click`；`Runtime::gesture_dragging()`）；`.on_double_click(||)` 元素级（文本控件先选词
-    再回调，不冲突）。未做：多指 / 长按 / 速度识别器、跨节点拖放（drag & drop）、三击。
+    再回调，不冲突）。**仍未做**：多指 / 长按 / 速度识别器、跨节点拖放（drag & drop）。（三击已实现，见 §7.1b。）
 - **F. Toast 小项（原第 7 条后半）**
   - 可见条数可配置：`Runtime::set_toast_max_visible(n)` / `RuntimeOptions::max_visible_toasts`（默认 `TOAST_MAX_VISIBLE = 3`）；
     达到上限后新 toast 进入 FIFO 队列而非丢弃（不再挤掉最旧），可见 toast 到期后按队列顺序依次滑入；`toast_queued_count()` 查询。
     Toast 保持**非模态**：不抢焦点、不阻挡点击，仅 action 按钮可点。
 - **其他（顺带）**：宿主新增 `--drag x1,y1,x2,y2`、`--dblclick x,y`、`Shift+滚轮 → wheel_xy(dx)`；`GLASS_VIEW_DUMP=1` 额外打印
   `focused_text` 与每个带 key 文本控件的 `value / selection / focused`；示例 `windows/glass-view-demo/src/bin/glass-view-limits.rs`
-  （preset `text / alert / scroll / dark / toast`）。
+  （preset `text / alert / actionsheet / search / scroll / dark / toast`）。
 
 ### 7.1b 本批次已完成（§7.2 收尾，2026-12-31）
 
@@ -843,12 +843,17 @@ Slider / Segmented，或 `.focusable(true)`）之间循环；`Space` / `Enter` �
 单元测试（`#\[cfg(test)\]`）：`editor::tests::*`（4 项：段落 / 软折行几何、实测前缀光标、跨行 / 换行选区矩形、
 点位 → 行 / 列字符索引）、`layout::menu_tests::*`（2 项：纯文字菜单紧凑列、丰富菜单图标 / 快捷键 / 分隔线行几何）。
 
-`windows/glass-win/src/engine.rs` 新增 `clip_tests`（3 项，纯函数）：`clip_intersect` 空交集保持「裁剪为空」、
-`clip_to_scissor` 的 DPI 换算 / 向外取整 / 后缓冲夹紧、`clip_to_d2d` 的 dp 夹紧与零面积退化。
+`windows/glass-win/src/engine.rs` 的 `clip_tests`（当前 **5 项**，纯函数）：`clip_intersect` 空交集保持「裁剪为空」、
+`clip_to_scissor` 的 DPI 换算 / 向外取整 / 后缓冲夹紧、`clip_to_d2d` 的 dp 夹紧与零面积退化，以及瘦身阶段新增的
+`blur_pyramid_scissor_honors_clip_and_restore_keeps_it`（模糊金字塔 region ∩ clip 与 `apply_rasterizer_for_target` 复原）
+与 `blur_pyramid_composites_reuse_the_resident_scissor_rasterizer`（不再每次调用 `CreateRasterizerState`）。
+`glass-win` 另有 `shaders::shared_hlsl_tests` 与 `smooth_liquid::gpu::glass_ps_tests`（各 1 项，断言去重后共享 HLSL 与
+组装出的 fragment shader 与去重前逐字节一致，FNV-1a）。
 
-实测（本轮结束）：`cargo test --workspace --no-fail-fast` → **216 passed / 7 ignored / 0 failed**
-（上一轮 208 passed / 7 ignored；本轮新增 `tests/finalizer.rs` +5、`tests/uia.rs` +1、`glass-ui` 单测 +2＝新增 8 项）。`glass-view` 单 crate：
-8 单元 + 22 declarative + 5 finalizer + 17 interaction + 14 limits + 8 polish + 1 uia = 75 项全绿；`glass-ui` 110 项。
+实测（本轮结束，2026-12-31 瘦身后）：`cargo test --workspace --no-fail-fast` → **220 passed / 7 ignored / 0 failed**
+（上一轮 216 passed / 7 ignored；瘦身阶段新增 `glass-win` scissor 回归 +2、HLSL 字节一致性 +2＝新增 4 项）。`glass-view` 单 crate：
+8 单元 + 22 declarative + 5 finalizer + 17 interaction + 14 limits + 8 polish + 1 uia = 75 项全绿；`glass-ui` 110 项 + 集成 1 + doctest 1；
+`glass-core` 21；`glass-win` 12 项 + 1 GPU ignored；7 ignored = 6 个文档示例（glass-ui 4、glass-view 2）+ 1 个 GPU 探针。
 既有 `text_editor` 测试中两处按新语义更新期望：单击现在会移动光标（`interaction.rs` 编辑器聚焦点击改点在文本末尾之后，
 保持原「末尾继续输入」意图）；双击 CJK 改为单字成词（`polish.rs`：`结` → `(19,20)`、`abc` → `(15,18)`）。
 既有 208 项全部保持通过（`--click` 连点引入的连击计数未改变既有测试预期）。
@@ -916,7 +921,6 @@ cargo run -p glass-view-demo --bin glass-view-limits -- --preset actionsheet --s
 cargo run -p glass-view-demo --bin glass-view-limits -- --preset text --click 78,223 --click 78,223 --click 78,223 --shot ..\glass-view-triple-click.png
 cargo run -p glass-view-demo -- --click 100,322 --type "Task A1" --click 381,322 --click 100,322 --type "Task A2" --click 381,322 --click 100,322 --type "Task A3" --click 381,322 --click 100,322 --type "Task A4" --click 381,322 --click 100,322 --type "Task A5" --click 381,322 --click 100,322 --type "Task A6" --click 381,322 --wheel 200,480,-3 --shot ..\glass-view-demo-scroll.png
 cargo test -p glass-view --test uia -- --nocapture
-```
 cargo run -p glass-view-demo -- --preset active --dark --click 715,225 --shot ..\glass-view-active-dark.png
 cargo run -p glass-view-demo --bin glass-view-shapes -- --shot ..\glass-view-shapes.png
 cargo run -p glass-view-demo --bin glass-view-shapes -- --dark --shot ..\glass-view-shapes-dark.png

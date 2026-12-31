@@ -263,6 +263,36 @@ fn clip_to_scissor(clip: Rect, dpi_scale: f32, width: u32, height: u32) -> windo
     }
 }
 
+/// Scissor rect (physical pixels) for a sub-region backbuffer draw such as the blur-pyramid
+/// composites: `region_dp` intersected with the active backbuffer clip, so the draw honors
+/// both its own region and the clip stack (and never leaves the backbuffer).
+fn scissor_for_region(
+    region_dp: Rect,
+    clip: Option<Rect>,
+    dpi_scale: f32,
+    width: u32,
+    height: u32,
+) -> windows::Win32::Foundation::RECT {
+    let region = clip_intersect(Some(region_dp), clip).unwrap_or(region_dp);
+    clip_to_scissor(region, dpi_scale, width, height)
+}
+
+/// Scissor rect that [`GlassEngine::apply_rasterizer_for_target`] binds for a target:
+/// `Some(rect)` (scissor-enabled resident rasterizer) for a clipped backbuffer, `None`
+/// (plain rasterizer) for offscreen targets and an unclipped backbuffer.
+fn target_scissor(
+    is_backbuffer: bool,
+    clip: Option<Rect>,
+    dpi_scale: f32,
+    width: u32,
+    height: u32,
+) -> Option<windows::Win32::Foundation::RECT> {
+    if !is_backbuffer {
+        return None;
+    }
+    clip.map(|clip| clip_to_scissor(clip, dpi_scale, width, height))
+}
+
 /// Converts a dp-space backbuffer clip into a Direct2D axis-aligned clip rect (DIPs == dp
 /// because the device context DPI equals the engine DPI), clamped to the backbuffer size
 /// (`width` / `height` in physical pixels). A degenerate clip collapses to a zero-area rect
@@ -897,15 +927,16 @@ impl GlassEngine {
     /// into `target`: scissor-enabled with the clip rect for backbuffer draws while clipped,
     /// plain scissor-disabled otherwise. Call before every D3D draw to the backbuffer.
     fn apply_rasterizer_for_target(&self, target: &ID3D11RenderTargetView) {
-        let scissor = if self.is_backbuffer_target(target) {
-            self.clip.get()
-        } else {
-            None
-        };
+        let scissor = target_scissor(
+            self.is_backbuffer_target(target),
+            self.clip.get(),
+            self.dpi_scale,
+            self.width,
+            self.height,
+        );
         unsafe {
             match scissor {
-                Some(clip) => {
-                    let sc = clip_to_scissor(clip, self.dpi_scale, self.width, self.height);
+                Some(sc) => {
                     self.d3d_ctx.RSSetState(&self.rasterizer_scissor);
                     self.d3d_ctx.RSSetScissorRects(Some(&[sc]));
                 }
@@ -1435,27 +1466,17 @@ impl GlassEngine {
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
         self.unbind_srvs();
         self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
-        let sc = windows::Win32::Foundation::RECT {
-            left: (region_dp.x * s).round().max(0.0) as i32,
-            top: (region_dp.y * s).round().max(0.0) as i32,
-            right: (region_dp.right() * s).round().min(self.width as f32) as i32,
-            bottom: (region_dp.bottom() * s).round().min(self.height as f32) as i32,
-        };
-        let mut sc_rast = D3D11_RASTERIZER_DESC {
-            FillMode: D3D11_FILL_SOLID,
-            CullMode: D3D11_CULL_NONE,
-            DepthClipEnable: true.into(),
-            ScissorEnable: true.into(),
-            ..Default::default()
-        };
-        let mut rs_state = None;
+        // Pyramid region ∩ active backbuffer clip, in physical pixels.
+        let sc = scissor_for_region(
+            region_dp,
+            self.clip.get(),
+            self.dpi_scale,
+            self.width,
+            self.height,
+        );
         unsafe {
-            let _ = self
-                .d3d_device
-                .CreateRasterizerState(&mut sc_rast as *const _, Some(&mut rs_state));
-            if let Some(rs) = rs_state.as_ref() {
-                self.d3d_ctx.RSSetState(rs);
-            }
+            // Reuse the resident scissor rasterizer instead of creating a GPU state per call.
+            self.d3d_ctx.RSSetState(&self.rasterizer_scissor);
             self.d3d_ctx.RSSetScissorRects(Some(&[sc]));
             self.d3d_ctx.PSSetShader(&self.ps_top_pyramid, None);
             self.d3d_ctx
@@ -1502,27 +1523,17 @@ impl GlassEngine {
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
         self.unbind_srvs();
         self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
-        let sc = windows::Win32::Foundation::RECT {
-            left: (region_dp.x * s).round().max(0.0) as i32,
-            top: (region_dp.y * s).round().max(0.0) as i32,
-            right: (region_dp.right() * s).round().min(self.width as f32) as i32,
-            bottom: (region_dp.bottom() * s).round().min(self.height as f32) as i32,
-        };
-        let mut sc_rast = D3D11_RASTERIZER_DESC {
-            FillMode: D3D11_FILL_SOLID,
-            CullMode: D3D11_CULL_NONE,
-            DepthClipEnable: true.into(),
-            ScissorEnable: true.into(),
-            ..Default::default()
-        };
-        let mut rs_state = None;
+        // Pyramid region ∩ active backbuffer clip, in physical pixels.
+        let sc = scissor_for_region(
+            region_dp,
+            self.clip.get(),
+            self.dpi_scale,
+            self.width,
+            self.height,
+        );
         unsafe {
-            let _ = self
-                .d3d_device
-                .CreateRasterizerState(&mut sc_rast as *const _, Some(&mut rs_state));
-            if let Some(rs) = rs_state.as_ref() {
-                self.d3d_ctx.RSSetState(rs);
-            }
+            // Reuse the resident scissor rasterizer instead of creating a GPU state per call.
+            self.d3d_ctx.RSSetState(&self.rasterizer_scissor);
             self.d3d_ctx.RSSetScissorRects(Some(&[sc]));
             self.d3d_ctx.PSSetShader(&self.ps_sidebar_pyramid, None);
             self.d3d_ctx
@@ -2220,7 +2231,7 @@ mod phase_tests {
 /// Pure clip-rect math behind [`GlassEngine::with_clip`] (no GPU needed).
 #[cfg(test)]
 mod clip_tests {
-    use super::{clip_intersect, clip_to_d2d, clip_to_scissor};
+    use super::{clip_intersect, clip_to_d2d, clip_to_scissor, scissor_for_region, target_scissor};
     use glass_core::Rect;
 
     fn r(x: f32, y: f32, w: f32, h: f32) -> Rect {
@@ -2282,6 +2293,58 @@ mod clip_tests {
         // right/bottom never fall below left/top (no inverted rect for Direct2D).
         let c = clip_to_d2d(r(300.0, 300.0, 10.0, 10.0), 1.0, 100, 100);
         assert_eq!((c.left, c.top, c.right, c.bottom), (100.0, 100.0, 100.0, 100.0));
+    }
+
+    /// Blur-pyramid composites (top / sidebar) used to bypass the clip stack with a
+    /// per-call `CreateRasterizerState`. They now share the resident scissor rasterizer
+    /// via `scissor_for_region`, and `apply_rasterizer_for_target` (driven by
+    /// `target_scissor`) restores the clip afterwards. Pure-math regression for both.
+    #[test]
+    fn blur_pyramid_scissor_honors_clip_and_restore_keeps_it() {
+        let region = r(0.0, 0.0, 400.0, 80.0);
+        // No active clip: the pyramid region alone defines the scissor.
+        let s = scissor_for_region(region, None, 1.0, 800, 600);
+        assert_eq!((s.left, s.top, s.right, s.bottom), (0, 0, 400, 80));
+        // Active clip smaller than the region: clip wins (previously bypassed).
+        let clip = Some(r(60.0, 10.0, 100.0, 30.0));
+        let s = scissor_for_region(region, clip, 1.0, 800, 600);
+        assert_eq!((s.left, s.top, s.right, s.bottom), (60, 10, 160, 40));
+        // Region smaller than the clip: region wins.
+        let s = scissor_for_region(region, Some(r(-10.0, -10.0, 900.0, 900.0)), 1.0, 800, 600);
+        assert_eq!((s.left, s.top, s.right, s.bottom), (0, 0, 400, 80));
+        // Disjoint clip stays "clipped to nothing" (zero-area scissor, never unclipped).
+        let s = scissor_for_region(region, Some(r(500.0, 200.0, 50.0, 50.0)), 1.0, 800, 600);
+        assert_eq!((s.left, s.top, s.right, s.bottom), (500, 200, 500, 200));
+        // After the pyramid draw, the restore step still applies the active clip:
+        // clipped backbuffer -> clip scissor; unclipped backbuffer / offscreen -> plain state.
+        let restored = target_scissor(true, clip, 1.0, 800, 600).expect("clipped backbuffer");
+        assert_eq!(
+            (restored.left, restored.top, restored.right, restored.bottom),
+            (60, 10, 160, 40)
+        );
+        assert!(target_scissor(true, None, 1.0, 800, 600).is_none());
+        assert!(target_scissor(false, clip, 1.0, 800, 600).is_none());
+        // Region ∩ clip is computed in dp and only then scaled to pixels (150% DPI).
+        let s = scissor_for_region(r(10.0, 10.0, 100.0, 40.0), clip, 1.5, 800, 600);
+        assert_eq!((s.left, s.top, s.right, s.bottom), (90, 15, 165, 60));
+    }
+
+    /// Structural guard: rasterizer states are created exactly once in `GlassEngine::new`
+    /// (plain + scissor twin); the two pyramid composites bind the resident scissor state.
+    #[test]
+    fn blur_pyramid_composites_reuse_the_resident_scissor_rasterizer() {
+        let src = include_str!("engine.rs");
+        // Production code only (before the first `#[cfg(test)]` module).
+        let prod = src.split("#[cfg(test)]").next().unwrap_or(src);
+        assert_eq!(
+            prod.matches(".CreateRasterizerState(").count(),
+            2,
+            "rasterizer states must only be created once in GlassEngine::new"
+        );
+        assert!(
+            prod.matches("RSSetState(&self.rasterizer_scissor)").count() >= 3,
+            "apply_rasterizer_for_target + both pyramid composites must bind the resident state"
+        );
     }
 }
 

@@ -1,8 +1,11 @@
 # GlassUI Starter
 
-`glass-starter` 是一个可直接编译、运行的 Windows 桌面模板：用当前公开的 `glass-ui` 声明式 API 搭出「GlassUI Starter · 任务清单」小应用，让新应用不必再从 `glass-demo` 复制大量 Win32 / DirectComposition / DPI / 消息循环 / IME 代码。
+> **新应用首选声明式 `glass-view`**（retained 视图树 / 状态绑定 / 自动布局与命中 / 动画 / 完整宿主，指南见 [docs/GLASSUI_DECLARATIVE.md](../../docs/GLASSUI_DECLARATIVE.md)，示例 `cargo run -p glass-view-demo`）。  
+> `glass-starter` 是**立即模式**（`glass-ui` + `glass-win`）的宿主模板与学习参考：适合需要手写 D2D 阶段 / 自定义绘制 / 直接复用立即模式组件的场景；它自身不依赖 `glass-view`。
 
-> 这是**接入模板**，不是完整 App 框架。宿主部分（`src/main.rs` + `src/host.rs`，约 539 行）可以复制到新项目；`src/app.rs` 是可直接替换的示例业务页面；`src/blank.rs`（约 263 行）是 `--blank` 的“画布 + 浮层”最小起点。
+`glass-starter` 是一个可直接编译、运行的 Windows 桌面模板：用当前公开的 `glass-ui` 立即模式组件 API（state / options 构建器）搭出「GlassUI Starter · 任务清单」小应用，让新应用不必再从 `glass-demo` 复制大量 Win32 / DirectComposition / DPI / 消息循环 / IME 代码。
+
+> 这是**接入模板**，不是完整 App 框架。宿主部分（`src/main.rs` + `src/host.rs`，152 + 529 = 681 行）可以复制到新项目；`src/app.rs` 是可直接替换的示例业务页面；`src/blank.rs`（267 行）是 `--blank` 的“画布 + 浮层”最小起点。需要 retained 视图树 / 自动 diff 时请改用同仓 `glass-view`，而不是在本模板上扩展。
 
 ![预览](preview.png)
 
@@ -37,17 +40,17 @@ cargo build -p glass-starter
 .\target\debug\glass-starter.exe --shot ..\starter-blank-dark.png --blank --dark
 ```
 
-> 做“画布 + 浮层”类应用（地图、看板、画板）时，建议从 `src/blank.rs` 起步：它只有约 260 行，结构是 page 层 raw 画布 → `blit_to_backbuffer` → `GlassContext::from_engine` → 一个 `GlassPanel`，面板内容闭包（无 active D2D）里直接放 `GlassButton` / `GlassIconButton`，raw `Text` 用 `d2d_session` 包裹。`app.rs` 里为它只保留了委托入口（`set_blank` / `pointer_*` / `on_wheel` / `render_frame` / `step` / `escape`）。
+> 做“画布 + 浮层”类应用（地图、看板、画板）时，若走立即模式路线可以从 `src/blank.rs` 起步：它只有约 267 行，结构是 page 层 raw 画布 → `blit_to_backbuffer` → `GlassContext::from_engine` → 一个 `GlassPanel`，面板内容闭包（无 active D2D）里直接放 `GlassButton` / `GlassIconButton`，raw `Text` 用 `d2d_session` 包裹。`app.rs` 里为它只保留了委托入口（`set_blank` / `pointer_*` / `on_wheel` / `render_frame` / `step` / `escape`）。
 
 ## 文件职责
 
 | 文件 | 约行数 | 职责 |
 | --- | ---: | --- |
-| `src/main.rs` | 125 | CLI 解析（`--shot`/`--dark`/`--page`/`--blank`/`--sheet`/`--details`/`--confirm`）；每显示器 DPI 感知与 COM 初始化；`--glass-worker` 捕获子进程入口；创建窗口与 `GlassEngine`；截图模式的“渲染暖帧 → 最终帧 `render_without_present` → `capture_after_present`（暂存 → present → 写 PNG）→ 清理退出”和正常模式的“ShowWindow → 计时器/消息循环 → 清理”编排 |
-| `src/host.rs` | 414 | **可复制宿主模板**：无边框 DComp 窗口创建、DWM 圆角/深色/关闭系统亚克力、`WM_NCCALCSIZE`/`WM_NCHITTEST`/`WM_GETMINMAXINFO`、标题栏拖动与 7px 缩放边框、最小尺寸、DPI/resize、`SetTimer` 帧定时器、`GetMessageW` 消息循环、全部鼠标（含 `WM_MOUSEWHEEL` → `AppState::on_wheel(x, y, delta)`，屏幕坐标转客户区 dp）/键盘/IME 消息转发、`render_now` / `render_without_present`、`SidebarLiquid::sync_window` / `handle_frame` 接线、截图与退出 |
-| `src/app.rs` | 920 | **示例应用**：`AppState`、命中测试与事件路由、页面布局、声明式渲染（硬表面 + glass 控件 + 弹层）、业务动作（添加/完成/筛选/清除/切页/主题/重置）；`on_wheel` 对普通页为空实现，`--blank` 时把事件与渲染委托给 `blank::BlankPage`；`render` 以 present 收尾，`render_without_present` 供截图路径使用 |
-| `src/blank.rs` | 263 | **`--blank` 空白最小模板页**：`BlankPage`（点击计数、滚轮缩放 0.5–2.0、hover/press）；`render` 画 page 层 raw 画布（网格 + 圆环 + `Text` 标题）→ `GlassContext::from_engine` → `GlassPanel`（`radius(22).padding(16)`）→ 闭包内 `d2d_session` 画文本 + `GlassButton::draw_with` + `GlassIconButton::draw_with(.radius(10).icon_size(16))`；命中矩形由 `BlankPage` 在渲染时记录 |
-| `preview.png` | - | 默认任务页截图（由 `--shot` 生成） |
+| `src/main.rs` | 152 | CLI 解析（`--shot`/`--dark`/`--page`/`--blank`/`--sheet`/`--details`/`--confirm`）；每显示器 DPI 感知与 COM 初始化；`--glass-worker` 捕获子进程入口；创建窗口与 `GlassEngine`；截图模式的“渲染暖帧 → 最终帧 `render_without_present` → `capture_after_present`（暂存 → present → 写 PNG）→ 清理退出”和正常模式的“ShowWindow → 计时器/消息循环 → 清理”编排 |
+| `src/host.rs` | 529 | **可复制宿主模板**：无边框 DComp 窗口创建、DWM 圆角/深色/关闭系统亚克力、`WM_NCCALCSIZE`/`WM_NCHITTEST`/`WM_GETMINMAXINFO`、标题栏拖动与 7px 缩放边框、最小尺寸、DPI/resize、`SetTimer` 帧定时器、`GetMessageW` 消息循环、全部鼠标（含 `WM_MOUSEWHEEL` → `AppState::on_wheel(x, y, delta)`，屏幕坐标转客户区 dp）/键盘/IME 消息转发、`render_now` / `render_without_present`、`SidebarLiquid::sync_window` / `handle_frame` 接线、截图与退出 |
+| `src/app.rs` | 1291 | **示例应用**：`AppState`、命中测试与事件路由、页面布局、声明式渲染（硬表面 + glass 控件 + 弹层）、业务动作（添加/完成/筛选/清除/切页/主题/重置）；`on_wheel` 对普通页为空实现，`--blank` 时把事件与渲染委托给 `blank::BlankPage`；`render` 以 present 收尾，`render_without_present` 供截图路径使用 |
+| `src/blank.rs` | 267 | **`--blank` 空白最小模板页**：`BlankPage`（点击计数、滚轮缩放 0.5–2.0、hover/press）；`render` 画 page 层 raw 画布（网格 + 圆环 + `Text` 标题）→ `GlassContext::from_engine` → `GlassPanel`（`radius(22).padding(16)`）→ 闭包内 `d2d_session` 画文本 + `GlassButton::draw_with` + `GlassIconButton::draw_with(.radius(10).icon_size(16))`；命中矩形由 `BlankPage` 在渲染时记录 |
+| `preview.png` | - | 默认任务页截图（由 `--shot` 生成；仓库内版本已无损压缩为 85 KB / RGB 1475×950，像素与原图逐一相同） |
 | `Cargo.toml` | - | 依赖仅使用 workspace 内的 `glass-core`、`glass-win`、`glass-ui` 与现有 `windows` 依赖 |
 
 复制到新项目时：保留 `main.rs` 的宿主编排和 `host.rs`，把 `app.rs` 换成自己的 `AppState` / `render` 即可；更推荐直接删掉任务清单业务、保留 `blank.rs`（或照它重写自己的页面模块）。`host.rs` 只通过 `AppState` 的公开方法交互：`set_viewport`、`set_active`、`pointer_down/move/up`、`on_wheel`、`escape`、`toggle_sidebar`、`submit_task`、`step(dt)`、`render(&mut engine)`、`input` / `new_task` / `dirty` 等。
@@ -85,7 +88,7 @@ cargo build -p glass-starter
 
 ## 未包含 / 已知边界
 
-- 没有通用 `View` trait、retained 视图树、自动 diff、`@State` 宏或环境值继承；`app.rs` 是“立即模式渲染 + 手写命中测试”的示例，不是框架。
+- **本模板自身**没有通用 `View` trait、retained 视图树、自动 diff、`@State` 宏或环境值继承；`app.rs` 是“立即模式渲染 + 手写命中测试”的示例，不是框架。**同仓 `glass-view` 提供声明式 retained 视图层**（`Element` 树 / `App::body` / `State/Binding` / 自动布局与命中 / `.alert` / `.action_sheet` / `.sheet` / `.popover` / `.menu` / UIA / 完整宿主），见 [docs/GLASSUI_DECLARATIVE.md](../../docs/GLASSUI_DECLARATIVE.md)；starter 不依赖它，新应用应优先选它。
 - 任务列表未包含滚动/虚拟化：超出卡片可见行数的任务会显示“还有 N 项未显示”，不会滚动；侧栏也没有注入额外的滚动目录内容。
 - 没有 demo 级高级效果：`SmoothGlassPopup` 多浮窗/右键菜单、Toast、命令面板、Inspector、日期/时间/颜色选择器、菜单栏、嵌套子菜单、图表等均未包含；`WM_SMOOTH_GLASS_FRAME` 的 `frame.other` 被直接忽略。
 - live-liquid 侧栏依赖库的捕获子进程（本 exe 以 `--glass-worker` 被库重新拉起）和系统 Magnification 支持；当捕获不可用或处于 `--shot` 模式时会自动退回实底侧栏（`engine.sidebar_liquid_ready == false`），期间 `SidebarLiquid` 仍按约定同步，不需要额外的应用代码分支。
@@ -97,22 +100,22 @@ cargo build -p glass-starter
 
 ## 验证记录
 
-在 `windows/` 目录执行并通过（第 5 轮前最终兼容修复后复验）：
+当前状态（2026-12-31，`windows/` 目录）：`cargo test --workspace --no-fail-fast` → **220 passed / 7 ignored / 0 failed**（含 `glass-view` 75 项；`glass-win` 的 1 个 GPU 探针与 6 个文档示例按设计 ignored）。
 
 ```powershell
+cargo test --workspace --no-fail-fast                              # 220 passed / 7 ignored / 0 failed
 cargo check --workspace --all-targets                              # exit 0
-cargo test -p glass-core -p glass-ui -p glass-win --lib --tests    # 全部通过（glass-win GPU 探针 1 个按设计 ignored）
-cargo build -p glass-demo -p glass-starter                         # exit 0
-.\target\debug\glass-starter.exe --shot ..\starter-smoke.png      # exit 0，默认任务页 1475×950，约 5.6 MB，画面正常
+cargo build -p glass-starter -p glass-demo -p glass-view-demo      # exit 0
+.\target\debug\glass-starter.exe --shot ..\starter-smoke.png      # exit 0，默认任务页 1475×950，PNG 约 5.6 MB（未压缩存储），画面正常
 .\target\debug\glass-starter.exe --shot ..\starter-sheet.png --sheet  # exit 0，Sheet 与内容闭包正常可见
 .\target\debug\glass-demo.exe --shot ..\demo-smoke.png             # exit 0，demo 冒烟截图 1280×800 正常
 ```
 
-另外验证过：`--page 1 --details`、`--dark --page 1`、`--sheet`、`--confirm` 的截图；以及真实显示窗口的运行模式（窗口标题正确并可响应、live-liquid 捕获 worker 子进程被拉起、发送 `WM_CLOSE` 后进程以退出码 0 正常结束且无残留子进程）。
+另外验证过：`--page 1 --details`、`--dark --page 1`、`--sheet`、`--confirm`、`--blank` 的截图；以及真实显示窗口的运行模式（窗口标题正确并可响应、live-liquid 捕获 worker 子进程被拉起、发送 `WM_CLOSE` 后进程以退出码 0 正常结束且无残留子进程）。
 
 ## 说明
 
 - `--shot` 在窗口未显示时先渲染并提交一帧暖帧，再渲染最终帧但不 present，由 `capture_after_present(path, false)` 先把当前 backbuffer 拷入 staging、再 present、再写 PNG。这样 PNG 一定是最后渲染的那一帧（`DXGI_SWAP_EFFECT_FLIP_DISCARD` 下 `capture_png` 若在 present 之后调用会读到翻转回收的旧缓冲）。此时 `SidebarLiquid` 不参与，侧栏是实底版本；只有在真实运行模式才会尝试 live-liquid 覆盖层。
-- 本机 125% 缩放下默认窗口截图为 1475×950 px（1180×760 dp），PNG 约 5.6 MB。
+- 本机 125% 缩放下默认窗口截图为 1475×950 px（1180×760 dp），`--shot` 写出的 PNG 约 5.6 MB（引擎 `png.rs` 使用未压缩 DEFLATE 存储块；仓库内 `preview.png` 已另行无损压缩为 85 KB，RGB 像素与原图逐一相同）。
 - 新增本 crate 后 `windows/Cargo.lock` 自动多出一条 `glass-starter` 包记录；没有引入 workspace 之外的新依赖。
-- 当前只支持单窗口单页面宿主；如果需要多个窗口，请为每个窗口各自创建 `GlassEngine` 与 `Host`（静态宿主指针目前是单例，需改成按 `HWND` 索引）。
+- 当前只支持单窗口单页面宿主；如果需要多个窗口，请为每个窗口各自创建 `GlassEngine` 与 `Host`（静态宿主指针目前是单例，需改成按 `HWND` 索引）；多窗口 / 声明式场景可直接评估 `glass-view`。

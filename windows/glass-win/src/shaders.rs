@@ -153,7 +153,9 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
 
 /// Verbatim HLSL port of `AppleGlass-17/webroot/glass-preview.js` highlight (高光)
 /// and side-darkening (两侧压黑) optical functions — exact constants & math.
-const APPLE_GLASS_EDGE_HELPERS: &str = r#"
+/// Shared verbatim with the Smooth-U liquid glass fragment shader in `smooth_liquid::gpu`
+/// (single source of truth).
+pub(crate) const NATIVE_GLASS_FIELD_HLSL: &str = r#"
 float2 nativeGlassSafeNormal(float2 v) {
     return v / max(length(v), 0.000001);
 }
@@ -310,7 +312,10 @@ float4 nativeVibrantColorMatrix(float4 mask, float4 sampledBackdrop) {
     return result;
 }
 
-// Verbatim Smooth-U Snell meniscus refraction & Apple iOS 26 neutral chromatic dispersion.
+"#;
+
+/// Smooth-U meniscus refraction & neutral chromatic aberration helpers (native lens shaders).
+const SMOOTH_OPTICS_HELPERS: &str = r#"// Verbatim Smooth-U Snell meniscus refraction & Apple iOS 26 neutral chromatic dispersion.
 float smoothMeniscusDeflect(float u, float ior) {
     float sinA = clamp((1.0 - u) * 0.78, 0.0, 0.78);
     float cosA = sqrt(max(1.0 - sinA * sinA, 0.08));
@@ -364,7 +369,7 @@ cbuffer GlassLensCB : register(b0) {{
     float4 opacity;     // overall_opacity (0..1), pad, pad, pad
 }};
 {SDF_HELPERS}
-{APPLE_GLASS_EDGE_HELPERS}
+{NATIVE_GLASS_FIELD_HLSL}{SMOOTH_OPTICS_HELPERS}
 float4 evalTex(float2 px) {{
     float2 uv = clamp(px * texInfo.zw, float2(0.0005, 0.0005), float2(0.9995, 0.9995));
     return backdropTex.SampleLevel(linSamp, uv, 0);
@@ -687,7 +692,7 @@ cbuffer GlassUnionCB : register(b0) {{
     float4 opacity;      // overall_opacity (0..1), pad, pad, pad
 }};
 {SDF_HELPERS}
-{APPLE_GLASS_EDGE_HELPERS}
+{NATIVE_GLASS_FIELD_HLSL}{SMOOTH_OPTICS_HELPERS}
 float smin(float a, float b, float k) {{
     if (k <= 0.01) return min(a, b);
     float h = max(k - abs(a - b), 0.0) / k;
@@ -1032,3 +1037,30 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
     return float4(rgb * fade, fade);
 }
 "#;
+
+
+#[cfg(test)]
+mod shared_hlsl_tests {
+    use super::{NATIVE_GLASS_FIELD_HLSL, SMOOTH_OPTICS_HELPERS};
+
+    fn fnv1a64(data: &[u8]) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for &b in data {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+
+    /// The shared AppleGlass-17 field helpers must stay byte-identical to the pre-dedup copy
+    /// embedded in the lens/stroke/shadow/union shaders (FNV-1a of the 8885-byte HLSL text).
+    #[test]
+    fn shared_field_helpers_match_the_pre_dedup_text() {
+        let joined = format!("{NATIVE_GLASS_FIELD_HLSL}{SMOOTH_OPTICS_HELPERS}");
+        assert_eq!(joined.len(), 8885);
+        assert_eq!(fnv1a64(joined.as_bytes()), 0xc661_19f0_9c5c_d985);
+        // The block lives in exactly one place: the shared constant below the SDF helpers.
+        assert_eq!(NATIVE_GLASS_FIELD_HLSL.matches("float3 nativeGlassRoundedField").count(), 1);
+        assert_eq!(NATIVE_GLASS_FIELD_HLSL.matches("nativeVibrantColorMatrix").count(), 1);
+    }
+}

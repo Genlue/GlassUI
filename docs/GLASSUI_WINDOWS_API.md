@@ -1,8 +1,8 @@
-# GlassUI Windows API 契约（声明式宿主指南）
+# GlassUI Windows API 契约（立即模式层：`glass-core` / `glass-win` / `glass-ui`）
 
+> **声明式视图层（retained 树 / 状态绑定 / 自动布局 / 自动命中 / 动画 / 宿主）见 [docs/GLASSUI_DECLARATIVE.md](GLASSUI_DECLARATIVE.md)（`windows/glass-view` + `glass-view-demo`）**；新应用首选 `glass-view`，本文档是它所依赖的立即模式底层（`glass-ui` 组件 / `glass-win` 渲染引擎）API 契约。
 > 适用于 `windows/glass-core`、`glass-win`、`glass-ui`。本文档记录**实际公开接口**、固有尺寸、状态机、阶段约束、最小示例与已知边界，不再只是 SwiftUI ↔ 组件名映射。
-> **声明式视图层（retained 树 / 状态绑定 / 自动布局 / 自动命中 / 动画 / 宿主）见 [docs/GLASSUI_DECLARATIVE.md](GLASSUI_DECLARATIVE.md)（`windows/glass-view` + `glass-view-demo`）**；本文档的组件阶段与命中几何仍适用。
-> 基于 2026-12-31 的 Windows 工作树。历史 demo 中仍有低层 `GlassX::draw(..., progress, press_t)` 调用；它们是兼容入口，新代码优先使用本文档的 state / host / options API。
+> 基于 2026-12-31 的 Windows 工作树（瘦身/去重后）。历史 demo 中仍有低层 `GlassX::draw(..., progress, press_t)` 调用；它们是兼容入口，新代码优先使用本文档的 state / host / options API。
 
 ## 1. 快速接入
 
@@ -382,24 +382,27 @@ cargo build -p glass-demo
 .\target\debug\glass-demo.exe --shot ..\audit-smoke.png --page 1
 ```
 
-已覆盖的自动化测试：ChromeMetrics 几何（含 with_history_nav）、D2D 阶段状态机（offscreen 拒绝切换 + backbuffer 嵌套计数 + blur_pass 录制期拒绝）、侧栏选项/布局、状态隐式弹簧（含 Overlay/CheckboxState）、滚动/惯性/可见行、FocusChain 键盘路由、InputSession 字符/按键/VK 映射/IME 结束、Sheet/Popover 选项与几何及内容阈值、IconPath 填充/描边、FontWeight 映射、Text 默认值与 builder、Toolbar 槽位、公共声明式 API 集成测试。最近一次验证（Round 2 反馈回流后的合并树）：glass-core 15、glass-ui 单测 77 + 集成 1、glass-win 5（另 1 个需 GPU 的 ignored）；`cargo build -p glass-demo -p glass-starter` 与 demo/starter `--shot` 均退出码 0。
+已覆盖的自动化测试：ChromeMetrics 几何（含 with_history_nav）、D2D 阶段状态机（offscreen 拒绝切换 + backbuffer 嵌套计数 + blur_pass 录制期拒绝）、侧栏选项/布局、状态隐式弹簧（含 Overlay/CheckboxState）、滚动/惯性/可见行、FocusChain 键盘路由、InputSession 字符/按键/VK 映射/IME 结束、Sheet/Popover 选项与几何及内容阈值、IconPath 填充/描边、FontWeight 映射、Text 默认值与 builder、Toolbar 槽位、公共声明式 API 集成测试、模糊金字塔 scissor 与 clip 栈交互（`clip_tests` 5 项）、HLSL 共享段字节一致性（2 项）。当前实测（`cargo test --workspace --no-fail-fast`，见 §15.7 末尾）：glass-core **21**、glass-ui 单测 **110** + 集成 1 + doctest 1（4 ignored）、glass-win **12**（另 1 个需 GPU 的 ignored）、glass-view 75（8 单元 + 22 declarative + 5 finalizer + 17 interaction + 14 limits + 8 polish + 1 uia，另 2 个 doctest ignored），合计 **220 passed / 7 ignored / 0 failed**；`cargo build -p glass-demo -p glass-starter -p glass-view-demo` 与 demo/starter `--shot` 均退出码 0。
 
-**仍然是立即模式渲染内核，不是完整 SwiftUI runtime**：没有通用 `View` trait / retained tree / 自动 diff / `@State` 声明宏 / 环境值继承；`GlassContext` 仍是显式传参；布局只提供数学容器，不自动随视图树重排；只有 Toggle/Slider/Segmented/Disclosure/Overlay/Checkbox 六类状态对象内置隐式动画（后两类尚未绑定到各自 draw），更多控件仍需宿主用 `PressFeedback`/`SpringValue` 驱动。demo 仍保留大量低层 draw 调用与局部布局代码，尚未展示完整迁移后的极简宿主。
+**当前为两层架构**（2026-12-31）：
+
+- **立即模式底层（本文档主体）**：`glass-core` + `glass-win` + `glass-ui`。`glass-ui` 是立即模式组件库：`GlassContext` 仍由调用方显式传参，布局只提供数学容器（`StackBuilder` 等）不自动随视图树重排；控件由宿主手写命中与事件路由；只有 Toggle/Slider/Segmented/Disclosure/Overlay/Checkbox 六类状态对象内置隐式动画（后两类尚未绑定到各自 draw）。这一层**没有**通用 `View` trait 或 retained 树——它们属于下一层；`glass-demo` 仍是保留大量低层 draw 调用与局部布局代码的调试陈列馆。
+- **声明式视图层**（[docs/GLASSUI_DECLARATIVE.md](GLASSUI_DECLARATIVE.md)）：`glass-view` 提供 retained `Element` 树、`App::body`、`State/Binding` 驱动的 keyed diff、自动布局 / 命中 / 动画 / 焦点 / 文本输入与 IME、内置 `.alert` / `.action_sheet` / `.sheet` / `.popover` / `.menu` / `.toast` / `.tooltip` 与 UIA provider，`glass_view::host` 提供完整 Win32 宿主；`glass-view-demo` 是声明式示例。新应用首选 `glass-view`；需要直接控制 D3D/D2D 阶段或复用既有立即模式组件时使用本文档 API。
 
 跨端总映射见 [GLASSUI_SWIFTUI27.md](GLASSUI_SWIFTUI27.md)；光学与角色 token 见 `glass-core/src/tokens.rs`、`theme.rs`。
 
 ## 11. GlassUI Starter 宿主模板
 
-`windows/glass-starter` 是一个可直接运行的桌面宿主模板（不是完整 App 框架）：
+`windows/glass-starter` 是一个可直接运行的桌面宿主模板，定位为**立即模式模板 / 学习参考**（不是完整 App 框架，也不是新应用的默认起点；新应用首选声明式 `glass-view`，见 [GLASSUI_DECLARATIVE.md](GLASSUI_DECLARATIVE.md)）：
 
-- `src/main.rs`（约 125 行）：CLI 参数（`--shot/--dark/--page/--blank/--details/--sheet/--confirm`）、窗口类注册、启动宿主；`--blank` 切到空白最小模板页。
-- `src/host.rs`（约 414 行）：无边框 DComp 窗口、DWM 圆角、`WM_NCCALCSIZE/WM_NCHITTEST/WM_GETMINMAXINFO`、`WM_SIZE/WM_DPICHANGED`、8ms 定时器 + 消息循环、鼠标（含 `WM_MOUSEWHEEL` → `AppState::on_wheel(x, y, delta)`，屏幕坐标转客户区 dp）/键盘/IME 转发、`SidebarLiquid` 同步与帧处理、`shutdown_glass_runtime` 清理。
-- `src/app.rs`（约 920 行）：任务清单/偏好两页真实业务；使用 `ChromeMetrics`、`GlassSidebar`、`SidebarLiquid`、四种状态对象、`GlassButton::draw_with/ButtonOptions`、`GlassSheet::draw_with`、`GlassConfirmationDialog`、`InputSession`、`GlassTextField`、`Text`/`truncate_text`；`--blank` 时把绘制/输入委托给 `blank::BlankPage`；`on_wheel(x, y, delta)` 对普通页为空实现。
-- `src/blank.rs`（约 263 行）：`--blank` 空白最小模板页 —— page 层 raw 画布（网格 + 随滚轮缩放的圆环）+ `GlassContext::from_engine` + 一个 `GlassPanel` + `GlassButton` / 圆角方形 `GlassIconButton`；复制它作为“画布 + 浮层”类应用的起点。
+- `src/main.rs`（约 152 行）：CLI 参数（`--shot/--dark/--page/--blank/--details/--sheet/--confirm`）、窗口类注册、启动宿主；`--blank` 切到空白最小模板页。
+- `src/host.rs`（约 529 行）：无边框 DComp 窗口、DWM 圆角、`WM_NCCALCSIZE/WM_NCHITTEST/WM_GETMINMAXINFO`、`WM_SIZE/WM_DPICHANGED`、8ms 定时器 + 消息循环、鼠标（含 `WM_MOUSEWHEEL` → `AppState::on_wheel(x, y, delta)`，屏幕坐标转客户区 dp）/键盘/IME 转发、`SidebarLiquid` 同步与帧处理、`shutdown_glass_runtime` 清理。
+- `src/app.rs`（约 1291 行）：任务清单/偏好两页真实业务；使用 `ChromeMetrics`、`GlassSidebar`、`SidebarLiquid`、四种状态对象、`GlassButton::draw_with/ButtonOptions`、`GlassSheet::draw_with`、`GlassConfirmationDialog`、`InputSession`、`GlassTextField`、`Text`/`truncate_text`；`--blank` 时把绘制/输入委托给 `blank::BlankPage`；`on_wheel(x, y, delta)` 对普通页为空实现。
+- `src/blank.rs`（约 267 行）：`--blank` 空白最小模板页 —— page 层 raw 画布（网格 + 随滚轮缩放的圆环）+ `GlassContext::from_engine` + 一个 `GlassPanel` + `GlassButton` / 圆角方形 `GlassIconButton`；复制它作为“画布 + 浮层”类应用的起点。
 - `README.md` 说明运行方式与未覆盖边界：无滚动任务列表、无多浮窗/右键菜单/Toast/Inspector/日期时间颜色选择器、无托盘/持久化/无障碍/触摸、布局为固定 dp 坐标非视图树、单窗口单例宿主指针。
 - **`page_context()` 的用途**：`app.rs` 里的 `page_context()` 是**手填九个字段的 page 层 raw 绘制专用上下文**（仅在 `begin_d2d(Some(&pool.page), ...)` 录制期间给 `draw_hard_content` / `draw_sidebar` 的 raw `Text`/`fill_*` 提供颜色与占位 backdrop，不触发任何 blur）；它不是给玻璃控件用的。玻璃阶段一律用 `GlassContext::from_engine(engine, &theme, is_dark, accent)`（自动完成 Chrome 角色模糊），不要在业务代码里手填 `GlassContext`。
 - 验证命令（windows 下）：`cargo check -p glass-starter`、`cargo build -p glass-starter`、`target\debug\glass-starter.exe --shot ..\starter-smoke.png`、`target\debug\glass-starter.exe --shot ..\starter-blank.png --blank`。真实运行模式可拉起 live-liquid worker，并可用附带截图参数检查任务页/偏好页/空白页/Sheet/确认框。
-- 模板体积说明：宿主 `main.rs + host.rs` 约 539 行；加示例业务 `app.rs` 与 `blank.rs` 共约 1722 行。集成时通常只需保留 `host.rs`（以及新应用的页面模块），替换 `app.rs` / `blank.rs` 即可。
+- 模板体积说明：宿主 `main.rs + host.rs` 约 681 行（152 + 529）；加示例业务 `app.rs`（1291）与 `blank.rs`（267）共 2239 行。集成时通常只需保留 `host.rs`（以及新应用的页面模块），替换 `app.rs` / `blank.rs` 即可。
 
 ## 12. 通用组合能力增补（Round 2 反馈回流）
 
@@ -456,7 +459,7 @@ let frame = GlassPopover::draw_with_content_placed(
 - `SearchFieldFrame { field, clear, clear_enabled }` 与 `GlassSearchField::draw_frame(engine, ctx, rect, state, placeholder, focused, hovered) -> SearchFieldFrame`：value 为空时 `clear_enabled=false`；`frame.handle_clear_click(&mut state, px, py) -> bool` 只会在 enabled 且命中时清空文本，重复调用安全。旧 `draw` 保留。
 - `ScrollViewState::{scrollbar_hit(viewport, px, py), begin_scrollbar_drag(viewport, py), drag_scrollbar(py), end_scrollbar_drag()}`：滚动条 thumb 拖拽 1:1、空白轨道翻页 85%（至少 120dp）、无 fling；与内容拖拽互斥。
 
-最近一次验证：glass-core 15 passed；glass-ui 单测 77 + 集成 1 passed；glass-win 5 passed + 1 个 GPU ignored；`cargo build -p glass-demo -p glass-starter` 与 demo/starter `--shot` 均退出码 0。（历史记录，最新数字见 §15 末尾。）
+Round 2 阶段验证（历史归档；当前数字见 §15.7 末尾）：glass-core 15 passed；glass-ui 单测 77 + 集成 1 passed；glass-win 5 passed + 1 个 GPU ignored；`cargo build -p glass-demo -p glass-starter` 与 demo/starter `--shot` 均退出码 0。
 
 ## 13. 面板批处理、圆角裁剪、文本增强与命中表（Round 3 反馈回流）
 
@@ -497,7 +500,7 @@ Text::new("清水河校区").size(16.0).weight(FontWeight::Bold)
 - `HitMap<T: Copy>`：`new/clear/push(rect, id)/hit(x, y) -> Option<T>/remove(id) where T: PartialEq/retain(fn)/len/is_empty`。后 push 的区域优先命中（适合模态/浮层在上）；零/负面积与 NaN 区域不命中；`Rect::contains` 语义（含右下边界）。
 - 新增内置图标：`Icon::{Map, Location, Briefcase, Pin, Bus, Bag, Cloud, Compass}`。
 
-最近一次验证：glass-core 15；glass-ui 单测 89 + 集成 1；glass-win 5 + 1 ignored；demo/starter `--shot` 退出码 0。（历史记录，最新数字见 §15 末尾。）
+Round 3 阶段验证（历史归档；当前数字见 §15.7 末尾）：glass-core 15；glass-ui 单测 89 + 集成 1；glass-win 5 + 1 ignored；demo/starter `--shot` 退出码 0。
 
 ## 14. 第 4 轮反馈后的最终通用增补（冻结前）
 
@@ -524,7 +527,7 @@ GlassTooltip::draw_placed(engine, &ctx, anchor_x, anchor_y, "导出为 SVG", opa
 - `ButtonOptions` 新增 `disabled_opacity: f32`（默认 0.42）与 `hide_when_disabled: bool`（默认 false）及 builder。`GlassButton::draw_with` 在禁用且未隐藏时以 `opacity * disabled_opacity` 弱化绘制，返回 `hovered=false/pressed=false`；`hide_when_disabled(true)` 才保持旧跳过。
 - Starter 结构更新（Round 3 之后的行数见 §11 与 §15.6）：`--shot` 采用可信单帧流程；`--blank` 空白模板页与 `WM_MOUSEWHEEL` 转发见 §15。
 
-最近一次验证（冻结前）：glass-core 21 passed；glass-ui 单测 95 + 集成 1 passed；glass-win 5 passed + 1 GPU ignored；共 122 passed / 1 ignored / 0 failed；demo、starter（含 `--sheet`）`--shot` 退出码 0。（历史记录，最新数字见 §15 末尾。）
+Round 4 阶段验证（历史归档；当前数字见 §15.7 末尾）：glass-core 21 passed；glass-ui 单测 95 + 集成 1 passed；glass-win 5 passed + 1 GPU ignored；共 122 passed / 1 ignored / 0 failed；demo、starter（含 `--sheet`）`--shot` 退出码 0。
 
 ## 15. 第 5 轮反馈修复（Round3_components 命中几何 / 卡片组合 / 按钮定制 / 模板）
 
@@ -650,9 +653,9 @@ cd windows
 ```
 
 - `host.rs` 的 `wnd_proc` 新增 `WM_MOUSEWHEEL`：`delta = ((wparam >> 16) as i16) as f32 / 120.0`，`lParam` 是屏幕坐标，经 `ScreenToClient` + `dpi_scale` 转成客户区 dp 后调用 `AppState::on_wheel(x, y, delta)`（`app.rs` 中默认空实现，不影响任务清单/偏好页；`--blank` 页用它做画布缩放）。
-- `--blank` 进入 `src/blank.rs`（约 263 行）的 `BlankPage`：page 层 raw 画布（细网格 + 随滚轮缩放的强调色圆环）→ `blit_to_backbuffer` → `GlassContext::from_engine` → `GlassPanel`（`radius(22.0).padding(16.0)`）；面板闭包内 `d2d_session` 画 `Text`，直接调用 `GlassButton::draw_with` 与圆角方形 `GlassIconButton::draw_with(.radius(10.0).icon_size(16.0))`。`AppState::set_blank()` 之后所有指针/滚轮/渲染都委托给 `BlankPage`，普通页逻辑不变。
+- `--blank` 进入 `src/blank.rs`（约 267 行）的 `BlankPage`：page 层 raw 画布（细网格 + 随滚轮缩放的强调色圆环）→ `blit_to_backbuffer` → `GlassContext::from_engine` → `GlassPanel`（`radius(22.0).padding(16.0)`）；面板闭包内 `d2d_session` 画 `Text`，直接调用 `GlassButton::draw_with` 与圆角方形 `GlassIconButton::draw_with(.radius(10.0).icon_size(16.0))`。`AppState::set_blank()` 之后所有指针/滚轮/渲染都委托给 `BlankPage`，普通页逻辑不变。
 - `page_context()` 是 page 层 raw 绘制专用手填上下文，玻璃阶段请用 `GlassContext::from_engine`（§11 已说明）。
-- 行数（`wc -l`）：`main.rs` 125、`host.rs` 414、`app.rs` 920、`blank.rs` 263（合计 1722）；`glass-starter/README.md` 已同步参数表、文件职责与 `--blank` 示例。
+- 行数（`wc -l`）：`main.rs` 152、`host.rs` 529、`app.rs` 1291、`blank.rs` 267（合计 2239）；`glass-starter/README.md` 已同步参数表、文件职责与 `--blank` 示例。
 
 ### 15.7 本轮未实现 / 遗留边界
 
@@ -663,4 +666,4 @@ cd windows
 - `ToggleState/SegmentedState/GlassSearchField/GlassPicker/GlassToast` 的 draw 仍不统一返回 `Response/Frame`（搜索框/分段/选择器已提供上述纯几何函数作为过渡）。
 - `TextInputState::hit_test_click` 仍硬依赖 `&GlassEngine`（DirectWrite 文本测量），未提供引擎无关的点击定位入口（如 `GlassSearchField::click_caret(&mut state, frame, x)`）：指针路由层需能拿到并透传引擎；无引擎时只能聚焦、不能定位光标；无 GPU 的合成自检覆盖不了点击定位（见 §15.1）。`SearchFieldFrame::text()` 的命名歧义已通过新增 `content_rect()`（`text()` 保留为别名）解决，不再列为遗留项。
 
-本轮验证（windows 下）：`cargo test --workspace --no-fail-fast` → 全部通过，**135 passed / 5 ignored / 0 failed**（含本轮新增的 12 个纯函数/几何用例）；`cargo build -p glass-starter -p glass-demo -p glass-ui` 成功；starter `--shot`（默认页、`--blank`、`--blank --dark`）退出码 0；回归工程 `Test\Round3_components\maps-components` `cargo build` 成功、`--selftest` 32 项全 PASS（新 API 复验后 32/32）、`--shot` 退出码 0。
+本轮验证（windows 下，2026-12-31 当前实测）：`cargo test --workspace --no-fail-fast` → 全部通过，**220 passed / 7 ignored / 0 failed**（其中 glass-core 21、glass-ui 110 + 集成 1 + doctest 1、glass-win 12 + 1 ignored、glass-view 75 + 2 doctest ignored；含本轮新增的 12 个纯函数/几何用例，以及 2026-12-31 瘦身阶段新增的 `glass-win` scissor 回归 2 项与 HLSL 字节一致性 2 项）；`cargo build -p glass-starter -p glass-demo -p glass-view-demo` 成功；starter `--shot`（默认页、`--blank`、`--blank --dark`）退出码 0；回归工程 `Test\Round3_components\maps-components` `cargo build` 成功、`--selftest` 32 项全 PASS（新 API 复验后 32/32）、`--shot` 退出码 0。

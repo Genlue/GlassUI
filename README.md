@@ -4,7 +4,7 @@ Native **Windows D3D11/HLSL (`windows/`) × Android/KMP AGSL (`android/`) × mac
 
 - 双端对齐与使用指南：[docs/GLASSUI_SWIFTUI27.md](docs/GLASSUI_SWIFTUI27.md)
 - Windows API 契约（签名/固有尺寸/阶段约束/最小示例）：[docs/GLASSUI_WINDOWS_API.md](docs/GLASSUI_WINDOWS_API.md)
-- **Windows 声明式视图层（`glass-view`：状态 → UI，自动布局/命中/动画/宿主）：[docs/GLASSUI_DECLARATIVE.md](docs/GLASSUI_DECLARATIVE.md)**（demo：`cargo run -p glass-view-demo`，截图 `cargo run -p glass-view-demo -- --shot ..\glass-view-default.png`）
+- **Windows 声明式视图层（`glass-view`：状态 → UI，自动布局/命中/动画/宿主）：[docs/GLASSUI_DECLARATIVE.md](docs/GLASSUI_DECLARATIVE.md)**（demo：`cargo run -p glass-view-demo`，截图 `cargo run -p glass-view-demo -- --shot ..\glass-view-default.png`；`--shot` 产物写到仓库根但已被 `.gitignore` 忽略，仓库不存放截图）
 - 跨端契约与 macOS SwiftUI 27 规范：[SWIFTUI27_MAPPING.md](SWIFTUI27_MAPPING.md)
 
 ---
@@ -14,12 +14,13 @@ Native **Windows D3D11/HLSL (`windows/`) × Android/KMP AGSL (`android/`) × mac
 ```text
 GlassUI/
 ├── windows/               # Windows 端（纯 Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL）
+│   ├── glass-starter/     # 立即模式宿主模板 / 学习参考（新应用首选 glass-view）
 │   ├── glass-core/        # 共享 Token、主题契约、弹簧物理与布局数学
 │   ├── glass-win/         # 渲染引擎、HLSL 着色器与 SmoothGlassPopup
-│   ├── glass-ui/          # Windows SwiftUI 27 组件库
+│   ├── glass-ui/          # Windows SwiftUI 27 立即模式组件库
 │   ├── glass-demo/        # Windows 示例与 --shot 无头截图工具
 │   ├── glass-view/        # 声明式视图层（retained 树 / 状态绑定 / 自动布局 / 命中 / 动画 / 宿主）
-│   └── glass-view-demo/   # 声明式 demo（`cargo run -p glass-view-demo -- --shot ..\glass-view-default.png`）
+│   └── glass-view-demo/   # 声明式 demo（`cargo run -p glass-view-demo -- --shot ..\glass-view-default.png`，截图产物已被 `.gitignore` 忽略）
 ├── android/               # Android / KMP 端（完整可独立构建 Gradle 工程）
 │   ├── glassui-material/  # LiquidGlass、12 角色生成表、AppleGlass-17 圆角与 AGSL/SkSL 着色器
 │   ├── glassui-blur/      # Backdrop、liquidVibrancyBlur、全分辨率 frostedBackdropBlur
