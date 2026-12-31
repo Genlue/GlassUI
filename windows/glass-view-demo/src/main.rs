@@ -1,7 +1,14 @@
-//! Declarative demo app: tasks sidebar (glass panel) + overview cards.
+//! Declarative demo app: standard window shell (docked high-concentration glass sidebar +
+//! macOS 27 chrome) with the task demo in the detail column.
 //!
 //! Everything below is pure `state -> Element` description. There is no manual `Rect`,
 //! no `layout()`, no `hit_test`, no `pointer_down`, no `begin_d2d` / `present`.
+//!
+//! Structure:
+//! - `window_shell(SidebarSpec, detail)`: docked full-height sidebar (traffic lights +
+//!   sidebar toggle capsule + navigation rows + footer) on the left, detail on the right.
+//! - Detail: a 52dp titlebar row + a control card (search / toggle / slider / segmented /
+//!   quick-add / keyed task list in a `scroll_view`) and the overview cards.
 
 use glass_view::host::{launch, AppOptions};
 use glass_view::prelude::*;
@@ -52,7 +59,7 @@ impl App for DemoApp {
     fn new(cx: &mut AppCx) -> Self {
         let preset = cx.arg_value("--preset").unwrap_or("").to_string();
         let active = preset == "active";
-        let app = Self {
+        Self {
             tasks: cx.use_state(|| seed(if active { &[2] } else { &[] })),
             draft: cx.use_state(|| {
                 if active {
@@ -67,11 +74,10 @@ impl App for DemoApp {
             priority: cx.use_state(|| if active { 0.78 } else { 0.5 }),
             hover_hint: cx.use_state(|| preset == "hover"),
             next_id: cx.use_state(|| 5),
-        };
-        app
+        }
     }
 
-    fn body(&mut self, _cx: &mut Cx) -> Element {
+    fn body(&mut self, cx: &mut Cx) -> Element {
         let tasks = self.tasks.get();
         let query = self.query.get().to_lowercase();
         let filter = self.filter.get();
@@ -157,7 +163,33 @@ impl App for DemoApp {
             move || only.update(|v| *v = !*v)
         };
 
-        // ---- sidebar rows (keyed list) ----
+        // ---- sidebar navigation rows (each selects a filter; pill springs to the active row)
+        let nav = |target: usize| {
+            let filter = self.filter.clone();
+            let only_open = self.only_open.clone();
+            move || {
+                filter.set(target);
+                only_open.set(false);
+            }
+        };
+        let active_nav = if only_open {
+            1
+        } else {
+            match filter {
+                2 => 2,
+                1 => 1,
+                _ => 0,
+            }
+        };
+        let sidebar = SidebarSpec::new("任务")
+            .section_title("导航")
+            .item(SidebarItem::new(Icon::Grid, "全部任务").badge(total).on_select(nav(0)))
+            .item(SidebarItem::new(Icon::Sliders, "进行中").badge(open_count).on_select(nav(1)))
+            .item(SidebarItem::new(Icon::Check, "已完成").badge(done_count).on_select(nav(2)))
+            .active(active_nav)
+            .footer("glass-view-demo", "window_shell · 贴边浓玻璃侧栏");
+
+        // ---- task rows (keyed list) ----
         let rows: Vec<Element> = visible
             .iter()
             .map(|task| {
@@ -204,17 +236,28 @@ impl App for DemoApp {
             || vstack(rows).spacing(5.0),
         );
 
-        let sidebar = panel(
+        // ---- detail: titlebar row (52dp, same centerline as the sidebar chrome) ----
+        // Collapsed sidebar: the traffic lights + toggle capsule move to the window's top-left
+        // corner (x ≤ 124dp), so the title shifts right to clear them (`Cx::sidebar_collapsed`
+        // re-runs `body` on every toggle).
+        let chrome_inset = if cx.sidebar_collapsed() { 124.0 } else { 0.0 };
+        let titlebar = hstack(vec![
+            rectangle().width(6.0 + chrome_inset).height(1.0), // 16dp inset (shapes are not interactive)
+            text("任务").font_size(16.0).font_weight(FontWeight::SemiBold),
+            text("· state → Element → 自动布局 / 命中 / 动画 / 渲染")
+                .font_size(11.5)
+                .fg(MUTED),
+            spacer(),
+            text(format!("{done_count}/{total} 完成")).font_size(11.5).fg(MUTED),
+        ])
+        .height(52.0)
+        .padding(10.0)
+        .align(Align::Center)
+        .spacing(8.0);
+
+        // ---- detail left column: the task controls (a floating card inside the detail) ----
+        let controls = card(
             vstack(vec![
-                hstack(vec![
-                    icon(Icon::Layers).icon_size(20.0).fg(ACCENT),
-                    text("任务").font_size(20.0).font_weight(FontWeight::Bold),
-                    spacer(),
-                    text(format!("{done_count}/{total} 完成"))
-                        .font_size(11.5)
-                        .fg(MUTED),
-                ])
-                .align(Align::Center),
                 search_field(self.query.clone())
                     .placeholder("搜索任务…")
                     .key("search"),
@@ -244,9 +287,8 @@ impl App for DemoApp {
                 text(format!("任务列表 · {} 项", visible.len()))
                     .font_size(11.5)
                     .fg(MUTED),
-                // The task list lives in a scroll view: it fills the remaining sidebar
-                // height, clips rows to the viewport and shows an overlay thumb as soon as
-                // the rows overflow (wheel / thumb drag scroll it).
+                // The task list lives in a scroll view: it fills the remaining column height,
+                // clips rows to the viewport and shows an overlay thumb once they overflow.
                 scroll_view(list.key("task-list"))
                     .key("task-list-scroll")
                     .flex(1.0),
@@ -266,12 +308,11 @@ impl App for DemoApp {
             ])
             .spacing(11.0),
         )
-        .key("sidebar")
-        .role(GlassSurfaceRole::Sidebar)
-        .padding(18.0)
-        .width(392.0);
+        .key("controls")
+        .padding(16.0)
+        .width(340.0);
 
-        // ---- right column ----
+        // ---- detail right column: overview cards ----
         let stat = |label: &str, value: usize, color: ColorF| {
             vstack(vec![
                 text(value.to_string())
@@ -389,38 +430,28 @@ impl App for DemoApp {
         .key("tips")
         .padding(16.0);
 
-        let content = vstack(vec![overview, hint_card, tips, spacer()])
+        let right = vstack(vec![overview, hint_card, tips, spacer()])
             .spacing(14.0)
             .flex(1.0);
 
-        vstack(vec![
-            hstack(vec![
-                text("GlassUI Declarative")
-                    .font_size(13.0)
-                    .font_weight(FontWeight::SemiBold),
-                text("· state → Element → 自动布局 / 命中 / 动画 / 渲染")
-                    .font_size(11.5)
-                    .fg(MUTED),
-                spacer(),
-            ])
-            .height(24.0)
-            .align(Align::Center),
-            hstack(vec![sidebar, content])
-                .flex(1.0)
-                .spacing(18.0)
-                .align(Align::Stretch),
-        ])
-        .padding(22.0)
-        .spacing(14.0)
+        let columns = hstack(vec![controls, right])
+            .padding(14.0)
+            .spacing(16.0)
+            .align(Align::Stretch)
+            .flex(1.0);
+
+        let detail = vstack(vec![titlebar, columns]).spacing(0.0).flex(1.0);
+
+        window_shell(sidebar, detail)
     }
 }
 
 fn main() {
     launch::<DemoApp>(AppOptions {
         title: "GlassUI · Declarative".into(),
-        width: 1020.0,
-        height: 680.0,
-        min_width: 760.0,
+        width: 1080.0,
+        height: 700.0,
+        min_width: 820.0,
         min_height: 560.0,
         dark: false,
     });

@@ -4,7 +4,7 @@ Native **Windows D3D11/HLSL (`windows/`) × Android/KMP AGSL (`android/`) × mac
 
 - 双端对齐与使用指南：[docs/GLASSUI_SWIFTUI27.md](docs/GLASSUI_SWIFTUI27.md)
 - Windows API 契约（签名/固有尺寸/阶段约束/最小示例）：[docs/GLASSUI_WINDOWS_API.md](docs/GLASSUI_WINDOWS_API.md)
-- **Windows 声明式视图层（`glass-view`：状态 → UI，自动布局/命中/动画/宿主）：[docs/GLASSUI_DECLARATIVE.md](docs/GLASSUI_DECLARATIVE.md)**（demo：`cargo run -p glass-view-demo`，截图 `cargo run -p glass-view-demo -- --shot ..\glass-view-default.png`；`--shot` 产物写到仓库根但已被 `.gitignore` 忽略，仓库不存放截图）
+- **Windows 声明式视图层（`glass-view`：状态 → UI，自动布局/命中/动画/宿主）：[docs/GLASSUI_DECLARATIVE.md](docs/GLASSUI_DECLARATIVE.md)**（官方模板 = 标准窗口外壳 `window_shell`：贴窗口左缘通栏全高的**高浓度玻璃侧栏** + 顶部三色交通灯 / 侧栏切换胶囊 chrome + 右侧 detail；demo：`cargo run -p glass-view-demo --bin glass-view-demo`，截图 `cargo run -p glass-view-demo --bin glass-view-demo -- --shot ..\glass-view-default.png`；`--shot` 产物写到仓库根但已被 `.gitignore` 忽略，仓库不存放截图）
 - 跨端契约与 macOS SwiftUI 27 规范：[SWIFTUI27_MAPPING.md](SWIFTUI27_MAPPING.md)
 
 ---
@@ -14,13 +14,13 @@ Native **Windows D3D11/HLSL (`windows/`) × Android/KMP AGSL (`android/`) × mac
 ```text
 GlassUI/
 ├── windows/               # Windows 端（纯 Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL）
-│   ├── glass-starter/     # 官方声明式 starter 模板（glass-view；新应用从这里开始，只依赖 glass-view）
+│   ├── glass-starter/     # 官方声明式 starter 模板（glass-view；新应用从这里开始，只依赖 glass-view；标准窗口外壳 window_shell = 贴边通高高浓玻璃侧栏 + 交通灯/切换胶囊 chrome + detail）
 │   ├── glass-core/        # 共享 Token、主题契约、弹簧物理与布局数学
 │   ├── glass-win/         # 渲染引擎、HLSL 着色器与 SmoothGlassPopup
 │   ├── glass-ui/          # Windows SwiftUI 27 立即模式组件库
 │   ├── glass-demo/        # Windows 示例与 --shot 无头截图工具
 │   ├── glass-view/        # 声明式视图层（retained 树 / 状态绑定 / 自动布局 / 命中 / 动画 / 宿主）
-│   └── glass-view-demo/   # 声明式 demo（`cargo run -p glass-view-demo -- --shot ..\glass-view-default.png`，截图产物已被 `.gitignore` 忽略）
+│   └── glass-view-demo/   # 声明式 demo（主示例同为 window_shell 标准外壳；`cargo run -p glass-view-demo --bin glass-view-demo -- --shot ..\glass-view-default.png`，截图产物已被 `.gitignore` 忽略）
 ├── android/               # Android / KMP 端（完整可独立构建 Gradle 工程）
 │   ├── glassui-material/  # LiquidGlass、12 角色生成表、AppleGlass-17 圆角与 AGSL/SkSL 着色器
 │   ├── glassui-blur/      # Backdrop、liquidVibrancyBlur、全分辨率 frostedBackdropBlur
@@ -54,8 +54,8 @@ python tools/android_visual_regression.py --serial 127.0.0.1:16416
 
 ```powershell
 cd windows
-cargo run -p glass-starter                  # 官方声明式 starter（glass-view 模板：任务清单 / 偏好 / 空白模板三页）
-cargo run -p glass-view-demo                # 更完整的声明式示例集
+cargo run -p glass-starter                  # 官方声明式 starter（标准窗口外壳：贴边浓玻璃侧栏 + chrome；任务清单 / 偏好 / 空白模板三页）
+cargo run -p glass-view-demo --bin glass-view-demo   # 更完整的声明式示例集（主示例：标准外壳 + 任务控件卡片 / 概览卡片）
 cargo build --release
 .\target\release\glass-demo.exe
 ```

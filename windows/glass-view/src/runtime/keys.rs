@@ -127,6 +127,12 @@ impl Runtime {
         if self.app_on_key(key) {
             return;
         }
+        // Window shell default: Ctrl+B collapses / expands the docked sidebar (an app that
+        // wants the shortcut itself can consume it in `App::on_key` first).
+        if key.ctrl && !key.shift && key.letter() == Some('b') && self.shell_index().is_some() {
+            self.toggle_sidebar();
+            return;
+        }
         if key.is_escape() {
             if let Some(oi) = self.topmost_dismissible_overlay() {
                 self.dismiss_overlay(oi);

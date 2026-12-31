@@ -16,7 +16,8 @@
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::time::Instant;
 
-use glass_ui::{shutdown_glass_runtime, SidebarLiquid};
+use glass_core::Rect;
+use glass_ui::{shutdown_glass_runtime, smooth_liquid::WM_SMOOTH_GLASS_FRAME, SidebarLiquid};
 use glass_win::GlassEngine;
 use windows::core::{w, Result};
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -39,16 +40,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
     ShowWindow, TranslateMessage, CS_DBLCLKS, CS_HREDRAW, CS_VREDRAW, HTBOTTOM, HTBOTTOMLEFT,
     HTBOTTOMRIGHT, HTCAPTION, HTCLIENT, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, IDC_ARROW,
     MINMAXINFO, MSG, NCCALCSIZE_PARAMS, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SW_SHOW, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DPICHANGED,     WM_GETMINMAXINFO,
+    SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DPICHANGED,     WM_GETMINMAXINFO,
     WM_GETOBJECT, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION,
     WM_KEYDOWN, WM_LBUTTONDBLCLK,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCALCSIZE, WM_NCHITTEST, WM_SIZE,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MOVE, WM_NCCALCSIZE, WM_NCHITTEST, WM_SIZE,
     WM_TIMER,
     WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
     WS_THICKFRAME,
 };
 
-use crate::runtime::{App, Runtime, RuntimeOptions};
+use crate::runtime::{App, Runtime, RuntimeOptions, WindowAction};
 use crate::uia::UiaChild;
 
 const TIMER_ID: usize = 1;
@@ -245,6 +246,10 @@ struct Host {
     hwnd: HWND,
     last_frame: Instant,
     min_size: (f32, f32),
+    /// Live-liquid lens behind a `window_shell` docked sidebar (monitor capture + GpuLens).
+    sidebar_liquid: SidebarLiquid,
+    /// `--shot` mode: never spawn the capture worker, never execute window actions.
+    shot_mode: bool,
 }
 
 static HOST: AtomicIsize = AtomicIsize::new(0);
@@ -337,6 +342,8 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
         hwnd,
         last_frame: Instant::now(),
         min_size: (options.min_width, options.min_height),
+        sidebar_liquid: SidebarLiquid::new(),
+        shot_mode: cli.shot.is_some(),
     });
     install_host(&mut host_box);
 
@@ -414,10 +421,11 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
         let Host {
             ref mut engine,
             ref mut runtime,
+            ref mut sidebar_liquid,
             ..
         } = *host_box;
         let _ = runtime;
-        shutdown_glass_runtime(engine, &mut SidebarLiquid::new(), None);
+        shutdown_glass_runtime(engine, sidebar_liquid, None);
         drop(host_box);
         capture?;
         return Ok(());
@@ -427,16 +435,20 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
         let _ = ShowWindow(hwnd, SW_SHOW);
     }
     render_now(&mut host_box);
+    // Live-liquid sidebar lens: start monitor capture for the docked sidebar (no-op when the
+    // app has no `window_shell`; shot mode never reaches here).
+    sync_sidebar_liquid(&mut host_box);
     run_message_loop(hwnd);
     uninstall_host();
     crate::uia::uninstall(hwnd);
     let Host {
         ref mut engine,
         ref mut runtime,
+        ref mut sidebar_liquid,
         ..
     } = *host_box;
     let _ = runtime;
-    shutdown_glass_runtime(engine, &mut SidebarLiquid::new(), None);
+    shutdown_glass_runtime(engine, sidebar_liquid, None);
     drop(host_box);
     Ok(())
 }
@@ -597,8 +609,57 @@ fn tick(h: &mut Host) {
     let dt = (now - h.last_frame).as_secs_f32().clamp(0.0005, 0.05);
     h.last_frame = now;
     h.runtime.use_engine_measure(&h.engine);
-    if h.runtime.tick(dt) {
+    let redraw = h.runtime.tick(dt);
+    // Keep the live-liquid lens region in sync with the animated sidebar width.
+    sync_sidebar_liquid(h);
+    if redraw {
         render_now(h);
+    }
+}
+
+/// Keeps the live-liquid sidebar lens behind a `window_shell` in sync with the window
+/// position / animated sidebar width. In `--shot` mode this is a no-op (the opaque sidebar
+/// surface is used instead, so screenshots stay deterministic).
+fn sync_sidebar_liquid(h: &mut Host) {
+    if h.shot_mode {
+        return;
+    }
+    let hwnd = h.hwnd;
+    let dark = h.runtime.dark();
+    let Some(rect) = h.runtime.sidebar_rect() else {
+        let Host {
+            engine,
+            sidebar_liquid,
+            ..
+        } = h;
+        sidebar_liquid.sync_window(engine, hwnd, Rect::default(), false, dark, Vec::new());
+        return;
+    };
+    let visible = !h.runtime.sidebar_collapsed() && rect.w > 2.0 && rect.h > 2.0;
+    let exclude = vec![hwnd.0 as isize];
+    let Host {
+        engine,
+        sidebar_liquid,
+        ..
+    } = h;
+    sidebar_liquid.sync_window(engine, hwnd, rect, visible, dark, exclude);
+}
+
+/// Executes a window action requested by the shell chrome (traffic-light click).
+fn apply_window_action(hwnd: HWND, action: WindowAction) {
+    unsafe {
+        match action {
+            WindowAction::Close => {
+                let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+            }
+            WindowAction::Minimize => {
+                let _ = ShowWindow(hwnd, SW_MINIMIZE);
+            }
+            WindowAction::Maximize => {
+                let cmd = if IsZoomed(hwnd).as_bool() { SW_RESTORE } else { SW_MAXIMIZE };
+                let _ = ShowWindow(hwnd, cmd);
+            }
+        }
     }
 }
 
@@ -700,6 +761,25 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         WM_SIZE => {
             if let Some(h) = host() {
                 sync_engine_size(h, hwnd, None);
+                sync_sidebar_liquid(h);
+            }
+            LRESULT(0)
+        }
+        WM_MOVE => {
+            if let Some(h) = host() {
+                sync_sidebar_liquid(h);
+            }
+            LRESULT(0)
+        }
+        WM_SMOOTH_GLASS_FRAME => {
+            // Live-liquid lens frames for the docked sidebar: patch the GPU lens and redraw
+            // once when it first becomes ready.
+            if let Some(h) = host() {
+                let frame = h.sidebar_liquid.handle_frame(&mut h.engine);
+                if frame.became_ready {
+                    sync_sidebar_liquid(h);
+                    render_now(h);
+                }
             }
             LRESULT(0)
         }
@@ -766,8 +846,14 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         WM_LBUTTONUP => {
             if let Some(h) = host() {
                 let (x, y) = client_dp(h, lparam);
-                let Host { engine, runtime, .. } = h;
+                let Host {
+                    engine, runtime, ..
+                } = h;
                 runtime.pointer_up_with_engine(engine, x, y);
+                // Shell chrome (traffic lights): run queued Close / Minimize / Maximize.
+                for action in runtime.take_window_actions() {
+                    apply_window_action(hwnd, action);
+                }
             }
             unsafe {
                 let _ = ReleaseCapture();

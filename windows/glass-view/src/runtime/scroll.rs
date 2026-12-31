@@ -164,6 +164,10 @@ impl Runtime {
     /// never scrolls.
     pub fn wheel_xy(&mut self, x: f32, y: f32, dx: f32, dy: f32) {
         self.sync_internal();
+        // Docked shell sidebar: the wheel scrolls its navigation list (and is swallowed).
+        if self.shell_index().is_some() && self.shell_wheel(x, y, dy) {
+            return;
+        }
         let Some(id) = self.scroll_at(x, y) else {
             return;
         };

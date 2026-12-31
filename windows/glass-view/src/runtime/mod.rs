@@ -24,6 +24,7 @@ use crate::layout::{self, LayoutOut, Measured, TextMeasure, TextRequest};
 use crate::render;
 use crate::state::{track, AppCx, HookStore, State};
 use crate::tree::{flatten_tree, Node, OverlayRoot};
+use shell::ShellState;
 
 /// Delay (seconds) before a hovered `.tooltip(..)` appears.
 pub const TOOLTIP_DELAY: f32 = 0.5;
@@ -117,6 +118,8 @@ pub(crate) enum Command {
     SetDark(bool),
     FocusKey(String),
     Toast(ToastPayload),
+    /// Toggles the docked sidebar of a `window_shell` (same as the toggle capsule / Ctrl+B).
+    ToggleSidebar,
 }
 
 /// A queued toast request (message + resolved appearance / duration / action).
@@ -154,6 +157,8 @@ impl ToastPayload {
 pub(crate) struct Shared {
     dark: Cell<bool>,
     commands: RefCell<Vec<Command>>,
+    /// Last known collapsed state of the `window_shell` sidebar (read by `Cx::sidebar_collapsed`).
+    sidebar_collapsed: Cell<bool>,
 }
 
 /// Command handle handed to event callbacks (`Element::on_click_cx`, `on_submit_cx`,
@@ -203,6 +208,16 @@ impl ActionCx {
             .push(Command::Toast(ToastPayload::from_options(
                 message, options,
             )));
+    }
+    /// Collapses / expands the docked sidebar of a `window_shell` (width spring animation).
+    pub fn toggle_sidebar(&mut self) {
+        self.shared.commands.borrow_mut().push(Command::ToggleSidebar);
+    }
+    /// Whether the `window_shell` sidebar is currently collapsed (false without a shell).
+    /// A toggle re-runs `App::body`, so the detail can react (for example shift its title
+    /// clear of the traffic lights + toggle capsule when the sidebar is collapsed).
+    pub fn sidebar_collapsed(&self) -> bool {
+        self.shared.sidebar_collapsed.get()
     }
 }
 
@@ -286,6 +301,19 @@ impl Cx<'_> {
             .push(Command::Toast(ToastPayload::from_options(
                 message, options,
             )));
+    }
+
+    /// Collapses / expands the docked sidebar of a `window_shell` (after this `body` /
+    /// `on_key` returns; same path as clicking the sidebar toggle capsule or Ctrl+B).
+    pub fn toggle_sidebar(&mut self) {
+        self.shared.commands.borrow_mut().push(Command::ToggleSidebar);
+    }
+
+    /// Whether the `window_shell` sidebar is collapsed (`false` when collapsed just changed
+    /// mid-`body`). Useful for detail layouts that must clear the chrome when the sidebar
+    /// is collapsed (for example a leading spacer before the detail title).
+    pub fn sidebar_collapsed(&self) -> bool {
+        self.shared.sidebar_collapsed.get()
     }
 }
 
@@ -409,6 +437,8 @@ pub(crate) struct NodeState {
     pub editor_scroll: f32,
     /// Last `.focused(bool)` value applied for this node (rising / falling edge detection).
     pub focus_req: Option<bool>,
+    /// Runtime state of a `window_shell` node (docked sidebar width spring, pill, hover).
+    pub shell: Option<ShellState>,
     pub anim: Anim,
 }
 
@@ -450,6 +480,10 @@ impl NodeState {
             ElementKind::IconButton(_) => WidgetState::IconButton(PressFeedback::new()),
             _ => WidgetState::None,
         };
+        let shell = match &node.el.kind {
+            ElementKind::WindowShell(spec) => Some(ShellState::new(spec)),
+            _ => None,
+        };
         Self {
             widget,
             hovered: false,
@@ -469,6 +503,7 @@ impl NodeState {
             editor_scroll: 0.0,
             // `None` so a first build with `.focused(true)` counts as a rising edge.
             focus_req: None,
+            shell,
             anim,
         }
     }
@@ -689,6 +724,9 @@ pub struct Runtime {
     /// double / triple clicks from repeated `--click` / pointer clicks as well as the host's
     /// `WM_LBUTTONDBLCLK`.
     last_click: Option<ClickRecord>,
+    /// Ordered window actions requested by the chrome (traffic-light clicks); the host
+    /// drains this with [`Runtime::take_window_actions`].
+    window_action_log: Vec<WindowAction>,
 }
 
 /// Multi-click tracking record (`Runtime::last_click`): consecutive clicks at (almost) the
@@ -731,7 +769,10 @@ mod keys;
 mod text_input;
 mod animation;
 mod layout_pass;
+mod shell;
 mod uia;
+
+pub use shell::WindowAction;
 
 impl Runtime {
     /// Mounts `A`, calling `App::new` with the provided options (args, viewport, dark).
@@ -753,6 +794,7 @@ impl Runtime {
         let shared = Rc::new(Shared {
             dark: Cell::new(opts.dark),
             commands: RefCell::new(Vec::new()),
+            sidebar_collapsed: Cell::new(false),
         });
         let toast_max_visible = opts.max_visible_toasts.max(1);
         Self {
@@ -806,6 +848,7 @@ impl Runtime {
             alert_pressed: None,
             overlay_stack: Vec::new(),
             last_click: None,
+            window_action_log: Vec::new(),
         }
     }
 
@@ -969,6 +1012,8 @@ impl Runtime {
         }
         self.states.retain(|id, _| used.contains(id));
         self.nodes = nodes;
+        // Window shell: reconcile the runtime shell state (width / collapsed) with the spec.
+        self.sync_shell_spec();
         // ---- takeover: a re-inserted node matching a ghost's key / path continues its
         // in-flight opacity / offset springs instead of snapping back to the enter start.
         if !self.ghosts.is_empty() {
@@ -1108,6 +1153,14 @@ pub(crate) enum HitTarget {
     Menu { overlay: usize, item: usize },
     /// An alert dialog button inside overlay `overlay` (`button` = display-list index).
     AlertButton { overlay: usize, button: usize },
+    /// A traffic-light bead of the window shell (`0` red / `1` yellow / `2` green).
+    WindowButton { button: usize },
+    /// The sidebar toggle capsule of the window shell.
+    SidebarToggle,
+    /// A navigation row of the docked shell sidebar.
+    SidebarItem { index: usize },
+    /// Empty docked-sidebar surface (swallowed; never falls through to the detail tree).
+    Sidebar,
     /// A blocking overlay area: `dismiss` = clicking it dismisses the overlay (popover /
     /// menu); otherwise it is swallowed (sheet / alert scrim, popover or menu padding).
     Blocked { overlay: usize, dismiss: bool },

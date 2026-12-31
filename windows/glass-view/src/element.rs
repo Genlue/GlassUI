@@ -530,6 +530,9 @@ pub(crate) enum ElementKind {
     /// Accent capsule badge (`badge("3")`).
     Badge(BadgeSpec),
     Scroll,
+    /// Standard window shell (`window_shell(sidebar, detail)`): docked full-height glass
+    /// sidebar + window chrome on the left, the single child (detail) filling the rest.
+    WindowShell(crate::shell::SidebarSpec),
     /// Transparent grouping node (flattened into the parent by layout / reconcile).
     Group,
 }

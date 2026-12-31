@@ -20,6 +20,7 @@ impl Runtime {
             &*self.measure,
             &scrolls,
             &hscrolls,
+            self.shell_split_for_layout(),
         );
         self.overlay_rects = out.overlay_rects.clone();
         for i in 0..self.nodes.len() {
@@ -44,6 +45,8 @@ impl Runtime {
         }
         self.layout = out;
         self.layout_dirty = false;
+        // Window shell: selection pill target + scroll clamp follow the new layout.
+        self.sync_shell_targets();
         self.relayout_ghosts();
     }
 

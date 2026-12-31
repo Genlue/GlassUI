@@ -22,9 +22,17 @@ pub mod host;
 pub mod layout;
 pub mod render;
 pub mod runtime;
+pub mod shell;
 pub mod state;
 mod tree;
 pub mod uia;
+
+pub use shell::{
+    shell_chrome_metrics, shell_detail_rect, shell_nav_items, shell_sidebar_layout,
+    shell_sidebar_options, shell_sidebar_rect, sidebar_badge_rect, sidebar_toggle_rect,
+    traffic_group_rect, traffic_light_at, traffic_light_rects, window_shell, SidebarItem,
+    SidebarSpec, SHELL_HEADER_HEIGHT_DP, SIDEBAR_WIDTH_DP,
+};
 
 pub use element::{
     badge, button, card, divider, for_each, hstack, icon, icon_button, if_else, optional, panel,
@@ -39,7 +47,7 @@ pub use layout::{
 };
 pub use runtime::{
     DragAxis, DragState, ActionCx, App, Cx, HitInfo, Runtime, RuntimeOptions, ToastKind,
-    ToastOptions, UiaNodeInfo, TOAST_DURATION, TOAST_FADE, TOAST_MAX_DURATION,
+    ToastOptions, UiaNodeInfo, WindowAction, TOAST_DURATION, TOAST_FADE, TOAST_MAX_DURATION,
     TOAST_MIN_DURATION, TOOLTIP_DELAY,
 };
 pub use state::{AppCx, Binding, State};
@@ -51,10 +59,13 @@ pub use glass_ui::{FontWeight, GlassButtonStyle, Icon};
 /// Convenience imports: `use glass_view::prelude::*;`.
 pub mod prelude {
     pub use crate::element::*;
+    pub use crate::shell::*;
     pub use crate::layout::{
         Align, ApproxTextMeasure, FakeTextMeasure, Measured, TextMeasure, TextRequest,
     };
-    pub use crate::runtime::{ActionCx, App, Cx, Runtime, RuntimeOptions, ToastKind, ToastOptions};
+    pub use crate::runtime::{
+        ActionCx, App, Cx, Runtime, RuntimeOptions, ToastKind, ToastOptions, WindowAction,
+    };
     pub use crate::state::{AppCx, Binding, State};
     pub use glass_core::{ColorF, GlassSurfaceRole, Rect};
     pub use glass_ui::{FontWeight, GlassButtonStyle, Icon};

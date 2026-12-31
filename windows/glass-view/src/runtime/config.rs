@@ -97,6 +97,9 @@ impl Runtime {
                 Command::Toast(payload) => {
                     self.push_toast(payload);
                 }
+                Command::ToggleSidebar => {
+                    self.toggle_sidebar();
+                }
             }
         }
     }

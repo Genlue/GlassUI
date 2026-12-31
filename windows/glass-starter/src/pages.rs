@@ -32,6 +32,12 @@ fn priority_color(priority: u8) -> ColorF {
     }
 }
 
+/// detail 标题栏的前导缩进（dp）：侧栏折叠后交通灯 + 切换胶囊移到窗口左上角
+/// （x ≤ 124dp），标题要让开它们。`Cx::sidebar_collapsed()` 在切换时自动重跑 `body`。
+fn chrome_inset(cx: &Cx) -> f32 {
+    if cx.sidebar_collapsed() { 124.0 } else { 0.0 }
+}
+
 // =====================================================================================
 // 任务清单页（`--page 0`，默认）
 // =====================================================================================
@@ -76,13 +82,12 @@ pub fn tasks_page(app: &StarterApp, cx: &mut Cx) -> Element {
         }
     };
 
-    // ---- 顶部：标题 + 计数 + 两个动作按钮（按钮只是写 State，浮层挂在根节点上）----
-    let header = hstack(vec![
-        vstack(vec![
-            text("任务清单").font_size(22.0).font_weight(FontWeight::Bold),
-            text(format!("共 {} 项 · {} 进行中 · {} 已完成", stats.total, stats.open, stats.done))
-                .font_size(11.5).fg(muted),
-        ]).spacing(2.0).align(Align::Start),
+    // ---- detail 顶部标题栏（52dp，与侧栏顶部的交通灯 / 切换胶囊同一条中心线）----
+    // 标题 + 两个动作按钮；按钮只是写 State，浮层挂在根节点（window_shell）上。
+    let titlebar = hstack(vec![
+        // 与内容区一致的 16dp 左内边距；侧栏折叠时让开窗口左上角的交通灯 + 切换胶囊
+        rectangle().width(6.0 + chrome_inset(cx)).height(1.0),
+        text("任务清单").font_size(16.0).font_weight(FontWeight::SemiBold),
         spacer(),
         button("新建任务").icon(Icon::Plus).leading(true).style(GlassButtonStyle::Prominent)
             .key("new-task-btn")
@@ -91,7 +96,7 @@ pub fn tasks_page(app: &StarterApp, cx: &mut Cx) -> Element {
             .key("clear-done-btn")
             .enabled(stats.done > 0) // 没有已完成任务时禁用（变灰、不可点）
             .on_click({ let open = app.confirm_open.clone(); move || open.set(true) }),
-    ]).align(Align::Center).spacing(8.0);
+    ]).height(52.0).padding(10.0).align(Align::Center).spacing(8.0);
 
     // ---- 过滤：segmented 双向绑定 `app.filter`（0 全部 / 1 进行中 / 2 已完成）----
     let filter_row = hstack(vec![
@@ -190,11 +195,13 @@ pub fn tasks_page(app: &StarterApp, cx: &mut Cx) -> Element {
     let list_hint = text("列表在 scroll_view 里：条目超过可视高度时右侧出现可拖动的滚动条 thumb（滚轮也能滚）")
         .font_size(11.0).fg(muted);
 
-    let main = vstack(vec![header, filter_row, quick_add, details_header, advanced, list_scroll, list_hint])
-        .spacing(12.0).flex(1.0);
+    let stat_line = text(format!("共 {} 项 · {} 进行中 · {} 已完成", stats.total, stats.open, stats.done))
+        .font_size(11.5).fg(muted);
+    let main = vstack(vec![stat_line.clone(), filter_row, quick_add, details_header, advanced, list_scroll, list_hint])
+        .padding(16.0).spacing(12.0).flex(1.0);
 
-    hstack(vec![sidebar(app, dark, stats.open), main])
-        .padding(18.0).spacing(18.0).align(Align::Stretch)
+    // 整窗标准外壳：贴左缘通高的浓玻璃侧栏（交通灯 + 切换胶囊 + 导航）+ 右侧 detail。
+    vstack(vec![titlebar, main]).spacing(0.0).flex(1.0)
 }
 
 // =====================================================================================
@@ -205,7 +212,6 @@ pub fn prefs_page(app: &StarterApp, cx: &mut Cx) -> Element {
     let dark = cx.dark();
     let muted = muted_color(dark);
     let radius = app.radius.get();
-    let open_count = model::stats(&app.tasks.get()).open;
 
     // 行首「标题 + 说明」两行小标签 / 卡片小标题
     let label = |title: &str, hint: &str| -> Element {
@@ -218,11 +224,14 @@ pub fn prefs_page(app: &StarterApp, cx: &mut Cx) -> Element {
         text(title).font_size(11.5).font_weight(FontWeight::SemiBold).fg(muted)
     };
 
-    let header = vstack(vec![
-        text("偏好").font_size(22.0).font_weight(FontWeight::Bold),
-        text("每个控件都直接绑定一个 State：改动即时写回并重跑 App::body（双向绑定 / ActionCx / cx.set_dark）")
-            .font_size(11.5).fg(muted),
-    ]).spacing(2.0).align(Align::Start);
+    let titlebar = hstack(vec![
+        rectangle().width(6.0 + chrome_inset(cx)).height(1.0), // 16dp 内边距 + 折叠时让开 chrome
+        text("偏好").font_size(16.0).font_weight(FontWeight::SemiBold),
+        spacer(),
+        text("改应用标题看左侧栏顶部实时变化").font_size(11.0).fg(muted),
+    ]).height(52.0).padding(10.0).align(Align::Center).spacing(8.0);
+    let subtitle = text("每个控件都直接绑定一个 State：改动即时写回并重跑 App::body（双向绑定 / ActionCx / cx.set_dark）")
+        .font_size(11.5).fg(muted);
 
     // 卡片 1：外观
     let appearance = card(vstack(vec![
@@ -277,16 +286,16 @@ pub fn prefs_page(app: &StarterApp, cx: &mut Cx) -> Element {
             .font_size(12.0).fg(muted).wrap(true),
     ]).spacing(6.0)).key("about-card").padding(16.0).radius(radius);
 
-    let main = vstack(vec![header, appearance, list, about, spacer()]).spacing(14.0).flex(1.0);
-    hstack(vec![sidebar(app, dark, open_count), main])
-        .padding(18.0).spacing(18.0).align(Align::Stretch)
+    let main = vstack(vec![subtitle, appearance, list, about, spacer()])
+        .padding(16.0).spacing(14.0).flex(1.0);
+    vstack(vec![titlebar, main]).spacing(0.0).flex(1.0)
 }
 
 // =====================================================================================
 // 空白模板页（`--blank` / `--page blank`）：从这里开始写你的应用
 // =====================================================================================
 
-/// 整窗一块画布 + 居中一个浮动玻璃面板 —— 做画布类应用（地图 / 看板 / 画板）时的最小起点。
+/// detail 区域一块画布 + 居中一个浮动玻璃面板 —— 做画布类应用（地图 / 看板 / 画板）时的最小起点。
 ///
 /// 画布用 `rectangle()`（纯色块：无模糊、无阴影、固有尺寸 0×0，`.fill()` 填满 ZStack 内容盒）；
 /// `.frame(w, h).radius(h / 2)` 就是圆形。它们没有回调 → 不参与命中，顶部 44dp 仍可拖动窗口。
@@ -323,49 +332,35 @@ pub fn blank_page(cx: &mut Cx) -> Element {
 }
 
 // =====================================================================================
-// 侧栏 + 挂在根节点上的浮层
+// 标准窗口外壳：贴边通高高浓玻璃侧栏（window_shell）+ 挂在根节点上的浮层
 // =====================================================================================
 
-/// 左侧玻璃侧栏：应用标题 + 三个导航项（选中态 + 未完成计数 badge）+ 底部一行小字。
-fn sidebar(app: &StarterApp, dark: bool, open_count: usize) -> Element {
-    let muted = muted_color(dark);
+/// 标准外壳的侧栏描述：品牌标题 + 导航（任务清单 / 偏好 / 空白模板）+ 底部 footer。
+///
+/// **侧栏形态**：贴窗口左缘、通栏全高、高浓度玻璃（`GlassSurfaceRole::Sidebar`），顶部
+/// 52dp titlebar 区由运行时放三色交通灯 + 侧栏切换胶囊；无圆角、无外边距、无悬浮阴影。
+/// 悬浮卡片 / 弹层才用 `panel(..)` —— 窗口骨架一律用 `window_shell`。
+pub fn sidebar_spec(app: &StarterApp) -> SidebarSpec {
     let current = app.page.get();
     let raw_title = app.app_title.get();
-    let title = if raw_title.trim().is_empty() { "GlassUI Starter".to_string() } else { raw_title.trim().to_string() };
-
-    panel(vstack(vec![
-        hstack(vec![
-            icon(Icon::Layers).icon_size(20.0).fg(ACCENT),
-            text(title).font_size(18.0).font_weight(FontWeight::Bold).flex(1.0).truncate(true),
-        ]).align(Align::Center).spacing(8.0),
-        text("声明式模板 · glass-view").font_size(11.0).fg(muted),
-        divider(),
-        nav_item(Icon::Check, "任务清单", current == Page::Tasks, Some(open_count), dark, {
-            let page = app.page.clone(); move || page.set(Page::Tasks)
-        }),
-        nav_item(Icon::Gear, "偏好", current == Page::Prefs, None, dark, {
-            let page = app.page.clone(); move || page.set(Page::Prefs)
-        }),
-        nav_item(Icon::Frame, "空白模板", current == Page::Blank, None, dark, {
-            let page = app.page.clone(); move || page.set(Page::Blank)
-        }),
-        spacer(),
-        text("声明式 · glass-view").font_size(10.5).fg(muted),
-    ]).spacing(8.0))
-    .key("sidebar").role(GlassSurfaceRole::Sidebar).padding(16.0).width(244.0)
-}
-
-/// 一个导航项：整行 `hstack` 挂 `on_click`（行内图标 / 文字 / badge 没有回调 → 命中落到整行）；
-/// 选中态 = accent 半透明圆角底（`.background(color, radius)`）+ accent 半粗文字。
-fn nav_item(glyph: Icon, label: &str, selected: bool, count: Option<usize>, dark: bool,
-            on_click: impl Fn() + 'static) -> Element {
-    let muted = muted_color(dark);
-    let mut label_el = text(label).font_size(13.0).flex(1.0);
-    if selected { label_el = label_el.fg(ACCENT).font_weight(FontWeight::SemiBold); }
-    let mut children = vec![icon(glyph).icon_size(15.0).fg(if selected { ACCENT } else { muted }), label_el];
-    if let Some(n) = count { children.push(badge(n.to_string())); }
-    let row = hstack(children).padding(9.0).spacing(8.0).align(Align::Center).on_click(on_click);
-    if selected { row.background(ACCENT.with_alpha(if dark { 0.22 } else { 0.14 }), 10.0) } else { row }
+    let title = if raw_title.trim().is_empty() { "GlassUI".to_string() } else { raw_title.trim().to_string() };
+    let open_count = model::stats(&app.tasks.get()).open;
+    let active = match current {
+        Page::Tasks => 0,
+        Page::Prefs => 1,
+        Page::Blank => 2,
+    };
+    let select = |page: Page| {
+        let p = app.page.clone();
+        move || p.set(page)
+    };
+    SidebarSpec::new(title)
+        .section_title("导航")
+        .item(SidebarItem::new(Icon::Check, "任务清单").badge(open_count).on_select(select(Page::Tasks)))
+        .item(SidebarItem::new(Icon::Gear, "偏好").on_select(select(Page::Prefs)))
+        .item(SidebarItem::new(Icon::Frame, "空白模板").on_select(select(Page::Blank)))
+        .active(active)
+        .footer("声明式 · glass-view", "Ctrl+B 折叠侧栏")
 }
 
 /// 挂在根节点上的两个浮层：`.sheet`（新建任务）与 `.alert`（清除已完成确认）。

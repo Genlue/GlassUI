@@ -61,7 +61,7 @@ impl App for StarterApp {
             compact: cx.use_state(|| false),
             radius: cx.use_state(|| 12.0_f32),
             theme: cx.use_state(|| if system_dark { 1usize } else { 0 }),
-            app_title: cx.use_state(|| "GlassUI Starter".to_string()),
+            app_title: cx.use_state(|| "GlassUI".to_string()),
             details_open: cx.use_state(|| startup.details),
             goal: cx.use_state(|| 8.0_f32),
             flash: cx.use_state(|| None::<String>),
@@ -80,12 +80,16 @@ impl App for StarterApp {
         if cx.dark() != want_dark {
             cx.set_dark(want_dark);
         }
-        // ③ 页面分发：body 只是「状态 → Element」。.sheet / .alert 浮层挂在根节点上（见 pages::with_dialogs）。
-        match self.page.get() {
+        // ③ 页面分发：body 只是「状态 → Element」。detail = 三页之一；根节点用标准窗口外壳
+        //     `window_shell(侧栏描述, detail)`：贴左缘通高的高浓玻璃侧栏 + 交通灯 / 切换胶囊
+        //    + 导航，右侧 detail 填满剩余宽度。.sheet / .alert 浮层挂在 shell 根节点上。
+        let detail = match self.page.get() {
             Page::Blank => pages::blank_page(cx),
-            Page::Tasks => pages::with_dialogs(pages::tasks_page(self, cx), self, cx.dark()),
-            Page::Prefs => pages::with_dialogs(pages::prefs_page(self, cx), self, cx.dark()),
-        }
+            Page::Tasks => pages::tasks_page(self, cx),
+            Page::Prefs => pages::prefs_page(self, cx),
+        };
+        let root = window_shell(pages::sidebar_spec(self), detail);
+        pages::with_dialogs(root, self, cx.dark())
     }
 
     fn on_key(&mut self, _cx: &mut Cx, key: KeyEvent) -> bool {

@@ -108,6 +108,12 @@ impl Runtime {
                 }
             }
         }
+        // Window shell (docked sidebar + chrome) sits above the main tree: the docked sidebar
+        // swallows hits (never falls through to the detail), chrome controls claim their own
+        // regions (so the host never treats them as caption drag).
+        if let Some(t) = self.hit_shell(x, y) {
+            return t;
+        }
         if let Some(id) = self.hit_node_in(Some(0), x, y) {
             return HitTarget::Node(id);
         }
@@ -156,6 +162,18 @@ impl Runtime {
                 id,
                 path: n.path.clone(),
             }),
+            // Shell chrome / docked sidebar report the shell node as the hit owner.
+            HitTarget::WindowButton { .. }
+            | HitTarget::SidebarToggle
+            | HitTarget::SidebarItem { .. }
+            | HitTarget::Sidebar => {
+                let si = self.shell_index()?;
+                let n = self.nodes.get(si)?;
+                Some(HitInfo {
+                    id: n.id,
+                    path: n.path.clone(),
+                })
+            }
             _ => None,
         }
     }
@@ -167,6 +185,7 @@ impl Runtime {
         match self.resolve_hit(x, y) {
             HitTarget::Node(id) => {
                 self.menu_hover = None;
+                self.shell_hover(None, None);
                 self.update_hover(Some(id));
             }
             HitTarget::Menu { overlay, item } => {
@@ -175,10 +194,32 @@ impl Runtime {
                     self.needs_redraw = true;
                 }
                 self.update_hover(None);
+                self.shell_hover(None, None);
+            }
+            HitTarget::WindowButton { button } => {
+                self.menu_hover = None;
+                self.update_hover(None);
+                self.shell_hover(None, Some(button.min(2)));
+            }
+            HitTarget::SidebarToggle => {
+                self.menu_hover = None;
+                self.update_hover(None);
+                self.shell_hover(None, Some(3));
+            }
+            HitTarget::SidebarItem { index } => {
+                self.menu_hover = None;
+                self.update_hover(None);
+                self.shell_hover(Some(index), None);
+            }
+            HitTarget::Sidebar => {
+                self.menu_hover = None;
+                self.update_hover(None);
+                self.shell_hover(None, None);
             }
             _ => {
                 self.menu_hover = None;
                 self.update_hover(None);
+                self.shell_hover(None, None);
             }
         }
     }
@@ -325,6 +366,36 @@ impl Runtime {
                 }
                 return;
             }
+            // Shell chrome: press is tracked on the shell state; activation happens on
+            // release inside the same control (traffic lights / toggle capsule).
+            HitTarget::WindowButton { button } => {
+                self.shell_press_chrome(Some(button.min(2)));
+                self.pressed = None;
+                self.menu_hover = None;
+                self.needs_redraw = true;
+                return;
+            }
+            HitTarget::SidebarToggle => {
+                self.shell_press_chrome(Some(3));
+                self.pressed = None;
+                self.menu_hover = None;
+                self.needs_redraw = true;
+                return;
+            }
+            HitTarget::SidebarItem { index } => {
+                self.shell_press_item(Some(index));
+                self.pressed = None;
+                self.menu_hover = None;
+                self.needs_redraw = true;
+                return;
+            }
+            HitTarget::Sidebar => {
+                self.shell_hover(None, None);
+                self.pressed = None;
+                self.menu_hover = None;
+                self.needs_redraw = true;
+                return;
+            }
             HitTarget::None => {
                 self.pressed = None;
                 self.menu_hover = None;
@@ -461,6 +532,29 @@ impl Runtime {
                     cb();
                 }
                 self.drain_commands();
+            }
+            self.needs_redraw = true;
+            return;
+        }
+        // Window shell chrome / navigation rows: press + release on the same control
+        // activates it (red/yellow/green bead → window action, toggle capsule → collapse /
+        // expand, nav row → `on_select`).
+        let pressed_chrome = self.shell_take_pressed_chrome();
+        let pressed_item = self.shell_take_pressed_item();
+        if pressed_chrome.is_some() || pressed_item.is_some() {
+            match self.resolve_hit(x, y) {
+                HitTarget::WindowButton { button }
+                    if pressed_chrome == Some(button.min(2)) =>
+                {
+                    self.shell_activate_button(button.min(2));
+                }
+                HitTarget::SidebarToggle if pressed_chrome == Some(3) => {
+                    self.toggle_sidebar();
+                }
+                HitTarget::SidebarItem { index } if pressed_item == Some(index) => {
+                    self.activate_sidebar_item(index);
+                }
+                _ => {}
             }
             self.needs_redraw = true;
             return;

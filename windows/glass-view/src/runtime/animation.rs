@@ -195,6 +195,16 @@ impl Runtime {
             self.layout_dirty = true;
             active = true;
         }
+        // Window shell: collapse-width / sidebar-scroll / selection-pill springs and the
+        // toggle capsule press feedback.
+        let (shell_layout_moved, shell_redraw) = self.step_shell(dt);
+        if shell_layout_moved {
+            self.layout_dirty = true;
+            active = true;
+        }
+        if shell_redraw {
+            active = true;
+        }
         // Hover tooltip: appears after TOOLTIP_DELAY seconds of continuous hover.
         let hover_has_tip = self
             .hover_tip
@@ -309,6 +319,8 @@ impl Runtime {
                 .map(|st| st.anim.opacity.value > 0.004 && st.anim.opacity.target > 0.004)
                 .unwrap_or(false)
         });
+        // Window shell: snap collapse width / sidebar scroll / selection pill / toggle press.
+        self.settle_shell();
         self.layout_dirty = true;
         self.sync_internal();
     }

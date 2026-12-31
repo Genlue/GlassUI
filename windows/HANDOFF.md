@@ -16,12 +16,12 @@
 | `glass-core` | 零依赖共享核心：`tokens.rs`（12 类 `GlassSurfaceRole`）、`theme.rs`、`motion.rs`（`SpringValue` + `PressFeedback`）、`layout.rs`（`SplitViewLayout` / `StackLayout` / `GridLayout` / `FocusChain` / `CalendarMath`）、`abi.rs`（C ABI） | 21 单元 |
 | `glass-win` | D3D11/D2D1/DirectWrite/DirectComposition 渲染引擎（`engine.rs`、`shaders.rs`、`backdrop.rs`、`png.rs`）与 `smooth_liquid/`（含 OS 级无焦点夺取浮窗 `SmoothGlassPopup`）；`shaders.rs` 的 `NATIVE_GLASS_FIELD_HLSL` 与 `smooth_liquid/gpu.rs` 共享同一份 AppleGlass-17 场函数 HLSL | 12 单元 + 1 ignored（需真实 D3D11 设备的 GPU 探针） |
 | `glass-ui` | 完整 SwiftUI 27 原生组件库（**27** 个模块，均提供同心圆角与与浮窗共享的 `draw_*_raw` 渲染入口）；**立即模式**底层组件，由 `glass-view` 复用其 draw API | 110 单元 + `tests/declarative_api.rs` 1 + doctest 1（4 ignored） |
-| `glass-view` | **声明式视图层**（retained `Element` 树、`App::body`、`State/Binding` + keyed diff、纯 Rust 布局、命中/焦点/IME、弹簧动画、`.alert` / `.action_sheet` / `.sheet` / `.popover` / `.menu` / `.toast` / `.tooltip`、UIA provider、`host` 完整 Win32 宿主） | 75（8 单元 + 22 declarative + 5 finalizer + 17 interaction + 14 limits + 8 polish + 1 uia）+ 2 doctest ignored |
-| `glass-view-demo` | 声明式示例：`glass-view-demo` 主示例 + 4 个附加 bin（`glass-view-shapes` / `glass-view-overlays` / `glass-view-polish` / `glass-view-limits`），支持 `--shot` 无头截图 | 0（纯示例） |
+| `glass-view` | **声明式视图层**（retained `Element` 树、`App::body`、`State/Binding` + keyed diff、纯 Rust 布局、命中/焦点/IME、弹簧动画、`.alert` / `.action_sheet` / `.sheet` / `.popover` / `.menu` / `.toast` / `.tooltip`、**标准窗口外壳 `window_shell`**〔贴边通高高浓玻璃侧栏 + 交通灯 / 切换胶囊 chrome + 导航行 + footer + detail〕、UIA provider、`host` 完整 Win32 宿主〔窗口动作、`SidebarLiquid` 实时镜头接线〕） | 94（13 单元〔含 5 个 shell 单测〕+ 22 declarative + 5 finalizer + 17 interaction + 14 limits + 8 polish + 14 shell + 1 uia）+ 2 doctest ignored |
+| `glass-view-demo` | 声明式示例：`glass-view-demo` 主示例（**标准窗口外壳**：`window_shell` 停靠浓玻璃侧栏 + chrome + detail 控件卡片 / 概览卡片）+ 4 个附加 bin（`glass-view-shapes` / `glass-view-overlays` / `glass-view-polish` / `glass-view-limits`），支持 `--shot` 无头截图 | 0（纯示例） |
 | `glass-demo` | 5 页陈列馆与研发调试台（概览 / 组件库 / 光学材质 / 三端映射 / 参数调节）；**业务软件仅开放全局通透度 `glass_clarity`**；旧层展示/调试用 | 0 |
-| `glass-starter` | **声明式 starter（`glass-view`）**：官方应用模板，只依赖 `glass-view`；`main.rs` 一行 `host::launch`，`app.rs`（State + `App::body` + `on_key`）、`pages.rs`（任务清单 / 偏好 / 空白模板三页 + `.sheet` / `.alert`）、`model.rs`（纯逻辑）；旧立即模式 `host.rs` / `blank.rs` 已删除 | 5 单元（`model::tests::*`） |
+| `glass-starter` | **声明式 starter（`glass-view`）**：官方应用模板，只依赖 `glass-view`；**标准窗口外壳** `window_shell(pages::sidebar_spec(self), detail)`（左侧贴边通高浓玻璃侧栏：交通灯 + 侧栏切换胶囊 + 导航〔任务清单带未完成数 badge / 偏好 / 空白模板〕+ footer；右侧 detail 三页各带 52dp 标题栏）——`app.rs`（State + `App::body` + `on_key`）、`pages.rs`（`sidebar_spec` / `chrome_inset` / detail 三页 / `.sheet` / `.alert`）、`model.rs`（纯逻辑） | 5 单元（`model::tests::*`） |
 
-合计（2026-12-31，`glass-starter` 改写为声明式模板后实测）：`cargo test --workspace --no-fail-fast` → **226 passed / 7 ignored / 0 failed**（= 基线 221 + starter 新增 5 单元；7 ignored = 6 个 `ignore` 文档示例 + 1 个 GPU 探针）。
+合计（2026-12-31，标准窗口外壳批次实测）：`cargo test --workspace --no-fail-fast` → **245 passed / 7 ignored / 0 failed**（上轮 226 + 新增 `glass-view` `src/shell.rs` 5 个单测 + `tests/shell.rs` 14 个集成测试；7 ignored = 6 个 `ignore` 文档示例 + 1 个 GPU 探针）。
 
 ## 已完成里程碑
 
@@ -34,14 +34,15 @@
 - ✅ 声明式视图层 `glass-view` 上线（retained `Element` 树、keyed diff、自动布局/命中、`.alert`/`.action_sheet`/`.sheet`/`.popover`/`.menu`/`.toast`/`.tooltip`、`.dark(bool)`、双/三击、UIA provider、`host` 宿主）+ `glass-view-demo` 与 `docs/GLASSUI_DECLARATIVE.md`。
 - ✅ 2026-12-31 瘦身阶段（P0/P1 快赢）：删除未跟踪截图产物并 `.gitignore` `/*.png`、`windows/*.png`、`windows/.*.png`；`glass-starter/preview.png` 无损压缩 5.6 MB → 85 KB（RGB 像素逐一相同）；引擎模糊金字塔两处消除每次调用 `CreateRasterizerState`，改用常驻 `rasterizer_scissor` 并遵守 clip 栈（`engine.rs` `clip_tests`）；`shaders.rs` 与 `smooth_liquid/gpu.rs` 的 156 行 HLSL 去重为 `NATIVE_GLASS_FIELD_HLSL`（字节级等价测试）。
 - ✅ 2026-12-31 晚：**`glass-starter` 改写为 `glass-view` 声明式模板**（官方 starter 就是声明式应用）：删除旧立即模式 `src/host.rs`（529 行）/ `src/blank.rs`（267 行）/ 旧 `src/app.rs`（1291 行），`Cargo.toml` 只留 `glass-view`，`src` 合计 813 行（main 24 / app 110 / pages 452 / model 227）；任务清单 / 偏好 / 空白模板三页 + `.sheet` / `.alert` / `scroll_view` / `ActionCx` / `cx.set_dark`；新增 5 个纯逻辑单元测试；`preview.png` 重新生成为 1350×900 RGB / 107 KB。
+- ✅ 2026-12-31 深夜：**标准窗口外壳 `window_shell`（贴边停靠高浓度玻璃侧栏 + window chrome）**：`glass-view` 新增 `shell.rs`（`window_shell(SidebarSpec, detail)`、`SidebarItem`〔icon / label / tag / badge / on_select〕、`SidebarSpec`〔width=232 / brand / section_title / items / active / footer / collapsed〕、纯几何 `shell_chrome_metrics` / `traffic_light_rects` / `sidebar_toggle_rect` / `shell_sidebar_rect` / `shell_detail_rect` / `traffic_light_at` / `shell_sidebar_layout` / `sidebar_badge_rect`）与 `runtime/shell.rs`（宽度弹簧 `232↔0`、选中胶囊弹簧、侧栏滚轮滚动、chrome/导航行命中与 hover/press、`WindowAction::{Close, Minimize, Maximize}` 日志、`Cx::{toggle_sidebar, sidebar_collapsed}` / `ActionCx::toggle_sidebar`、`Runtime::{sidebar_rect, detail_rect, sidebar_collapsed, sidebar_width, sidebar_pill, sidebar_scroll_offset, window_actions, take_window_actions, toggle_sidebar, set_sidebar_collapsed}`）；侧栏在 page 层复用 `GlassSidebar`（`--shot`/无镜头 = `SidebarSurface::Solid` 实底 `#ECEEF2` / `#15161A`；交互窗口 `SidebarLiquid` 实时透镜就绪 = `SidebarSurface::Veil` 75–85% 浓 tint），chrome 在 glass 阶段用 `TrafficLights` / `SidebarToggleCapsule`；宿主 `host.rs` 接入 `SidebarLiquid::sync_window` / `WM_SMOOTH_GLASS_FRAME` 与 `WM_LBUTTONUP` 后执行 `take_window_actions()`（`--shot` 不取 → 点交通灯不关窗）；chrome 命中优先于 `WM_NCHITTEST` 标题栏拖拽；`Ctrl+B` 默认折叠（`App::on_key` 可覆盖）；切换会重跑 `App::body`。`glass-starter` 与 `glass-view-demo` 主示例改为 `window_shell` 标准外壳（旧 `panel(role: Sidebar)` 悬浮圆角侧栏移除）；测试 226 → **245 passed / 7 ignored / 0 failed**（`src/shell.rs` 5 单测 + `tests/shell.rs` 14 集成测试）；`preview.png` 1350×900 RGB / ≈98 KB；`docs/GLASSUI_DECLARATIVE.md` §1/§3/§4/§7.2/§10/§11、`docs/GLASSUI_WINDOWS_API.md` §11、`windows/glass-starter/README.md`、根 `README.md` 同步。
 
 ## 构建与运行
 
 ```powershell
 cd c:\Users\25659\Desktop\Project\GlassUI\windows
-cargo test --workspace --no-fail-fast        # 226 passed / 7 ignored / 0 failed
-cargo run -p glass-starter                   # 官方声明式 starter（新应用从这里开始）
-cargo run -p glass-view-demo                 # 更完整的声明式示例集
+cargo test --workspace --no-fail-fast        # 245 passed / 7 ignored / 0 failed
+cargo run -p glass-starter                   # 官方声明式 starter（标准窗口外壳：贴边浓玻璃侧栏 + chrome）
+cargo run -p glass-view-demo --bin glass-view-demo   # 更完整的声明式示例集（主示例同为标准外壳）
 cargo build --release
 .\target\release\glass-demo.exe
 ```

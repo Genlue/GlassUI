@@ -174,8 +174,10 @@ pub(crate) struct LayoutOut {
     /// Maximum horizontal scroll offset per node (only `scroll_view(..).horizontal(true)`
     /// nodes with content wider than their viewport report a value > 0).
     pub hscroll_max: Vec<f32>,
-    /// Layout rect of each overlay entry, in `Runtime::overlays` order.
+    // Layout rect of each overlay entry, in `Runtime::overlays` order.
     pub overlay_rects: Vec<Rect>,
+    /// Docked sidebar rect of a `window_shell` for the effective (animated) split width.
+    pub sidebar_rect: Option<Rect>,
 }
 
 /// Result of pure layout over an element tree (indices follow pre-order flattening,
@@ -209,6 +211,7 @@ pub fn layout_elements(
         measure,
         &HashMap::new(),
         &HashMap::new(),
+        None,
     );
     ElementLayout { rects: out.rects }
 }
@@ -401,6 +404,7 @@ fn stretch_width(kind: &ElementKind) -> bool {
             | ElementKind::Panel(_)
             | ElementKind::Card { .. }
             | ElementKind::Scroll
+            | ElementKind::WindowShell(_)
             | ElementKind::Spacer
             // Solid rectangles and dividers have no intrinsic width: a VStack's default
             // Stretch cross axis spans them across the content box unless `.width(..)` is set.
@@ -416,6 +420,7 @@ fn stretch_height(kind: &ElementKind) -> bool {
             | ElementKind::Panel(_)
             | ElementKind::Card { .. }
             | ElementKind::Scroll
+            | ElementKind::WindowShell(_)
             | ElementKind::TextInput { .. }
             // In an HStack with `.align(Align::Stretch)` a height-less rectangle (for
             // example a 1dp vertical rule with `.width(1.0)`) fills the row height.
@@ -438,6 +443,9 @@ struct Layout<'a> {
     measure: &'a dyn TextMeasure,
     scrolls: &'a HashMap<u32, f32>,
     hscrolls: &'a HashMap<u32, f32>,
+    /// Animated docked-sidebar width override for `window_shell` (dp). `None` uses the
+    /// shell's declared `SidebarSpec::collapsed` state (pure layout / tests).
+    shell_split: Option<f32>,
     out: LayoutOut,
 }
 
@@ -631,6 +639,8 @@ impl<'a> Layout<'a> {
                 }
             }
             ElementKind::Scroll => (200.0, 160.0),
+            // Standard window shell: fills whatever space it is offered (sidebar + detail).
+            ElementKind::WindowShell(_) => (avail_w, avail_h),
             // Solid rectangle: no intrinsic size at all. Explicit `.width/.height` win via
             // `clamp_size`; `.fill()` fills ZStack / Panel / Card content boxes; `.flex(w)`
             // shares a stack's main axis; Stretch cross axes span it (see stretch_*).
@@ -700,6 +710,20 @@ impl<'a> Layout<'a> {
                 StackDir::H => self.arrange_stack_h(idx, content, child_clip),
                 StackDir::Z => self.arrange_stack_z(idx, content, child_clip),
             },
+            // Window shell: docked sidebar on the left (full height, animated width) and the
+            // single detail child filling the remaining width on the right.
+            ElementKind::WindowShell(spec) => {
+                let split = self
+                    .shell_split
+                    .unwrap_or(if spec.collapsed { 0.0 } else { spec.width })
+                    .clamp(0.0, spec.width.max(0.0));
+                let sidebar = crate::shell::shell_sidebar_rect(content, split);
+                let detail = crate::shell::shell_detail_rect(content, split);
+                self.out.sidebar_rect = Some(sidebar);
+                if let Some(&c) = nodes[idx].children.first() {
+                    self.arrange_node(c, detail, child_clip);
+                }
+            }
             ElementKind::Panel(_) | ElementKind::Card { .. } => {
                 let kids = nodes[idx].children.clone();
                 if kids.len() == 1 {
@@ -1341,18 +1365,21 @@ pub(crate) fn compute(
     measure: &dyn TextMeasure,
     scrolls: &HashMap<u32, f32>,
     hscrolls: &HashMap<u32, f32>,
+    shell_split: Option<f32>,
 ) -> LayoutOut {
     let mut layout = Layout {
         nodes,
         measure,
         scrolls,
         hscrolls,
+        shell_split,
         out: LayoutOut {
             rects: vec![Rect::default(); nodes.len()],
             clips: vec![None; nodes.len()],
             scroll_max: vec![0.0; nodes.len()],
             hscroll_max: vec![0.0; nodes.len()],
             overlay_rects: vec![Rect::default(); overlays.len()],
+            sidebar_rect: None,
         },
     };
     if nodes.is_empty() || main_len == 0 {
@@ -1367,6 +1394,7 @@ pub(crate) fn compute(
             | ElementKind::Panel(_)
             | ElementKind::Card { .. }
             | ElementKind::Scroll
+            | ElementKind::WindowShell(_)
     );
     let rw = if root_is_box && root.el.props.width.is_none() {
         w

@@ -33,8 +33,8 @@ use glass_ui::{
     d2d_session, draw_icon, fill_rect, fill_rrect, measure_text_weighted, rounded_clip,
     stroke_rrect, ButtonContentAlign, ButtonOptions, FontWeight, GlassButton, GlassCard,
     GlassContext, GlassIconButton, GlassPanel, GlassPanelOptions, GlassSearchField,
-    GlassSecureField, GlassTextField, GlassToast, Icon, IconButtonOptions, SearchFieldFrame, Text,
-    TextInputState,
+    GlassSecureField, GlassTextField, GlassToast, Icon, IconButtonOptions, SearchFieldFrame,
+    SidebarSurface, SidebarToggleCapsule, Text, TextInputState, TrafficLights,
 };
 use glass_win::GlassEngine;
 
@@ -85,13 +85,63 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
     let accent = theme.accent_color();
     let bg = theme.window_bg(dark);
 
-    // 1) Backbuffer base fill (unclipped).
+    // 1) Backbuffer base fill (unclipped) + window-shell sidebar state.
     engine.clear_clips();
-    engine.clear_backbuffer([bg.r, bg.g, bg.b, 1.0]);
 
-    // 2) Page layer: solid backdrop (hard content only).
-    engine.begin_d2d(Some(&engine.pool.page), Some([bg.r, bg.g, bg.b, 1.0]));
-    draw_backdrop(engine, rt.viewport(), dark);
+    // A `window_shell` docks a full-height, high-concentration sidebar to the left edge.
+    // It is painted into the page layer with `GlassSidebar`: the opaque macOS sidebar
+    // surface (`#ECEEF2` / `#15161A`), or a high-concentration veil over the OS live-liquid
+    // lens when the host has `SidebarLiquid` ready (interactive windows only; `--shot` and
+    // headless hosts always use the opaque surface).
+    let shell_paint = rt.shell_paint();
+    let sidebar_visible = shell_paint
+        .as_ref()
+        .map(|p| p.split > 0.5 && p.shell_rect.h > 0.5)
+        .unwrap_or(false);
+    let use_live = engine.sidebar_liquid_ready && sidebar_visible;
+    let transparent = [0.0f32, 0.0, 0.0, 0.0];
+    let opaque = [bg.r, bg.g, bg.b, 1.0];
+    engine.clear_backbuffer(if use_live { transparent } else { opaque });
+
+    // 2) Page layer: solid backdrop (hard content only) + docked sidebar.
+    engine.begin_d2d(
+        Some(&engine.pool.page),
+        Some(if use_live { transparent } else { opaque }),
+    );
+    if use_live {
+        // Only the detail column gets an opaque background; the sidebar area stays
+        // transparent so the live-liquid lens behind the window shows through the veil.
+        if let Some(p) = &shell_paint {
+            let detail = crate::shell::shell_detail_rect(p.shell_rect, p.split);
+            fill_rect(engine, detail, bg);
+        }
+    } else {
+        draw_backdrop(engine, rt.viewport(), dark);
+    }
+    if let Some(p) = &shell_paint {
+        if sidebar_visible {
+            let panel = Rect::new(p.shell_rect.x, p.shell_rect.y, p.split, p.shell_rect.h);
+            let surface = if use_live {
+                let res = theme.resolve_role(GlassSurfaceRole::Sidebar, dark);
+                SidebarSurface::Veil(res.tint_color.with_alpha(res.tint_alpha.clamp(0.0, 1.0)))
+            } else {
+                SidebarSurface::Solid
+            };
+            crate::shell::draw_shell_sidebar_page(
+                engine,
+                &theme,
+                dark,
+                accent,
+                &p.spec,
+                panel,
+                p.hovered_item,
+                if p.pill_ready { p.pill } else { (0.0, 0.0) },
+                p.scroll,
+                surface,
+                &*rt.measure,
+            );
+        }
+    }
     engine.end_d2d();
     engine.blit_to_backbuffer(&engine.pool.page, false);
 
@@ -1812,6 +1862,49 @@ fn render_node(
                     });
                 },
             );
+        }
+        ElementKind::WindowShell(spec) => {
+            // Detail fills everything right of the docked sidebar (the sidebar itself was
+            // painted into the page layer by `render_frame`).
+            {
+                let st_mut = &mut *states;
+                for &c in children {
+                    render_node(nodes, st_mut, focus, engine, ctx, c);
+                }
+            }
+            // Window chrome on the glass stage: macOS 27 traffic lights + sidebar toggle
+            // capsule (glass pill gliding between the traffic lights and the sidebar edge).
+            let info = states.get(&id).and_then(|s| s.shell.as_ref()).map(|s| {
+                (
+                    s.split.value,
+                    s.collapsed,
+                    s.hovered_chrome,
+                    s.toggle_press.scale_for_depth(0.07),
+                )
+            });
+            if let Some((split, collapsed, hovered_chrome, press_scale)) = info {
+                let frac = if spec.width > 0.5 {
+                    (split / spec.width).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let metrics = crate::shell::shell_chrome_metrics(visual, spec.width, frac);
+                let hover_group = matches!(hovered_chrome, Some(0..=2));
+                TrafficLights::draw(
+                    engine,
+                    &metrics.traffic_lights(),
+                    hover_group,
+                    ctx.appears_active,
+                    ctx.is_dark,
+                );
+                SidebarToggleCapsule::draw(
+                    engine,
+                    ctx,
+                    metrics.sidebar_toggle(),
+                    !collapsed,
+                    press_scale,
+                );
+            }
         }
     }
 
