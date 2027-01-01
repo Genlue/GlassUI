@@ -24,6 +24,9 @@
 //!    stroke width in Lucide grid units (the set is authored at `2.0`); the rendered stroke
 //!    is `stroke_w * size / natural_ink_extent`, so the stroke-to-glyph ratio stays
 //!    identical at 12 dp and at 32 dp and the weight matches the text it sits beside.
+//!    The whole set is drawn one weight notch heavier by [`IconScale::STROKE_BOOST`]
+//!    (×1.25): call-site weights ≈1.8–1.95 become ≈2.25–2.45 grid units, and the ink box
+//!    used for normalisation is measured with that boosted reference stroke too.
 //!
 //! [`Icon::Custom`] keeps its caller-supplied normalised `-1..=1` path API (stroked or
 //! filled) and is rendered exactly as before.
@@ -145,17 +148,19 @@ fn cached_glyph(factory: &ID2D1Factory1, index: usize) -> Option<CachedGlyph> {
 
 /// Normalises glyph `index` from its Lucide path strings into the cached ink-fit glyph.
 ///
-/// The ink box is measured with `GetWidenedBounds(2.0, round style)` — the geometry grown
-/// by the authored 2-unit round-capped stroke — so the fitted box matches what is actually
-/// inked on screen. (`ID2D1Geometry::GetBounds` is unusable here: on this binding it
-/// reports D2D's empty rectangle for freshly built path geometries.)
+/// The ink box is measured with `GetWidenedBounds(reference stroke, round style)` — the
+/// geometry grown by the boosted round-capped stroke the glyph is actually drawn with
+/// (`LUCIDE_STROKE_UNITS × IconScale::STROKE_BOOST`) — so the fitted box matches what is
+/// actually inked on screen. (`ID2D1Geometry::GetBounds` is unusable here: on this binding
+/// it reports D2D's empty rectangle for freshly built path geometries.)
 fn build_glyph(factory: &ID2D1Factory1, index: usize) -> Option<CachedGlyph> {
     let glyph = lucide_data::GLYPHS.get(index)?;
     let geometry = svg::build_geometry(factory, glyph.paths)?;
     let style = stroke_style(factory);
     let identity = Matrix3x2::identity();
+    let reference_stroke = LUCIDE_STROKE_UNITS * glass_core::IconScale::STROKE_BOOST;
     let bounds = unsafe {
-        geometry.GetWidenedBounds(LUCIDE_STROKE_UNITS, style.as_ref(), Some(&identity), 0.05)
+        geometry.GetWidenedBounds(reference_stroke, style.as_ref(), Some(&identity), 0.05)
     }
     .unwrap_or(D2D_RECT_F {
         left: 0.0,
@@ -182,7 +187,9 @@ fn build_glyph(factory: &ID2D1Factory1, index: usize) -> Option<CachedGlyph> {
 }
 
 /// Draws `icon` centred at `(cx, cy)` with full box size `2 * s` and grid-unit stroke
-/// width `stroke_w` (Lucide's native weight is `2.0`).
+/// width `stroke_w` (Lucide's native weight is `2.0`; every glyph is drawn with the global
+/// [`glass_core::IconScale::STROKE_BOOST`] notch applied, so the effective weight is
+/// `stroke_w × STROKE_BOOST` grid units).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_icon(
     dc: &ID2D1DeviceContext,
@@ -276,6 +283,8 @@ pub(super) fn draw_icon(
     if size <= 0.0 || stroke_w <= 0.0 {
         return;
     }
+    // One global weight notch: call-site weights (≈1.8–1.95) become ≈2.25–2.45 grid units.
+    let stroke_w = stroke_w * glass_core::IconScale::STROKE_BOOST;
     // World transform: grid units -> box dp, centred on `(cx, cy)`.
     let k = glyph.scale * size;
     let transform = Matrix3x2 {

@@ -18,7 +18,10 @@
 //!
 //! Stroke weights ([`IconScale::DEFAULT_STROKE_DP`] / [`IconScale::HEAVY_STROKE_DP`]) are
 //! Lucide grid-unit ratios, not dp sizes — they are not scaled by [`ui_scale`] because the
-//! rendered stroke already scales with the glyph box (`stroke_w × scale × size`).
+//! rendered stroke already scales with the glyph box (`stroke_w × scale × size`). Every
+//! Lucide glyph drawn by `glass_ui::icons::draw_icon` additionally gets the global weight
+//! bump [`IconScale::STROKE_BOOST`] (1.25×): the call-site weights (≈1.8–1.95) render as
+//! ≈2.25–2.45 grid units, i.e. one notch heavier than Lucide's native 2.0.
 //!
 //! Design rule (paired with the material rule "embedded content is solid, glass is only a
 //! floating flourish"):
@@ -205,6 +208,17 @@ impl IconScale {
     /// Stroke weight used for the largest glyphs (empty states, hero marks), in Lucide grid
     /// units. Not scaled by [`ui_scale`].
     pub const HEAVY_STROKE_DP: f32 = 1.8;
+    /// Global stroke multiplier applied to every Lucide glyph in `glass_ui::icons::draw_icon`
+    /// — the single "weight notch" knob for the whole icon set.
+    ///
+    /// Call sites pass their per-context weight (`stroke_w`, ≈1.8–1.95 grid units, a touch
+    /// under Lucide's native 2.0); `draw_icon` multiplies it by this factor, so at 1.25 the
+    /// rendered weight is ≈2.25–2.45 grid units — clearly bolder on 14–18 dp glyphs without
+    /// closing the counters of dense icons. `1.0` = raw call-site weight (thin default).
+    ///
+    /// Dimensionless ratio: **not** scaled by [`ui_scale`] (the rendered stroke already grows
+    /// with the glyph box, `boost × stroke_w × scale × size` dp).
+    pub const STROKE_BOOST: f32 = 1.25;
 
     /// Inline glyph (buttons / labels), scaled by [`ui_scale`].
     #[inline]
@@ -289,9 +303,11 @@ mod tests {
         assert!(IconScale::BUTTON_GLYPH_BASE_DP < IconScale::INLINE_BASE_DP);
         assert!(IconScale::BUTTON_GLYPH_BASE_DP < IconScale::BUTTON_GLYPH_BOX_BASE_DP);
         // Stroke weight stays in Lucide's authored range (1.75-2 grid units) and is a
-        // grid-unit ratio, not a dp size: it is not scaled by `ui_scale`.
+        // grid-unit ratio, not a dp size: it is not scaled by `ui_scale`. The global
+        // weight notch makes every glyph render one step heavier (≈1.25× ≈ 2.25–2.45).
         assert!((1.75..=2.0).contains(&IconScale::DEFAULT_STROKE_DP));
         assert!((1.75..=2.0).contains(&IconScale::HEAVY_STROKE_DP));
+        assert!((1.2..=1.35).contains(&IconScale::STROKE_BOOST));
     }
 
     #[test]
@@ -317,6 +333,7 @@ mod tests {
         assert!((IconScale::default_dp() - 16.2 * 1.25).abs() < 1e-5);
         // Stroke weights are ratios, never scaled.
         assert_eq!(IconScale::DEFAULT_STROKE_DP, 1.9);
+        assert_eq!(IconScale::STROKE_BOOST, 1.25);
 
         // Out-of-range factors are clamped; invalid ones are ignored.
         set_ui_scale(10.0);

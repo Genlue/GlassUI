@@ -735,7 +735,7 @@ let r = GlassButton::draw_with(engine, &ctx, row_rect,
 
 ### 16.2 SwiftUI 27 字体 / 图标刻度（`glass_core::{TypeScale, IconScale}`，dp）
 
-> **全局 UI 缩放**：刻度基准整体为原 SwiftUI 27 刻度的 0.9×，记为默认缩放 `1.0`。所有布局 / 绘制通过访问器取值：`TypeScale::body_dp()` 等 = `*_BASE_DP × glass_core::ui_scale()`。调整方式：`glass_core::set_ui_scale(1.1)`（`glass_view::prelude` 也导出 `set_ui_scale` / `ui_scale`；夹在 `0.5..=2.5`）、`AppOptions { ui_scale: Some(1.1), .. }` 或命令行 `--ui-scale 1.1`。描边权重（`IconScale::DEFAULT_STROKE_DP` / `HEAVY_STROKE_DP`，Lucide 格单位）不随缩放——渲染线宽已随字形盒等比缩放。
+> **全局 UI 缩放**：刻度基准整体为原 SwiftUI 27 刻度的 0.9×，记为默认缩放 `1.0`。所有布局 / 绘制通过访问器取值：`TypeScale::body_dp()` 等 = `*_BASE_DP × glass_core::ui_scale()`。调整方式：`glass_core::set_ui_scale(1.1)`（`glass_view::prelude` 也导出 `set_ui_scale` / `ui_scale`；夹在 `0.5..=2.5`）、`AppOptions { ui_scale: Some(1.1), .. }` 或命令行 `--ui-scale 1.1`。描边权重（`IconScale::DEFAULT_STROKE_DP` / `HEAVY_STROKE_DP`，Lucide 格单位）不随缩放——渲染线宽已随字形盒等比缩放；另外 `draw_icon` 对全部 Lucide 图标统一乘 `IconScale::STROKE_BOOST = 1.25`（整体加粗一档：调用点 1.8–1.95 格 → 约 2.25–2.45 格），该系数同样不随 `ui_scale` 缩放。
 
 | 访问器（`ui_scale = 1.0` 时的值） | 值 | 用途 |
 | :--- | ---: | :--- |
@@ -754,7 +754,7 @@ let r = GlassButton::draw_with(engine, &ctx, row_rect,
 | `IconScale::row_dp()` | 16.2 | 列表行 / 侧栏行 leading 图标 |
 | `IconScale::large_dp()` | 23.4 | 大图标按钮 / 空状态 |
 | `IconScale::button_glyph_dp()` / `button_glyph_box_dp()` | 14.4 / 16.2 | 按钮内字形 / 方形字形盒 |
-| `IconScale::default_dp()` | 16.2 | 声明式 `icon(..)` 默认尺寸（描边 1.9 格） |
+| `IconScale::default_dp()` | 16.2 | 声明式 `icon(..)` 默认尺寸（调用点描边 1.9 格，绘制时 ×`STROKE_BOOST` 1.25） |
 
 - 默认值：`glass_ui::Text::new` 默认 14.4dp **Medium**；声明式 `text(..)` 默认 14.4dp Medium；`icon(..)` 默认 16.2dp。`*_BASE_DP` 常量仍是公开的基准值（`ui_scale == 1.0`）；旧名 `TypeScale::BODY_DP` 等已改名 `*_BASE_DP`，实时尺寸统一走 `*_dp()` 访问器。`FontWeight` 枚举不变（`FontWeight::default()` 仍为 `Regular`）。
 - 顶栏：`glass_view::top_bar(title, leading, trailing)` —— `zstack` 里标题 `.fill()` + `TextAlign::Center` 保证标题**在栏内居中**（不随左右槽位宽度漂移），左右槽位对称贴边（`leading` 左、`trailing` 右）。
