@@ -320,7 +320,7 @@ impl GlassSidebar {
                 Icon::Sparkle,
                 logo.center_x(),
                 logo.center_y(),
-                glass_core::IconScale::ROW_DP,
+                glass_core::IconScale::row_dp(),
                 1.85,
                 &brush,
             );
@@ -329,7 +329,7 @@ impl GlassSidebar {
             engine,
             options.brand,
             Rect::new(logo.right() + 9.0, logo.y, (panel.w - 66.0).max(0.0), 24.0),
-            glass_core::TypeScale::SUBHEADLINE_DP,
+            glass_core::TypeScale::subheadline_dp(),
             DWRITE_FONT_WEIGHT_BOLD,
             txt_pri,
             DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -342,7 +342,7 @@ impl GlassSidebar {
                 engine,
                 title,
                 Rect::new(base.x, base.y - scroll_y, base.w, base.h),
-                glass_core::TypeScale::CAPTION2_DP,
+                glass_core::TypeScale::caption2_dp(),
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 txt_sec,
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -410,7 +410,7 @@ impl GlassSidebar {
                     item.icon,
                     row.x + 18.0,
                     row.center_y(),
-                    glass_core::IconScale::ROW_DP,
+                    glass_core::IconScale::row_dp(),
                     if active { 1.95 } else { 1.8 },
                     &brush,
                 );
@@ -422,7 +422,7 @@ impl GlassSidebar {
                 engine,
                 item.label,
                 Rect::new(row.x + SIDEBAR_LABEL_OFFSET, row.y, main_w, row.h),
-                glass_core::TypeScale::CALLOUT_DP,
+                glass_core::TypeScale::callout_dp(),
                 if active {
                     DWRITE_FONT_WEIGHT_BOLD
                 } else {

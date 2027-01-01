@@ -76,6 +76,12 @@ pub struct AppOptions {
     pub min_height: f32,
     /// Start in dark appearance (`--dark` also forces this).
     pub dark: bool,
+    /// Global UI scale factor for `TypeScale` / `IconScale` sizes (`1.0` default = the base
+    /// ramp; `1.1` = 10 % larger, `0.9` = 10 % smaller). `None` leaves the process-wide
+    /// `glass_core::ui_scale()` untouched (so an app that already called `set_ui_scale`
+    /// keeps its value); `Some(v)` calls `glass_core::set_ui_scale(v)` at launch. The CLI
+    /// flag `--ui-scale <f32>` overrides it (useful for `--shot`).
+    pub ui_scale: Option<f32>,
 }
 
 impl Default for AppOptions {
@@ -87,6 +93,7 @@ impl Default for AppOptions {
             min_width: 520.0,
             min_height: 380.0,
             dark: false,
+            ui_scale: None,
         }
     }
 }
@@ -119,6 +126,8 @@ struct Cli {
     shot: Option<String>,
     dark: bool,
     size: Option<(f32, f32)>,
+    /// `--ui-scale <f32>`: overrides `AppOptions::ui_scale` for this run.
+    ui_scale: Option<f32>,
     steps: Vec<ScriptStep>,
 }
 
@@ -182,6 +191,12 @@ fn parse_cli(args: &[String]) -> Cli {
                 i += 1;
             }
             "--dark" => cli.dark = true,
+            "--ui-scale" if i + 1 < args.len() => {
+                if let Ok(v) = args[i + 1].parse::<f32>() {
+                    cli.ui_scale = Some(v);
+                }
+                i += 1;
+            }
             "--size" if i + 1 < args.len() => {
                 if let Some((w, h)) = args[i + 1].split_once('x') {
                     if let (Ok(w), Ok(h)) = (w.parse::<f32>(), h.parse::<f32>()) {
@@ -351,6 +366,12 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let cli = parse_cli(&args);
     let dark = options.dark || cli.dark;
+    // Global UI scale: `--ui-scale <f32>` overrides `AppOptions::ui_scale`; when neither is
+    // set the process-wide factor (`glass_core::ui_scale()`, default 1.0) is left untouched
+    // so an app that already called `set_ui_scale` keeps its value.
+    if let Some(scale) = cli.ui_scale.or(options.ui_scale) {
+        glass_core::set_ui_scale(scale);
+    }
     let (win_w, win_h) = cli.size.unwrap_or((options.width, options.height));
     let mut opts = options.clone();
     opts.width = win_w;

@@ -104,7 +104,7 @@ impl Runtime {
             .measure
             .measure(&TextRequest {
                 text: &t.text,
-                size: crate::render::TOAST_FONT_SIZE,
+                size: crate::render::toast_font_size(),
                 weight: glass_ui::FontWeight::Medium,
                 wrap: false,
                 max_width: 1.0e6,
@@ -115,7 +115,7 @@ impl Runtime {
                 .measure
                 .measure(&TextRequest {
                     text: label,
-                    size: crate::render::TOAST_ACTION_FONT_SIZE,
+                    size: crate::render::toast_action_font_size(),
                     weight: glass_ui::FontWeight::SemiBold,
                     wrap: false,
                     max_width: 1.0e6,

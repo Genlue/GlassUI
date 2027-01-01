@@ -35,10 +35,11 @@ fn layout_vstack_padding_spacing_flex_spacer() {
     assert_eq!(l.root(), Rect::new(0.0, 0.0, 200.0, 100.0));
     // text stretched across the content width, 4 chars * 0.5 * 10 = 20 wide, 10 tall
     assert_eq!(l.rect(1), Rect::new(10.0, 10.0, 180.0, 10.0));
-    // spacer gets remaining: 80 - 10 - 38 - 2*8 = 16
-    assert_eq!(l.rect(2), Rect::new(10.0, 28.0, 180.0, 16.0));
-    // button stretched, intrinsic height 38 (TypeScale::CONTROL_HEIGHT_DP)
-    assert_eq!(l.rect(3), Rect::new(10.0, 52.0, 180.0, 38.0));
+    // spacer gets remaining: 80 - 10 - 34.2 - 2*8 = 19.8
+    assert_eq!(l.rect(2), Rect::new(10.0, 28.0, 180.0, 19.8));
+    // button stretched, intrinsic height 34.2 (TypeScale::control_height_dp())
+    let b = l.rect(3);
+    assert!(approx(b.x, 10.0) && approx(b.y, 55.8) && approx(b.w, 180.0) && approx(b.h, 34.2));
 }
 
 #[test]
@@ -93,10 +94,13 @@ fn layout_min_max_frame_and_alignment() {
     .padding(12.0)
     .spacing(4.0);
     let l = layout_elements(&tree, (800.0, 600.0), &fake());
-    assert_eq!(l.rect(1), Rect::new(12.0, 12.0, 80.0, 38.0));
-    assert_eq!(l.rect(2), Rect::new(12.0, 54.0, 200.0, 38.0));
+    let close = |r: Rect, x: f32, y: f32, w: f32, h: f32| {
+        approx(r.x, x) && approx(r.y, y) && approx(r.w, w) && approx(r.h, h)
+    };
+    assert!(close(l.rect(1), 12.0, 12.0, 80.0, 34.2));
+    assert!(close(l.rect(2), 12.0, 50.2, 200.0, 34.2));
     // zstack not used here: third child is still stretched by Stretch; width fixed 100
-    assert_eq!(l.rect(3), Rect::new(12.0, 96.0, 100.0, 38.0));
+    assert!(close(l.rect(3), 12.0, 88.4, 100.0, 34.2));
 }
 
 #[test]
@@ -179,9 +183,11 @@ fn layout_positions_for_toggle_app() {
     rt.set_measure(Box::new(fake()));
     rt.sync();
     assert_eq!(rt.rect_of_key("toggle"), Some(Rect::new(20.0, 20.0, 40.0, 22.0)));
-    assert_eq!(rt.rect_of_key("inc"), Some(Rect::new(20.0, 52.0, 260.0, 38.0)));
-    // "OFF": 3 chars * 0.5 * 16 = 24, natural width inside the hstack row
-    assert_eq!(rt.rect_of_key("label"), Some(Rect::new(20.0, 100.0, 24.0, 16.0)));
+    assert_eq!(rt.rect_of_key("inc"), Some(Rect::new(20.0, 52.0, 260.0, 34.2)));
+    // "OFF": 3 chars * 0.5 * 14.4 = 21.6, natural width inside the hstack row
+    let label = rt.rect_of_key("label").unwrap();
+    assert!(approx(label.x, 20.0) && approx(label.y, 96.2));
+    assert!(approx(label.w, 21.6) && approx(label.h, 14.4));
 }
 
 #[test]
@@ -200,10 +206,10 @@ fn toggle_click_flips_two_way_binding_and_reruns_body() {
     assert!(!on.peek());
     rt.pointer_up(cx, cy);
     assert!(on.peek());
-    // binding -> rebuild: label text changed "OFF" -> "ON" (width 3 chars * 8 = 24 vs 16)
+    // binding -> rebuild: label text changed "OFF" -> "ON" (width 3 chars * 7.2 = 21.6 vs 14.4)
     rt.sync();
     let label = rt.rect_of_key("label").unwrap();
-    assert!((label.w - 16.0).abs() < 0.01, "label width {}", label.w);
+    assert!((label.w - 14.4).abs() < 0.01, "label width {}", label.w);
     // second click flips back
     rt.click(cx, cy);
     assert!(!on.peek());
@@ -426,8 +432,12 @@ fn text_input_focus_typing_tab_and_bindings() {
     let (first, second) = FORM.with(|f| f.borrow().clone().unwrap());
     let f1 = rt.rect_of_key("f1").unwrap();
     let f2 = rt.rect_of_key("f2").unwrap();
-    assert_eq!(f1, Rect::new(20.0, 20.0, 260.0, 38.0));
-    assert_eq!(f2, Rect::new(20.0, 68.0, 260.0, 44.0));
+    let close = |r: Rect, x: f32, y: f32, w: f32, h: f32| {
+        approx(r.x, x) && approx(r.y, y) && approx(r.w, w) && approx(r.h, h)
+    };
+    assert!(close(f1, 20.0, 20.0, 260.0, 34.2), "f1: {f1:?}");
+    // search field = control height + 6 = 40.2, 10 dp below f1
+    assert!(close(f2, 20.0, 64.2, 260.0, 40.2), "f2: {f2:?}");
 
     // click focuses the field (inserts caret at end)
     rt.click(100.0, 36.0);
@@ -503,9 +513,9 @@ fn slider_drag_and_segmented_clicks_update_bindings() {
     rt.sync();
     let (level, tab) = PICK.with(|p| p.borrow().clone().unwrap());
 
-    // slider: full content width 300, height 14 at y = 20 + 38 + 12
+    // slider: full content width 300, height 14 at y = 20 + 34.2 + 12
     let sl = rt.rect_of_key("slider").unwrap();
-    assert_eq!(sl, Rect::new(20.0, 70.0, 300.0, 14.0));
+    assert_eq!(sl, Rect::new(20.0, 66.2, 300.0, 14.0));
     rt.pointer_move(sl.x + 75.0, sl.y + 7.0);
     rt.pointer_down(sl.x + 75.0, sl.y + 7.0); // 25% -> 25.0
     assert!(approx(level.peek(), 25.0), "level {}", level.peek());
@@ -522,7 +532,8 @@ fn slider_drag_and_segmented_clicks_update_bindings() {
 
     // segmented: cells inset 3, width (300-6)/3 = 98
     let seg = rt.rect_of_key("seg").unwrap();
-    assert_eq!(seg, Rect::new(20.0, 20.0, 300.0, 38.0));
+    assert!(approx(seg.x, 20.0) && approx(seg.y, 20.0));
+    assert!(approx(seg.w, 300.0) && approx(seg.h, 34.2));
     rt.click(seg.x + 3.0 + 98.0 * 1.5, seg.y + 16.0);
     assert_eq!(tab.peek(), 1);
     rt.click(seg.x + 3.0 + 98.0 * 2.5, seg.y + 16.0);
@@ -643,7 +654,7 @@ fn transition_fades_in_new_nodes_and_becomes_hittable() {
     // entering starts 10 dp lower (rise-in transition) and fully transparent
     assert_eq!(r.w, 120.0);
     assert_eq!(r.h, 32.0);
-    assert_eq!(r.y, 44.0, "entering rise offset");
+    assert_eq!(r.y, 42.4, "entering rise offset");
     // Hit-testing uses the *target* visibility, not the animated mid-transition opacity:
     // the entering node is hittable on its very first frame at its current visual rect.
     let hit = rt.hit_test(r.x + 5.0, r.y + 5.0);
@@ -659,7 +670,7 @@ fn transition_fades_in_new_nodes_and_becomes_hittable() {
     }
     assert!(frames > 2);
     let settled = rt.rect_of_key("appear").unwrap();
-    assert_eq!(settled, Rect::new(10.0, 34.0, 120.0, 32.0));
+    assert_eq!(settled, Rect::new(10.0, 32.4, 120.0, 32.0));
     assert!(
         rt.hit_test(settled.x + 5.0, settled.y + 5.0).is_some(),
         "settled node must be hittable"

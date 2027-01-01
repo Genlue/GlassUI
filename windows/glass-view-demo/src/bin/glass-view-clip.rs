@@ -125,7 +125,7 @@ impl App for ClipApp {
             .map(|i| {
                 glass_panel(
                     hstack(vec![
-                        icon(if i == 0 { Icon::Layers } else { Icon::Wallet }).icon_size(IconScale::INLINE_DP).fg(muted_c),
+                        icon(if i == 0 { Icon::Layers } else { Icon::Wallet }).icon_size(IconScale::inline_dp()).fg(muted_c),
                         text(format!("D · 悬浮玻璃面板 {i}（阴影外扩不裁剪）")).font_size(14.0).font_weight(FontWeight::Medium),
                     ])
                     .spacing(8.0)
@@ -154,7 +154,7 @@ impl App for ClipApp {
         // ---- layout ----------------------------------------------------------------
         vstack(vec![
             vstack(vec![
-                text("R8 · 容器边界按压 / 阴影裁剪验证").font_size(TypeScale::TITLE2_DP).font_weight(FontWeight::Bold),
+                text("R8 · 容器边界按压 / 阴影裁剪验证").font_size(TypeScale::title2_dp()).font_weight(FontWeight::Bold),
                 text("每个控件都贴容器边缘：卡片零内距或滚动视口首行/首个面板。按住它（--press x,y）时，放大与阴影应完整越出容器边界。")
                     .font_size(13.0)
                     .fg(muted_c)

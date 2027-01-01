@@ -162,8 +162,12 @@ pub struct IconButtonOptions {
     pub icon_size: Option<f32>,
 }
 
-/// Default glyph size (dp) of `GlassIconButton` — `IconScale::INLINE_DP` (18 dp box).
-pub const ICON_BUTTON_ICON_SIZE_DP: f32 = glass_core::IconScale::INLINE_DP;
+/// Default glyph size (dp) of `GlassIconButton` — `IconScale::inline_dp()` (16.2 dp box at
+/// the default UI scale 1.0; follows [`glass_core::set_ui_scale`]).
+#[inline]
+pub fn icon_button_icon_size_dp() -> f32 {
+    glass_core::IconScale::inline_dp()
+}
 
 impl IconButtonOptions {
     pub const fn new(icon: Icon) -> Self {
@@ -184,7 +188,7 @@ impl IconButtonOptions {
         self.radius = Some(radius);
         self
     }
-    /// Sets the glyph size in dp (default `ICON_BUTTON_ICON_SIZE_DP`, 20 dp).
+    /// Sets the glyph size in dp (default `icon_button_icon_size_dp()`, 20 dp).
     pub const fn icon_size(mut self, icon_size: f32) -> Self {
         self.icon_size = Some(icon_size);
         self
@@ -299,24 +303,24 @@ impl GlassButton {
         has_trailing: bool,
         align: ButtonContentAlign,
     ) -> ButtonContentRects {
-        const ICON_BOX: f32 = glass_core::IconScale::BUTTON_GLYPH_BOX_DP;
+        let icon_box: f32 = glass_core::IconScale::button_glyph_box_dp();
         let cy = rect.center_y();
         let icon = if has_icon {
             Rect::new(
-                rect.x + 16.0 - ICON_BOX * 0.5,
-                cy - ICON_BOX * 0.5,
-                ICON_BOX,
-                ICON_BOX,
+                rect.x + 16.0 - icon_box * 0.5,
+                cy - icon_box * 0.5,
+                icon_box,
+                icon_box,
             )
         } else {
             Rect::default()
         };
         let trailing = if has_trailing {
             Rect::new(
-                rect.right() - 16.0 - ICON_BOX * 0.5,
-                cy - ICON_BOX * 0.5,
-                ICON_BOX,
-                ICON_BOX,
+                rect.right() - 16.0 - icon_box * 0.5,
+                cy - icon_box * 0.5,
+                icon_box,
+                icon_box,
             )
         } else {
             Rect::default()
@@ -648,8 +652,8 @@ mod tests {
         assert_eq!(with_icon.text, Rect::new(46.0, 40.0, 166.0, 36.0));
         assert!(close(with_icon.icon.center_x(), 36.0));
         assert!(close(with_icon.icon.center_y(), 58.0));
-        assert!(close(with_icon.icon.w, glass_core::IconScale::BUTTON_GLYPH_BOX_DP));
-        assert!(close(with_icon.icon.h, glass_core::IconScale::BUTTON_GLYPH_BOX_DP));
+        assert!(close(with_icon.icon.w, glass_core::IconScale::button_glyph_box_dp()));
+        assert!(close(with_icon.icon.h, glass_core::IconScale::button_glyph_box_dp()));
         assert_eq!(with_icon.trailing, Rect::default());
         assert_eq!(with_icon.align, ButtonContentAlign::Center);
 
@@ -770,11 +774,11 @@ mod tests {
 
         // Default icon size is the inline icon scale (18 dp box, R8 harmonisation);
         // invalid explicit sizes fall back to it.
-        assert_eq!(ICON_BUTTON_ICON_SIZE_DP, glass_core::IconScale::INLINE_DP);
-        assert_eq!(ICON_BUTTON_ICON_SIZE_DP, 18.0);
-        assert_eq!(icon_button_icon_size(f32::NAN), 18.0);
-        assert_eq!(icon_button_icon_size(0.0), 18.0);
-        assert_eq!(icon_button_icon_size(-3.0), 18.0);
+        assert_eq!(icon_button_icon_size_dp(), glass_core::IconScale::inline_dp());
+        assert_eq!(icon_button_icon_size_dp(), 16.2);
+        assert_eq!(icon_button_icon_size(f32::NAN), 16.2);
+        assert_eq!(icon_button_icon_size(0.0), 16.2);
+        assert_eq!(icon_button_icon_size(-3.0), 16.2);
         assert_eq!(icon_button_icon_size(22.0), 22.0);
     }
 }
@@ -807,7 +811,7 @@ fn draw_button_content(
                 ic,
                 layout.icon.center_x(),
                 layout.icon.center_y(),
-                glass_core::IconScale::BUTTON_GLYPH_DP,
+                glass_core::IconScale::button_glyph_dp(),
                 1.9,
                 &b,
             );
@@ -817,7 +821,7 @@ fn draw_button_content(
         engine,
         label,
         layout.text,
-        glass_core::TypeScale::CALLOUT_DP,
+        glass_core::TypeScale::callout_dp(),
         wt,
         color,
         match layout.align {
@@ -835,7 +839,7 @@ fn draw_button_content(
                 trailing,
                 layout.trailing.center_x(),
                 layout.trailing.center_y(),
-                glass_core::IconScale::BUTTON_GLYPH_DP,
+                glass_core::IconScale::button_glyph_dp(),
                 1.9,
                 &b,
             );
@@ -879,7 +883,7 @@ impl GlassIconButton {
     ///
     /// Kept for backward compatibility; it is equivalent to `draw_with` with
     /// `IconButtonOptions::new(icon)` and optional fields left at their defaults (`radius:
-    /// None` = role corner radius, `icon_size: None` = `ICON_BUTTON_ICON_SIZE_DP`), so the output is
+    /// None` = role corner radius, `icon_size: None` = `icon_button_icon_size_dp()`), so the output is
     /// pixel-identical to previous releases.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
@@ -929,9 +933,10 @@ impl GlassIconButton {
             Some(radius) => icon_button_radius(r, radius),
             None => ctx.corner_radius(GlassSurfaceRole::Chrome, r),
         };
-        let size = icon_size.map_or(ICON_BUTTON_ICON_SIZE_DP, icon_button_icon_size);
-        // Stroke widths below are authored for the 15 dp default and scale with the glyph.
-        let stroke_scale = size / ICON_BUTTON_ICON_SIZE_DP;
+        let default_size = icon_button_icon_size_dp();
+        let size = icon_size.map_or(default_size, icon_button_icon_size);
+        // Stroke widths below are authored for the default glyph and scale with the glyph.
+        let stroke_scale = size / default_size;
 
         if draw_surface {
             if prominent {
@@ -1066,12 +1071,12 @@ pub fn icon_button_radius(rect: Rect, radius: f32) -> f32 {
 }
 
 /// Sanitises an explicit `IconButtonOptions::icon_size`: non-positive / non-finite values fall
-/// back to the default (`ICON_BUTTON_ICON_SIZE_DP`, 20 dp) so the glyph never disappears. Pure.
+/// back to the default (`icon_button_icon_size_dp()`, 20 dp) so the glyph never disappears. Pure.
 #[inline]
 pub fn icon_button_icon_size(size: f32) -> f32 {
     if size.is_finite() && size > 0.0 {
         size
     } else {
-        ICON_BUTTON_ICON_SIZE_DP
+        icon_button_icon_size_dp()
     }
 }

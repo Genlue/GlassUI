@@ -34,10 +34,10 @@ fn scroll_edge_blur_keeps_layout_and_top_bar_geometry() {
     let bar = frosted.rect(4);
     assert!(approx(bar.x, 0.0) && approx(bar.y, 0.0), "top bar pinned top-left: {bar:?}");
     assert!(approx(bar.w, 400.0), "top bar spans the window width: {bar:?}");
-    assert!(approx(bar.h, TypeScale::TOP_BAR_HEIGHT_DP), "top bar height: {bar:?}");
+    assert!(approx(bar.h, TypeScale::top_bar_height_dp()), "top bar height: {bar:?}");
     // The trailing spacer of the overlay column fills the rest of the window below the bar
     // (default VStack spacing 8dp sits between the bar and the spacer).
     let tail = frosted.rect(7);
-    assert!(tail.y >= TypeScale::TOP_BAR_HEIGHT_DP, "spacer below the bar: {tail:?}");
+    assert!(tail.y >= TypeScale::top_bar_height_dp(), "spacer below the bar: {tail:?}");
     assert!(approx(tail.y + tail.h, 300.0), "overlay column reaches the bottom: {tail:?}");
 }

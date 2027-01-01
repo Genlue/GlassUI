@@ -31,35 +31,38 @@ fn layout_form_controls_intrinsic_sizes() {
     let l = layout_elements(&tree, (500.0, 600.0), &fake());
     assert_eq!(l.root(), Rect::new(0.0, 0.0, 320.0, 420.0));
 
-    // picker: max(120, widest label 2 * 0.5 * 15 = 15 + 52) = 120 wide, 38 tall.
-    assert_eq!(l.rect(1), Rect::new(0.0, 0.0, 120.0, 38.0));
-    // checkbox: box 16 + gap 9 + label 4 * 0.5 * 15 = 30 -> 55 x 28.
-    assert_eq!(l.rect(2), Rect::new(0.0, 42.0, 55.0, 28.0));
-    // vertical radio: 22 + tail 4 + widest label 7.5 = 33.5 wide; 3 * 28 + 2 * 8 = 100 tall.
-    assert_eq!(l.rect(3), Rect::new(0.0, 74.0, 33.5, 100.0));
-    // horizontal radio: 2 slots * max(44, 22 + 4 + 7.5) = 88 wide, 28 tall.
-    assert_eq!(l.rect(4), Rect::new(0.0, 178.0, 88.0, 28.0));
-    // stepper: fixed 150 x 38.
-    assert_eq!(l.rect(5), Rect::new(0.0, 210.0, 150.0, 38.0));
+    let close = |r: Rect, x: f32, y: f32, w: f32, h: f32| {
+        approx(r.x, x) && approx(r.y, y) && approx(r.w, w) && approx(r.h, h)
+    };
+    // picker: max(120, widest label 2 * 0.5 * 13.5 = 13.5 + 52) = 120 wide, 34.2 tall.
+    assert!(close(l.rect(1), 0.0, 0.0, 120.0, 34.2));
+    // checkbox: box 16 + gap 9 + label 4 * 0.5 * 13.5 = 27 -> 52 x 28.
+    assert!(close(l.rect(2), 0.0, 38.2, 52.0, 28.0));
+    // vertical radio: 22 + tail 4 + widest label 6.75 = 32.75 wide; 3 * 28 + 2 * 8 = 100 tall.
+    assert!(close(l.rect(3), 0.0, 70.2, 32.75, 100.0));
+    // horizontal radio: 2 slots * max(44, 22 + 4 + 6.75) = 88 wide, 28 tall.
+    assert!(close(l.rect(4), 0.0, 174.2, 88.0, 28.0));
+    // stepper: fixed 150 x 34.2.
+    assert!(close(l.rect(5), 0.0, 206.2, 150.0, 34.2));
 
     // A longer option label widens the picker instead of clipping the text:
-    // 16 chars * 0.5 * 15 = 120 + 52 = 172 > 120 (min).
+    // 16 chars * 0.5 * 13.5 = 108 + 52 = 160 > 120 (min).
     let long = layout_elements(
         &picker(State::new(0usize), &["abcdefghijklmnop", "b"]),
         (400.0, 300.0),
         &fake(),
     );
-    assert_eq!(long.root(), Rect::new(0.0, 0.0, 172.0, 38.0));
+    assert!(close(long.root(), 0.0, 0.0, 160.0, 34.2));
 
     // A labelled stepper widens when the label + value area exceed the base width:
-    // 7 chars * 0.5 * 15 = 52.5 -> 52.5 + 26 + 78 + 12 = 168.5 > 150.
+    // 7 chars * 0.5 * 13.5 = 47.25 -> 47.25 + 26 + 78 + 12 = 163.25 > 150.
     let lab = layout_elements(
         &stepper(State::new(1.0f32), 0.0..=10.0, 1.0).label("每次递增的数量"),
         (400.0, 300.0),
         &fake(),
     );
-    assert!(approx(lab.root().w, 168.5));
-    assert!(approx(lab.root().h, 38.0));
+    assert!(approx(lab.root().w, 163.25));
+    assert!(approx(lab.root().h, 34.2));
 }
 
 #[test]
@@ -94,16 +97,16 @@ fn layout_data_controls_and_disclosure_intrinsic_sizes() {
     assert_eq!(l.rect(7), Rect::new(0.0, 376.0, 180.0, 110.0));
     assert_eq!(l.rect(8), Rect::new(0.0, 490.0, 110.0, 110.0));
     assert_eq!(l.rect(9), Rect::new(0.0, 604.0, 90.0, 28.0));
-    // disclosure closed (node index 10): only the 38dp header (width title 2 * 7.5 + 48).
+    // disclosure closed (node index 10): only the 38dp header (width title 2 * 6.75 + 48).
     let closed = l.rect(10);
     assert!(approx(closed.y, 636.0));
-    assert!(approx(closed.w, 63.0));
+    assert!(approx(closed.w, 61.5));
     assert!(approx(closed.h, 38.0));
     assert!(approx(l.rect(11).h, 38.0), "closed disclosure has no body node");
     // disclosure open (node index 12): header 38 + spacing 6 + text 10 = 54 tall.
     let open = l.rect(12);
     assert!(approx(open.y, 678.0));
-    assert!(approx(open.w, 63.0));
+    assert!(approx(open.w, 61.5));
     assert!(approx(open.h, 54.0));
     // 15 nodes: root + 9 controls + (closed root + header) + (open root + header + text).
     assert_eq!(l.rects.len(), 15);
@@ -224,23 +227,27 @@ fn form_layout_rects_match_intrinsic_sizes() {
     let (rt, _st) = form_runtime();
     // Stretch cross axis: picker / checkbox / radio / progress / bar / area / disclosure
     // span the 400dp content width; stepper / ring / gauge / donut / sparkline stay intrinsic.
-    assert_eq!(rt.rect_of_key("pick").unwrap(), Rect::new(10.0, 10.0, 400.0, 38.0));
-    assert_eq!(rt.rect_of_key("check").unwrap(), Rect::new(10.0, 56.0, 400.0, 28.0));
-    assert_eq!(rt.rect_of_key("radio").unwrap(), Rect::new(10.0, 92.0, 400.0, 100.0));
-    assert_eq!(rt.rect_of_key("stepper").unwrap(), Rect::new(10.0, 200.0, 150.0, 38.0));
-    assert_eq!(rt.rect_of_key("progress").unwrap(), Rect::new(10.0, 246.0, 400.0, 14.0));
-    assert_eq!(
-        rt.rect_of_key("progress-label").unwrap(),
-        Rect::new(10.0, 268.0, 400.0, 36.0)
-    );
-    assert_eq!(rt.rect_of_key("ring").unwrap(), Rect::new(10.0, 312.0, 44.0, 44.0));
-    assert_eq!(rt.rect_of_key("gauge").unwrap(), Rect::new(10.0, 364.0, 120.0, 104.0));
-    assert_eq!(rt.rect_of_key("bar").unwrap(), Rect::new(10.0, 476.0, 400.0, 110.0));
-    assert_eq!(rt.rect_of_key("area").unwrap(), Rect::new(10.0, 594.0, 400.0, 110.0));
-    assert_eq!(rt.rect_of_key("donut").unwrap(), Rect::new(10.0, 712.0, 110.0, 110.0));
-    assert_eq!(rt.rect_of_key("spark").unwrap(), Rect::new(10.0, 830.0, 90.0, 28.0));
-    assert_eq!(rt.rect_of_key("disc").unwrap(), Rect::new(10.0, 866.0, 400.0, 38.0));
-    assert_eq!(rt.rect_of_key("outside").unwrap(), Rect::new(10.0, 912.0, 400.0, 38.0));
+    let close = |key: &str, x: f32, y: f32, w: f32, h: f32| {
+        let r = rt.rect_of_key(key).unwrap_or_else(|| panic!("missing {key}"));
+        assert!(
+            approx(r.x, x) && approx(r.y, y) && approx(r.w, w) && approx(r.h, h),
+            "{key}: expected ({x}, {y}, {w}, {h}), got {r:?}"
+        );
+    };
+    close("pick", 10.0, 10.0, 400.0, 34.2);
+    close("check", 10.0, 52.2, 400.0, 28.0);
+    close("radio", 10.0, 88.2, 400.0, 100.0);
+    close("stepper", 10.0, 196.2, 150.0, 34.2);
+    close("progress", 10.0, 238.4, 400.0, 14.0);
+    close("progress-label", 10.0, 260.4, 400.0, 36.0);
+    close("ring", 10.0, 304.4, 44.0, 44.0);
+    close("gauge", 10.0, 356.4, 120.0, 104.0);
+    close("bar", 10.0, 468.4, 400.0, 110.0);
+    close("area", 10.0, 586.4, 400.0, 110.0);
+    close("donut", 10.0, 704.4, 110.0, 110.0);
+    close("spark", 10.0, 822.4, 90.0, 28.0);
+    close("disc", 10.0, 858.4, 400.0, 38.0);
+    close("outside", 10.0, 904.4, 400.0, 34.2);
     assert!(rt.id_of_key("disc-body").is_none(), "collapsed disclosure has no body node");
 }
 
@@ -255,14 +262,22 @@ fn picker_click_opens_selects_closes_and_esc_swallows() {
     // --- click the trigger: opens the popup anchored to the trigger's visual rect ---
     rt.click(30.0, 26.0);
     assert!(rt.picker_menu_open());
-    // anchor (10, 10, 400, 38), selected 0 -> base y = center 29 - (6 + 16) = 7, h = 3*32+12.
-    assert_eq!(rt.picker_menu_rect(), Some(Rect::new(10.0, 7.0, 400.0, 108.0)));
+    // anchor (10, 10, 400, 34.2), selected 0 -> base y = center 27.1 - (6 + 16) = 5.1, h = 3*32+12.
+    let menu_rect = rt.picker_menu_rect().expect("picker menu open");
+    assert!(
+        approx(menu_rect.x, 10.0)
+            && approx(menu_rect.y, 5.1)
+            && approx(menu_rect.w, 400.0)
+            && approx(menu_rect.h, 108.0),
+        "picker menu rect: {menu_rect:?}"
+    );
     let rows = rt.picker_menu_rows();
-    assert_eq!(rows, vec![
-        Rect::new(16.0, 13.0, 388.0, 32.0),
-        Rect::new(16.0, 45.0, 388.0, 32.0),
-        Rect::new(16.0, 77.0, 388.0, 32.0),
-    ]);
+    for (row, y) in rows.iter().zip([11.1, 43.1, 75.1]) {
+        assert!(
+            approx(row.x, 16.0) && approx(row.y, y) && approx(row.w, 388.0) && approx(row.h, 32.0),
+            "picker row: {row:?}"
+        );
+    }
     assert_eq!(rt.picker_open_id(), Some(picker_id));
     assert_eq!(pick.peek(), 0);
 
@@ -277,9 +292,17 @@ fn picker_click_opens_selects_closes_and_esc_swallows() {
     // --- reopen: the selected row (index 2) now sits on the trigger's centre y ---
     rt.click(30.0, 26.0);
     assert!(rt.picker_menu_open());
-    // base y = 29 - (6 + 2*32 + 16) = -57; rows start at base.y + 6 = -51.
-    assert_eq!(rt.picker_menu_rect(), Some(Rect::new(10.0, -57.0, 400.0, 108.0)));
-    assert_eq!(rt.picker_menu_rows()[2], Rect::new(16.0, 13.0, 388.0, 32.0));
+    // base y = 27.1 - (6 + 2*32 + 16) = -58.9; rows start at base.y + 6 = -52.9.
+    let menu_rect = rt.picker_menu_rect().expect("picker menu open");
+    assert!(
+        approx(menu_rect.x, 10.0)
+            && approx(menu_rect.y, -58.9)
+            && approx(menu_rect.w, 400.0)
+            && approx(menu_rect.h, 108.0),
+        "picker menu rect: {menu_rect:?}"
+    );
+    let row2 = rt.picker_menu_rows()[2];
+    assert!(approx(row2.x, 16.0) && approx(row2.y, 11.1) && approx(row2.w, 388.0) && approx(row2.h, 32.0));
 
     // --- clicking outside closes the popup and is swallowed (radio / button untouched) ---
     assert!(rt.hit_test(100.0, 160.0).is_none(), "open picker popup blocks the tree");
@@ -467,15 +490,15 @@ fn disclosure_click_space_transition_and_collapse() {
     let body_id = rt.id_of_key("disc-body").expect("body present when expanded");
     assert!(body_id > 0);
     let entering = rt.rect_of_key("disc-body").unwrap();
-    assert!(approx(entering.y, 920.0), "enter transition starts 10dp lower: {entering:?}");
-    assert!(approx(entering.h, 16.0));
+    assert!(approx(entering.y, 912.4), "enter transition starts 10dp lower: {entering:?}");
+    assert!(approx(entering.h, 14.4));
     assert!(rt.opacity_of_key("disc-body").unwrap() < 0.05);
-    // The disclosure container grew by header 38 + spacing 6 + body 16 = 60.
-    assert!(approx(rt.rect_of_key("disc").unwrap().h, 60.0));
+    // The disclosure container grew by header 38 + spacing 6 + body 14.4 = 58.4.
+    assert!(approx(rt.rect_of_key("disc").unwrap().h, 58.4));
 
     rt.settle_animations();
     let settled = rt.rect_of_key("disc-body").unwrap();
-    assert!(approx(settled.y, 910.0));
+    assert!(approx(settled.y, 902.4));
     assert!(approx(settled.w, 400.0));
     assert!(approx(rt.opacity_of_key("disc-body").unwrap(), 1.0));
 
@@ -672,8 +695,8 @@ fn explicit_width_height_frame_and_keys_override_intrinsic_sizes() {
     rt.set_measure(Box::new(fake()));
     rt.sync();
     assert_eq!(rt.rect_of_key("p").unwrap(), Rect::new(12.0, 12.0, 160.0, 36.0));
-    // checkbox "记住我" 3 chars -> 16 + 9 + 3*0.5*15 = 47.5 x 28.
-    assert_eq!(rt.rect_of_key("c").unwrap(), Rect::new(12.0, 54.0, 47.5, 28.0));
+    // checkbox "记住我" 3 chars -> 16 + 9 + 3*0.5*13.5 = 45.25 x 28.
+    assert_eq!(rt.rect_of_key("c").unwrap(), Rect::new(12.0, 54.0, 45.25, 28.0));
     // horizontal radio: 2 slots * 44 = 88 x 28.
     assert_eq!(rt.rect_of_key("r").unwrap(), Rect::new(12.0, 88.0, 88.0, 28.0));
     assert_eq!(rt.rect_of_key("pr").unwrap(), Rect::new(12.0, 122.0, 200.0, 20.0));

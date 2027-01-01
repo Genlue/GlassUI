@@ -335,7 +335,7 @@ impl GlassSegmentedPicker {
                 engine,
                 label,
                 sr,
-                glass_core::TypeScale::CALLOUT_DP,
+                glass_core::TypeScale::callout_dp(),
                 if sel {
                     DWRITE_FONT_WEIGHT_BOLD
                 } else {

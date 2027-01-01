@@ -88,7 +88,7 @@ impl GlassCheckbox {
             engine,
             label,
             Rect::new(bx.right() + 9.0, y, (w - box_sz - 9.0).max(0.0), h),
-            glass_core::TypeScale::CALLOUT_DP,
+            glass_core::TypeScale::callout_dp(),
             DWRITE_FONT_WEIGHT_SEMI_BOLD,
             ctx.txt_primary(),
             DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -183,7 +183,7 @@ impl GlassRadioGroup {
                 engine,
                 label,
                 Rect::new(r.x + 22.0, r.y, (r.w - 26.0).max(0.0), r.h),
-                glass_core::TypeScale::CALLOUT_DP,
+                glass_core::TypeScale::callout_dp(),
                 if sel {
                     DWRITE_FONT_WEIGHT_BOLD
                 } else {

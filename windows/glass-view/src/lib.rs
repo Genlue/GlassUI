@@ -74,6 +74,8 @@ pub mod prelude {
     pub use crate::layout::Align;
     pub use crate::runtime::{ActionCx, App, Cx, ToastKind, ToastOptions, WindowAction};
     pub use crate::state::{AppCx, Binding, State};
-    pub use glass_core::{ColorF, GlassSurfaceRole, IconScale, TypeScale};
+    pub use glass_core::{
+        set_ui_scale, ui_scale, ColorF, GlassSurfaceRole, IconScale, TypeScale,
+    };
     pub use glass_ui::{FontWeight, GlassButtonStyle, Icon};
 }

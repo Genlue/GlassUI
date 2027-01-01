@@ -343,7 +343,7 @@ impl GlassEmptyState {
                 icon,
                 ic_r.center_x(),
                 ic_r.center_y(),
-                glass_core::IconScale::LARGE_DP,
+                glass_core::IconScale::large_dp(),
                 1.75,
                 &b,
             );
@@ -352,7 +352,7 @@ impl GlassEmptyState {
             engine,
             title,
             Rect::new(rect.x + 16.0, ic_r.bottom() + 12.0, rect.w - 32.0, 30.0),
-            glass_core::TypeScale::TITLE2_DP,
+            glass_core::TypeScale::title2_dp(),
             DWRITE_FONT_WEIGHT_BOLD,
             ctx.txt_primary(),
             DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -363,7 +363,7 @@ impl GlassEmptyState {
             engine,
             description,
             Rect::new(rect.x + 28.0, ic_r.bottom() + 46.0, rect.w - 56.0, 40.0),
-            glass_core::TypeScale::CALLOUT_DP,
+            glass_core::TypeScale::callout_dp(),
             DWRITE_FONT_WEIGHT_MEDIUM,
             ctx.txt_secondary(),
             DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -376,7 +376,7 @@ impl GlassEmptyState {
                 rect.center_x() - 62.0,
                 rect.bottom() - 46.0,
                 124.0,
-                glass_core::TypeScale::CONTROL_HEIGHT_DP,
+                glass_core::TypeScale::control_height_dp(),
             );
             GlassButton::draw(
                 engine,

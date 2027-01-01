@@ -1860,12 +1860,12 @@ pub fn text_editor(binding: impl Into<Binding<String>>) -> Element {
 
 /// Single-line body text by default (`wrap` off, can be enabled with `.wrap(true)`).
 ///
-/// Default size is `TypeScale::BODY_DP` (16 dp, SwiftUI 27 big-type ramp); override with
+/// Default size is `TypeScale::body_dp()` (16 dp, SwiftUI 27 big-type ramp); override with
 /// `.font_size(..)` using the `TypeScale` constants.
 pub fn text(content: impl Into<String>) -> Element {
     Element::new(ElementKind::Text(TextSpec {
         content: content.into(),
-        size: glass_core::TypeScale::BODY_DP,
+        size: glass_core::TypeScale::body_dp(),
         weight: FontWeight::Regular,
         color: None,
         align: TextAlign::Start,
@@ -1875,11 +1875,11 @@ pub fn text(content: impl Into<String>) -> Element {
     }))
 }
 
-/// Vector icon glyph (SwiftUI 27 big-icon default: `IconScale::DEFAULT_DP`, 22 dp).
+/// Vector icon glyph (SwiftUI 27 big-icon default: `IconScale::default_dp()`, 22 dp).
 pub fn icon(icon: Icon) -> Element {
     Element::new(ElementKind::Icon(IconSpec {
         icon,
-        size: glass_core::IconScale::DEFAULT_DP,
+        size: glass_core::IconScale::default_dp(),
         color: None,
         stroke: glass_core::IconScale::DEFAULT_STROKE_DP,
     }))
@@ -2174,8 +2174,8 @@ pub fn card(child: Element) -> Element {
     e
 }
 
-/// SwiftUI 27 top bar: a `TypeScale::TOP_BAR_HEIGHT_DP` (56 dp) chrome row whose **title is
-/// horizontally centred** in bold `TypeScale::TOP_BAR_TITLE_DP` (20 dp) type, with symmetric
+/// SwiftUI 27 top bar: a `TypeScale::top_bar_height_dp()` (56 dp) chrome row whose **title is
+/// horizontally centred** in bold `TypeScale::top_bar_title_dp()` (20 dp) type, with symmetric
 /// leading / trailing slots for navigation and status controls.
 ///
 /// The title is centred on the bar itself (not between the slots), so it stays put as the
@@ -2193,7 +2193,7 @@ pub fn top_bar(
     trailing: Vec<Element>,
 ) -> Element {
     let title_el = text(title)
-        .font_size(glass_core::TypeScale::TOP_BAR_TITLE_DP)
+        .font_size(glass_core::TypeScale::top_bar_title_dp())
         .font_weight(FontWeight::Bold)
         .text_align(TextAlign::Center)
         .fill();
@@ -2210,7 +2210,7 @@ pub fn top_bar(
         .hit_test(false);
     zstack(vec![title_el, side])
         .align(Align::Center)
-        .height(glass_core::TypeScale::TOP_BAR_HEIGHT_DP)
+        .height(glass_core::TypeScale::top_bar_height_dp())
         // 56dp bar, 38dp controls → symmetric 9dp vertical / horizontal insets so slot
         // controls keep their full `CONTROL_HEIGHT_DP` height.
         .padding(9.0)

@@ -307,7 +307,7 @@ pub fn blank_page(cx: &mut Cx) -> Element {
 
     // 居中的浮动面板 —— 一行一行往里加你的控件
     let floating = glass_panel(vstack(vec![
-        icon(Icon::Sparkle).icon_size(IconScale::LARGE_DP).fg(ACCENT),
+        icon(Icon::Sparkle).icon_size(IconScale::large_dp()).fg(ACCENT),
         text("从这里开始写你的应用").font_size(26.0).font_weight(FontWeight::Bold),
         text("整窗只有一块画布和一个浮动玻璃面板：在 App::body 里增删 Element、改 State，运行时负责布局、命中与动画。")
             .font_size(15.0).fg(muted).wrap(true).text_align(TextAlign::Center),

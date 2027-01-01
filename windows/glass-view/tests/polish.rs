@@ -427,12 +427,12 @@ fn rich_menu_geometry_adaptive_width_separator_and_disabled() {
     assert!(open.peek());
     rt.sync();
 
-    // Panel: pad 6 + label_x 50 (inset 10 + check 16 + icon 24) + widest label "Settings" 60
-    // + gap 14 + widest shortcut "Ctrl+N"/"Ctrl+," 36 + inset 10 = 176.
+    // Panel: pad 6 + label_x 50 (inset 10 + check 16 + icon 24) + widest label "Settings" 54
+    // + gap 14 + widest shortcut "Ctrl+N"/"Ctrl+," 32.4 + inset 10 = 166.4.
     let panel = rt.menu_panel_rect().expect("menu open");
     assert!(approx(panel.x, 20.0));
-    assert!(approx(panel.y, 20.0 + 38.0 + 4.0), "anchored below the trigger");
-    assert!(approx(panel.w, 176.0), "width adapts to icon + shortcut columns: {}", panel.w);
+    assert!(approx(panel.y, 20.0 + 34.2 + 4.0), "anchored below the trigger");
+    assert!(approx(panel.w, 166.4), "width adapts to icon + shortcut columns: {}", panel.w);
     // 4 item rows (32) + 1 separator (9) + 4 gaps (2) + 2*6 padding = 157.
     assert!(approx(panel.h, 157.0), "panel height {}", panel.h);
     let rows = rt.menu_row_rects();

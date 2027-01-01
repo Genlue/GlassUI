@@ -319,7 +319,7 @@ let filled = Icon::Custom(&FILLED_BADGE);
 
 ```rust
 use glass_ui::{Text, measure_text, truncate_text, TextMetrics};
-let text = Text::new("较长的说明文本")   // 默认 16dp Medium（TypeScale::BODY_DP）
+let text = Text::new("较长的说明文本")   // 默认 14.4dp Medium（TypeScale::body_dp()，随全局 UI 缩放）
     .size(16.0).weight(FontWeight::SemiBold).color(ctx.txt_secondary())
     .leading().middle()          // centered()/trailing()/top()/bottom()/align(...)
     .wrap(true).max_lines(2).truncate(true);
@@ -735,28 +735,31 @@ let r = GlassButton::draw_with(engine, &ctx, row_rect,
 
 ### 16.2 SwiftUI 27 字体 / 图标刻度（`glass_core::{TypeScale, IconScale}`，dp）
 
-| Token | 值 | 用途 |
-| :--- | ---: | :--- |
-| `TypeScale::LARGE_TITLE_DP` | 34 | 页面大标题（Bold） |
-| `TypeScale::TITLE_DP` / `TITLE2_DP` | 28 / 22 | Sheet / 空状态标题（Bold） |
-| `TypeScale::HEADLINE_DP` | 20 | 分节 / 卡片标题（`GlassSectionHeader`、`section_panel`，Bold） |
-| `TypeScale::TOP_BAR_TITLE_DP` | 20 | 顶栏标题（Bold，**水平居中**） |
-| `TypeScale::SUBHEADLINE_DP` / `BODY_DP` | 17 / 16 | 副标题 / `text(..)` 默认正文 |
-| `TypeScale::CALLOUT_DP` | 15 | 控件标签：按钮 / 分段 / picker / checkbox / radio / 侧栏行 / toast / 菜单（SemiBold，选中态 Bold） |
-| `TypeScale::CAPTION_DP` / `CAPTION2_DP` | 13 / 12 | 说明文字 / 徽标与快捷键 |
-| `TypeScale::CONTROL_HEIGHT_DP` | 38 | 按钮 / 分段 / picker / 步进器 / 输入框统一高度（搜索框 44） |
-| `TypeScale::ICON_BUTTON_SIDE_DP` | 38 | 图标按钮边长 |
-| `TypeScale::TOP_BAR_HEIGHT_DP` | 56 | `top_bar(..)` 顶栏高度 |
-| `IconScale::INLINE_DP` | 20 | 按钮 / 标签内联图标、`GlassIconButton` 默认字形 |
-| `IconScale::TOOLBAR_DP` | 23 | 顶栏 / 工具栏图标 |
-| `IconScale::ROW_DP` | 25 | 列表行 / 侧栏行 leading 图标 |
-| `IconScale::LARGE_DP` | 30 | 大图标按钮 / 空状态（`GlassEmptyState` 56dp 圆形徽章内 30dp 字形） |
-| `IconScale::DEFAULT_DP` | 22 | 声明式 `icon(..)` 默认尺寸（描边 1.75） |
+> **全局 UI 缩放**：刻度基准整体为原 SwiftUI 27 刻度的 0.9×，记为默认缩放 `1.0`。所有布局 / 绘制通过访问器取值：`TypeScale::body_dp()` 等 = `*_BASE_DP × glass_core::ui_scale()`。调整方式：`glass_core::set_ui_scale(1.1)`（`glass_view::prelude` 也导出 `set_ui_scale` / `ui_scale`；夹在 `0.5..=2.5`）、`AppOptions { ui_scale: Some(1.1), .. }` 或命令行 `--ui-scale 1.1`。描边权重（`IconScale::DEFAULT_STROKE_DP` / `HEAVY_STROKE_DP`，Lucide 格单位）不随缩放——渲染线宽已随字形盒等比缩放。
 
-- 默认值同步抬升：`glass_ui::Text::new` 默认 16dp **Medium**；声明式 `text(..)` 默认 16dp Medium；`icon(..)` 默认 22dp。`FontWeight` 枚举不变（`FontWeight::default()` 仍为 `Regular`）。
+| 访问器（`ui_scale = 1.0` 时的值） | 值 | 用途 |
+| :--- | ---: | :--- |
+| `TypeScale::large_title_dp()` | 30.6 | 页面大标题（Bold） |
+| `TypeScale::title_dp()` / `title2_dp()` | 25.2 / 19.8 | Sheet / 空状态标题（Bold） |
+| `TypeScale::headline_dp()` | 18 | 分节 / 卡片标题（`GlassSectionHeader`、`section_panel`，Bold） |
+| `TypeScale::top_bar_title_dp()` | 18 | 顶栏标题（Bold，**水平居中**） |
+| `TypeScale::subheadline_dp()` / `body_dp()` | 15.3 / 14.4 | 副标题 / `text(..)` 默认正文 |
+| `TypeScale::callout_dp()` | 13.5 | 控件标签：按钮 / 分段 / picker / checkbox / radio / 侧栏行 / toast / 菜单（SemiBold，选中态 Bold） |
+| `TypeScale::caption_dp()` / `caption2_dp()` | 11.7 / 10.8 | 说明文字 / 徽标与快捷键 |
+| `TypeScale::control_height_dp()` | 34.2 | 按钮 / 分段 / picker / 步进器 / 输入框统一高度（搜索框 40.2） |
+| `TypeScale::icon_button_side_dp()` | 34.2 | 图标按钮边长 |
+| `TypeScale::top_bar_height_dp()` | 50.4 | `top_bar(..)` 顶栏高度 |
+| `IconScale::inline_dp()` | 16.2 | 按钮 / 标签内联图标、`GlassIconButton` 默认字形 |
+| `IconScale::toolbar_dp()` | 17.1 | 顶栏 / 工具栏图标 |
+| `IconScale::row_dp()` | 16.2 | 列表行 / 侧栏行 leading 图标 |
+| `IconScale::large_dp()` | 23.4 | 大图标按钮 / 空状态 |
+| `IconScale::button_glyph_dp()` / `button_glyph_box_dp()` | 14.4 / 16.2 | 按钮内字形 / 方形字形盒 |
+| `IconScale::default_dp()` | 16.2 | 声明式 `icon(..)` 默认尺寸（描边 1.9 格） |
+
+- 默认值：`glass_ui::Text::new` 默认 14.4dp **Medium**；声明式 `text(..)` 默认 14.4dp Medium；`icon(..)` 默认 16.2dp。`*_BASE_DP` 常量仍是公开的基准值（`ui_scale == 1.0`）；旧名 `TypeScale::BODY_DP` 等已改名 `*_BASE_DP`，实时尺寸统一走 `*_dp()` 访问器。`FontWeight` 枚举不变（`FontWeight::default()` 仍为 `Regular`）。
 - 顶栏：`glass_view::top_bar(title, leading, trailing)` —— `zstack` 里标题 `.fill()` + `TextAlign::Center` 保证标题**在栏内居中**（不随左右槽位宽度漂移），左右槽位对称贴边（`leading` 左、`trailing` 右）。
-- 弹窗 / 菜单：Alert 标题 22dp Bold、正文 15dp；ActionSheet 同；上下文菜单 15dp SemiBold、快捷键 12dp、菜单图标 20dp；Toast 高 46dp（消息 15dp SemiBold、动作 13dp SemiBold、动作高度 32dp）；Tooltip 13dp SemiBold；折叠头 38dp（15dp SemiBold）。
-- 对比度：纯色卡片上 `text_primary` / `text_secondary` 不变（暗色 `#F5F5F7` / 72% 亮灰次级、亮色 `#111114`），暗色卡片 `#1B1C20` 上正文与 15dp 粗体标签均可读；灰玻璃（`#8E8E8E` 暗色 veil）上文字仍走 `auto_contrast_foreground`。
+- 弹窗 / 菜单：Alert 标题 19.8dp Bold、正文 13.5dp；ActionSheet 同；上下文菜单 13.5dp SemiBold、快捷键 10.8dp、菜单图标 16.2dp；Toast 消息 13.5dp SemiBold、动作 11.7dp SemiBold；Tooltip 11.7dp SemiBold；折叠头高 38dp（固定布局常量，不随缩放）。
+- 对比度：纯色卡片上 `text_primary` / `text_secondary` 不变（暗色 `#F5F5F7` / 72% 亮灰次级、亮色 `#111114`），暗色卡片 `#1B1C20` 上正文与粗体标签均可读；灰玻璃（`#8E8E8E` 暗色 veil）上文字仍走 `auto_contrast_foreground`。
 
 ### 16.3 变更清单（Round 7）
 
@@ -764,3 +767,9 @@ let r = GlassButton::draw_with(engine, &ctx, row_rect,
 - `glass-view`：`panel(..)` → `glass_panel(..)`（删除旧名）；新增 `top_bar(..)`；`text(..)` 默认 16dp Medium、`icon(..)` 默认 22dp；控件固有尺寸按 `TypeScale` 重算（按钮 38、图标按钮 38、分段 / picker / 步进器 / 输入 38、搜索 44、checkbox / 单选行 28、折叠头 38、菜单行标签 15dp）。
 - `glass-ui`：`GlassCard` 文档改为「唯一内容面板表面」；`GlassSectionHeader` 20dp Bold；`GlassBadge` 12dp；`GlassButton` 标签 15dp SemiBold/Bold、图标框 18dp；`GlassIconButton` 默认图标 20dp；侧栏行 25dp 图标 + 15dp SemiBold/Bold 标签；`GlassEmptyState` 30dp 图标 + 22dp Bold 标题；分段 / picker / checkbox / radio / 输入框标签 15dp SemiBold。
 - 示例：`glass-demo` 四页、`glass-starter` 三页、`glass-view-demo` 全部 bin 均已统一使用 `card(..)` + `top_bar(..)` + `TypeScale` / `IconScale`（可通过 `--shot <png>` 实时无头抓帧验收）。
+
+### 16.4 全局 UI 缩放（0.9× 基准，默认缩放 1）
+
+- `windows/glass-core/src/type_scale.rs`：所有 `TypeScale` / `IconScale` 尺寸刻度重定为原值的 0.9×（记为 `*_BASE_DP`，即 `ui_scale() == 1.0` 的基准）；新增访问器 `*_dp()`（= `base × ui_scale()`）与 `ui_scale()` / `set_ui_scale(f32)`（`MIN_UI_SCALE = 0.5`、`MAX_UI_SCALE = 2.5`，非法值忽略）；描边权重 `DEFAULT_STROKE_DP` / `HEAVY_STROKE_DP` 仍为 Lucide 格单位比例，不缩放。
+- `glass-ui`：`GlassButton` / `GlassIconButton` / `GlassSidebar` / `GlassCard` / 输入框 / 选择器 / 文本全部改走 `*_dp()` 访问器；`ICON_BUTTON_ICON_SIZE_DP` → `icon_button_icon_size_dp()`，`SEARCH_FIELD_FONT_SIZE` → `search_field_font_size()`。
+- `glass-view`：声明式布局（`layout.rs` / `element.rs` / `render.rs`）与示例应用全部改走访问器；`AppOptions::ui_scale: Option<f32>` 与宿主命令行 `--ui-scale <f32>`；`prelude` 导出 `set_ui_scale` / `ui_scale`。旧名 `TypeScale::*_DP` / `IconScale::*_DP` 已替换为 `*_BASE_DP`（基准值）+ `*_dp()`（实时值）。

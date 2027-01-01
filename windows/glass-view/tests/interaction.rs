@@ -247,7 +247,7 @@ fn entering_node_is_hittable_and_clickable_on_first_frame() {
     rt.sync();
     // First frame of the enter transition: opacity is still 0, offset still +10dp.
     let r = rt.rect_of_key("appear").unwrap();
-    assert_eq!(r.y, 44.0);
+    assert_eq!(r.y, 42.4);
     let hit = rt.hit_test(r.x + 10.0, r.y + 10.0).expect("entering node must hit on frame 1");
     assert_eq!(hit.id, rt.id_of_key("appear").unwrap());
     rt.click(r.x + 10.0, r.y + 10.0);
@@ -509,10 +509,10 @@ fn popover_anchors_dismisses_outside_and_blocks_the_tree_behind() {
     rt.settle_animations();
     // Anchored below the trigger, leading edges aligned (gap 6dp).
     let panel = rt.rect_of_key("pop-panel").expect("popover content is laid out");
-    assert_eq!(panel.x, open_btn.x);
-    assert_eq!(panel.y, open_btn.bottom() + 6.0);
-    // 40dp body text + 8dp spacing + 38dp button
-    assert_eq!(panel.h, 86.0);
+    assert!(approx(panel.x, open_btn.x));
+    assert!(approx(panel.y, open_btn.bottom() + 6.0));
+    // 40dp body text + 8dp spacing + 34.2dp button
+    assert!(approx(panel.h, 82.2), "panel height {}", panel.h);
 
     // Clicking inside the popover content works and keeps it open.
     let inside_btn = rt.rect_of_key("inside").unwrap();
@@ -640,9 +640,14 @@ fn sheet_centers_blocks_everything_behind_and_esc_dismisses() {
     rt.sync();
     let (open, dismissed, bg, inner) = SHEET.with(|s| s.borrow().clone().unwrap());
 
-    // Closed: "behind" is clickable. (FakeTextMeasure: 6 chars * 0.5 * 15 = 45 + 34 = 79)
+    // Closed: "behind" is clickable. (FakeTextMeasure: 6 chars * 0.5 * 13.5 = 40.5 + 34 = 74.5)
     let behind = rt.rect_of_key("behind").unwrap();
-    assert_eq!(behind, Rect::new(20.0, 20.0, 79.0, 38.0));
+    assert!(
+        approx(behind.x, 20.0)
+            && approx(behind.y, 20.0)
+            && approx(behind.w, 74.5)
+            && approx(behind.h, 34.2)
+    );
     rt.click(30.0, 30.0);
     assert_eq!(bg.peek(), 10);
 
@@ -769,14 +774,14 @@ fn menu_opens_anchored_selects_esc_outside_and_keyboard() {
     let (open, choice, dismissed, below) = MENU.with(|m| m.borrow().clone().unwrap());
 
     let trig = rt.rect_of_key("trigger").unwrap();
-    assert_eq!(trig.x, 20.0);
-    assert_eq!(trig.y, 20.0);
+    assert!(approx(trig.x, 20.0));
+    assert!(approx(trig.y, 20.0));
     let trig_c = (trig.x + 12.0, trig.y + 12.0);
 
     // Row geometry: width = max(160, widest label + 44) = 160, height = 12 + 2*32 + 2 = 78.
-    // Anchored below the trigger: (20, 20+32+4) = (20, 56).
-    let row0 = Rect::new(20.0 + 6.0, 56.0 + 6.0, 160.0 - 12.0, 32.0);
-    let row1 = Rect::new(20.0 + 6.0, 56.0 + 6.0 + 34.0, 160.0 - 12.0, 32.0);
+    // Anchored below the trigger: (20, 20+34.2+4) = (20, 58.2).
+    let row0 = Rect::new(20.0 + 6.0, 58.2 + 6.0, 160.0 - 12.0, 32.0);
+    let row1 = Rect::new(20.0 + 6.0, 58.2 + 6.0 + 34.0, 160.0 - 12.0, 32.0);
 
     // Open via the trigger; click the second row.
     rt.click(trig_c.0, trig_c.1);
@@ -1129,7 +1134,7 @@ fn text_editor_multiline_grows_scrolls_and_submits_on_ctrl_enter() {
 
 #[test]
 fn button_intrinsic_width_reserves_trailing_and_leading_icon_slots() {
-    // FakeTextMeasure: 1 char = 0.5 * 15 = 7.5dp -> "ABCD" = 30dp.
+    // FakeTextMeasure: 1 char = 0.5 * 13.5 = 6.75dp -> "ABCD" = 27dp.
     let tree = hstack(vec![
         button("ABCD"),
         button("ABCD").trailing_icon(Icon::ChevronDown),
@@ -1143,21 +1148,21 @@ fn button_intrinsic_width_reserves_trailing_and_leading_icon_slots() {
     .align(Align::Center);
     let l = layout_elements(&tree, (900.0, 300.0), &fake());
     let widths: Vec<f32> = (1..=6).map(|i| l.rect(i).w).collect();
-    // plain: 17 + 30 + 17 = 64
-    assert_eq!(widths[0], 64.0);
-    // trailing only: 34 + label + 34 = 98 (was label + 50 -> overlap)
-    assert_eq!(widths[1], 98.0);
-    // leading icon, centered: 34 + label = 64
-    assert_eq!(widths[2], 64.0);
-    // icon + trailing, centered: 26 + label + 34 = 90
-    assert_eq!(widths[3], 90.0);
-    // leading style: 26 + label + 34 = 90
-    assert_eq!(widths[4], 90.0);
-    // leading style without icon: 14 + label + 34 = 78
-    assert_eq!(widths[5], 78.0);
+    // plain: 17 + 27 + 17 = 61
+    assert_eq!(widths[0], 61.0);
+    // trailing only: 34 + label + 34 = 95 (was label + 50 -> overlap)
+    assert_eq!(widths[1], 95.0);
+    // leading icon, centered: 34 + label = 61
+    assert_eq!(widths[2], 61.0);
+    // icon + trailing, centered: 26 + label + 34 = 87
+    assert_eq!(widths[3], 87.0);
+    // leading style: 26 + label + 34 = 87
+    assert_eq!(widths[4], 87.0);
+    // leading style without icon: 14 + label + 34 = 75
+    assert_eq!(widths[5], 75.0);
     // The title box of a centered button with a trailing icon is `w - 34 - 34`; it must fit
     // the whole label.
-    assert!(widths[1] - 68.0 >= 30.0 - 0.001);
+    assert!(widths[1] - 68.0 >= 27.0 - 0.001);
 }
 
 #[test]
@@ -1503,10 +1508,15 @@ fn top_bar_centers_the_title_and_keeps_both_side_slots_clickable() {
         (600.0, 200.0),
         &fake(),
     );
-    assert_eq!(l.root(), Rect::new(0.0, 0.0, 600.0, TypeScale::TOP_BAR_HEIGHT_DP));
+    assert_eq!(l.root(), Rect::new(0.0, 0.0, 600.0, TypeScale::top_bar_height_dp()));
     // Child 1 = title text: full bar content width (9dp padding each side) -> text centered in it.
     let title = l.rect(1);
-    assert_eq!(title, Rect::new(9.0, 9.0, 582.0, TypeScale::CONTROL_HEIGHT_DP));
+    assert!(
+        approx(title.x, 9.0)
+            && approx(title.y, 9.0)
+            && approx(title.w, 582.0)
+            && approx(title.h, TypeScale::top_bar_height_dp() - 18.0)
+    );
     assert!((title.center_x() - 300.0).abs() < 0.01, "title box is centered on the bar");
 
     // Runtime: both side slots accept clicks.
@@ -1514,10 +1524,10 @@ fn top_bar_centers_the_title_and_keeps_both_side_slots_clickable() {
     rt.set_measure(Box::new(fake()));
     rt.sync();
     let bar = rt.rect_of_key("bar").unwrap();
-    assert_eq!(bar, Rect::new(0.0, 0.0, 600.0, TypeScale::TOP_BAR_HEIGHT_DP));
+    assert_eq!(bar, Rect::new(0.0, 0.0, 600.0, TypeScale::top_bar_height_dp()));
     let right = rt.rect_of_key("right").unwrap();
     assert!(right.x > 400.0, "trailing slot sits on the right edge: {right:?}");
-    assert_eq!(right.h, TypeScale::CONTROL_HEIGHT_DP);
+    assert!(approx(right.h, TypeScale::top_bar_height_dp() - 18.0));
     let clicks = TOPBAR.with(|t| t.borrow().clone().unwrap());
     rt.click(right.x + right.w * 0.5, right.y + right.h * 0.5);
     rt.sync();
@@ -1526,8 +1536,10 @@ fn top_bar_centers_the_title_and_keeps_both_side_slots_clickable() {
     assert!(back.x < 80.0, "leading slot sits on the left edge: {back:?}");
     // The content card below is solid (no glass) and fills the remaining height.
     let card_rect = rt.rect_of_key("card").unwrap();
-    assert_eq!(
-        card_rect,
-        Rect::new(0.0, TypeScale::TOP_BAR_HEIGHT_DP, 600.0, 300.0 - TypeScale::TOP_BAR_HEIGHT_DP)
+    assert!(approx(card_rect.x, 0.0) && approx(card_rect.y, TypeScale::top_bar_height_dp()));
+    assert!(
+        approx(card_rect.w, 600.0)
+            && approx(card_rect.h, 300.0 - TypeScale::top_bar_height_dp()),
+        "card fills the rest below the top bar: {card_rect:?}"
     );
 }

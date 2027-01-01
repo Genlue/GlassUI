@@ -44,7 +44,7 @@ use crate::element::{BadgeSpec, Element, ElementKind, OverlayKind, TextAlign};
 use crate::layout::{
     menu_columns, menu_row_rects, BADGE_DOT, BADGE_FONT_SIZE, BADGE_MIN_SIDE, BADGE_PAD_X,
     CHECKBOX_H, DISCLOSURE_HEADER_H, EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_PAD_X,
-    EDITOR_PAD_Y, EDITOR_RADIUS, MENU_FONT_SIZE, MENU_ICON_SIZE, MENU_INSET, MENU_SHORTCUT_SIZE,
+    EDITOR_PAD_Y, EDITOR_RADIUS, MENU_INSET, menu_font_size, menu_icon_size, menu_shortcut_size,
     PROGRESS_LABEL_ROW,
 };
 use crate::runtime::{
@@ -1369,7 +1369,7 @@ fn draw_single_line_interior(
                 );
             }
             Text::new(full.clone())
-                .size(glass_core::TypeScale::CALLOUT_DP)
+                .size(glass_core::TypeScale::callout_dp())
                 .color(text_color)
                 .truncate(false)
                 .draw(
@@ -1657,7 +1657,7 @@ fn render_alert(
             let tw = measure
                 .measure(&crate::layout::TextRequest {
                     text: &options.title,
-                    size: crate::layout::ALERT_TITLE_SIZE,
+                    size: crate::layout::alert_title_size(),
                     weight: FontWeight::SemiBold,
                     wrap: true,
                     max_width: title_rect.w,
@@ -1666,7 +1666,7 @@ fn render_alert(
                 .max(20.0);
             let title_c = pctx.txt_primary();
             Text::new(options.title.clone())
-                .size(crate::layout::ALERT_TITLE_SIZE)
+                .size(crate::layout::alert_title_size())
                 .weight(FontWeight::SemiBold)
                 .color(title_c.with_alpha(title_c.a * alpha))
                 .wrap(true)
@@ -1682,7 +1682,7 @@ fn render_alert(
                 );
                 let msg_c = pctx.txt_secondary();
                 Text::new(msg)
-                    .size(crate::layout::ALERT_MESSAGE_SIZE)
+                    .size(crate::layout::alert_message_size())
                     .color(msg_c.with_alpha(msg_c.a * alpha))
                     .wrap(true)
                     .top()
@@ -1750,7 +1750,7 @@ fn render_action_sheet(
         d2d_session(engine, |e| {
             let title_c = pctx.txt_primary();
             Text::new(options.title.clone())
-                .size(crate::layout::ALERT_TITLE_SIZE)
+                .size(crate::layout::alert_title_size())
                 .weight(FontWeight::SemiBold)
                 .color(title_c.with_alpha(title_c.a * alpha))
                 .wrap(true)
@@ -1761,7 +1761,7 @@ fn render_action_sheet(
             {
                 let msg_c = pctx.txt_secondary();
                 Text::new(msg)
-                    .size(crate::layout::ALERT_MESSAGE_SIZE)
+                    .size(crate::layout::alert_message_size())
                     .color(msg_c.with_alpha(msg_c.a * alpha))
                     .wrap(true)
                     .centered()
@@ -1882,7 +1882,7 @@ fn render_menu(
                     row.h,
                 );
                 Text::new(item.label.clone())
-                    .size(MENU_FONT_SIZE)
+                    .size(menu_font_size())
                     .color(color)
                     .truncate(true)
                     .draw(e, label_rect);
@@ -1923,7 +1923,7 @@ fn render_menu(
                             icon,
                             row.x + MENU_INSET + cols.check_w + 9.0,
                             row.center_y(),
-                            MENU_ICON_SIZE,
+                            menu_icon_size(),
                             1.7,
                             &brush,
                         );
@@ -1944,7 +1944,7 @@ fn render_menu(
                             row.h,
                         );
                         Text::new(shortcut.clone())
-                            .size(MENU_SHORTCUT_SIZE)
+                            .size(menu_shortcut_size())
                             .color(scolor)
                             .trailing()
                             .truncate(true)
@@ -1988,7 +1988,7 @@ fn render_tooltip(
     d2d_session(engine, |e| {
         fill_rrect(e, r, 7.0, bg);
         Text::new(text.as_str())
-            .size(glass_core::TypeScale::CAPTION_DP)
+            .size(glass_core::TypeScale::caption_dp())
             .weight(FontWeight::SemiBold)
             .color(ColorF::WHITE)
             .truncate(false)
@@ -2006,9 +2006,13 @@ pub const TOAST_BOTTOM_MARGIN: f32 = 26.0;
 /// Vertical gap between stacked toasts.
 pub const TOAST_STACK_GAP: f32 = 8.0;
 /// Message font size (dp, Medium).
-pub const TOAST_FONT_SIZE: f32 = glass_core::TypeScale::CALLOUT_DP;
+pub fn toast_font_size() -> f32 {
+    glass_core::TypeScale::callout_dp()
+}
 /// Action label font size (dp, SemiBold).
-pub const TOAST_ACTION_FONT_SIZE: f32 = glass_core::TypeScale::CAPTION_DP;
+pub fn toast_action_font_size() -> f32 {
+    glass_core::TypeScale::caption_dp()
+}
 /// Leading inset (icon centre at `TOAST_LEAD - 16`, message starts at `TOAST_LEAD`).
 pub const TOAST_LEAD: f32 = 36.0;
 /// Trailing inset of the pill.
@@ -2133,7 +2137,7 @@ fn render_toasts(
             engine,
             &t.text,
             1.0e6,
-            TOAST_FONT_SIZE,
+            toast_font_size(),
             FontWeight::Medium,
             false,
         )
@@ -2143,7 +2147,7 @@ fn render_toasts(
                 engine,
                 label,
                 1.0e6,
-                TOAST_ACTION_FONT_SIZE,
+                toast_action_font_size(),
                 FontWeight::SemiBold,
                 false,
             )
@@ -3050,7 +3054,7 @@ fn render_node_body(
                     );
                 }
                 Text::new(title.clone())
-                    .size(glass_core::TypeScale::CALLOUT_DP)
+                    .size(glass_core::TypeScale::callout_dp())
                     .weight(FontWeight::SemiBold)
                     .color(title_col)
                     .truncate(true)

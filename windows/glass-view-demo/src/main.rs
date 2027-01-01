@@ -457,5 +457,6 @@ fn main() {
         min_width: 820.0,
         min_height: 560.0,
         dark: false,
+        ..Default::default()
     });
 }

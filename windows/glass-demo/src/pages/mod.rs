@@ -83,9 +83,9 @@ pub fn page_scroll(titlebar: Element, key: &str, content: Element) -> Element {
 
 /// 页面大标题（34dp Bold，SwiftUI 27 large title）+ 副标题（17dp Medium）+ 右侧徽标 / 按钮。
 pub fn page_header(dark: bool, show_subtitle: bool, title: &str, subtitle: &str, right: Vec<Element>) -> Element {
-    let mut left = vec![text(title.to_string()).font_size(TypeScale::LARGE_TITLE_DP).font_weight(FontWeight::Bold)];
+    let mut left = vec![text(title.to_string()).font_size(TypeScale::large_title_dp()).font_weight(FontWeight::Bold)];
     if show_subtitle {
-        left.push(text(subtitle.to_string()).font_size(TypeScale::SUBHEADLINE_DP).font_weight(FontWeight::Medium).fg(muted(dark)).wrap(true));
+        left.push(text(subtitle.to_string()).font_size(TypeScale::subheadline_dp()).font_weight(FontWeight::Medium).fg(muted(dark)).wrap(true));
     }
     let mut kids = vec![vstack(left).spacing(2.0).flex(1.0)];
     kids.extend(right);
@@ -96,13 +96,13 @@ pub fn page_header(dark: bool, show_subtitle: bool, title: &str, subtitle: &str,
 pub fn section_panel(dark: bool, code: &str, title: &str, desc: &str, radius: f32, children: Vec<Element>) -> Element {
     let mut col = vec![
         hstack(vec![
-            text(code.to_string()).font_size(TypeScale::CAPTION_DP).font_weight(FontWeight::Black).fg(ACCENT),
-            text(title.to_string()).font_size(TypeScale::HEADLINE_DP).font_weight(FontWeight::Bold),
+            text(code.to_string()).font_size(TypeScale::caption_dp()).font_weight(FontWeight::Black).fg(ACCENT),
+            text(title.to_string()).font_size(TypeScale::headline_dp()).font_weight(FontWeight::Bold),
             spacer(),
         ])
             .spacing(8.0)
             .align(Align::Center),
-        text(desc.to_string()).font_size(TypeScale::CAPTION_DP + 1.0).font_weight(FontWeight::Medium).fg(muted(dark)).wrap(true),
+        text(desc.to_string()).font_size(TypeScale::caption_dp() + 1.0).font_weight(FontWeight::Medium).fg(muted(dark)).wrap(true),
         divider(),
     ];
     col.extend(children);
@@ -113,8 +113,8 @@ pub fn section_panel(dark: bool, code: &str, title: &str, desc: &str, radius: f3
 pub fn labeled_row(dark: bool, title: &str, hint: &str, control: Element) -> Element {
     hstack(vec![
         vstack(vec![
-            text(title.to_string()).font_size(TypeScale::SUBHEADLINE_DP).font_weight(FontWeight::SemiBold),
-            text(hint.to_string()).font_size(TypeScale::CAPTION_DP).font_weight(FontWeight::Medium).fg(muted(dark)).wrap(true),
+            text(title.to_string()).font_size(TypeScale::subheadline_dp()).font_weight(FontWeight::SemiBold),
+            text(hint.to_string()).font_size(TypeScale::caption_dp()).font_weight(FontWeight::Medium).fg(muted(dark)).wrap(true),
         ])
         .spacing(2.0)
         .flex(1.0),

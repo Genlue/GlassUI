@@ -41,9 +41,9 @@ pub use advanced_inputs::{
     GlassComboBox, GlassNumberPicker, GlassRangeSlider, GlassTickSlider, GlassTokenField,
 };
 pub use button::{
-    icon_button_icon_size, icon_button_radius, ButtonContentAlign, ButtonContentRects,
-    ButtonOptions, GlassButton, GlassButtonStyle, GlassIconButton, IconButtonOptions,
-    ICON_BUTTON_ICON_SIZE_DP,
+    icon_button_icon_size, icon_button_icon_size_dp, icon_button_radius, ButtonContentAlign,
+    ButtonContentRects, ButtonOptions, GlassButton, GlassButtonStyle, GlassIconButton,
+    IconButtonOptions,
 };
 pub use card::{GlassBadge, GlassCard, GlassSectionHeader};
 pub use chrome::{
@@ -69,9 +69,9 @@ pub use glass_win::{
 pub use hit::HitMap;
 pub use input::{
     draw_input_label, position_ime_candidate, read_ime_comp_str, read_ime_cursor,
-    read_ime_result_str, GlassSearchField, GlassSecureField, GlassTextField, InputKey,
-    InputSession, SearchFieldFrame, TextInputState, SEARCH_FIELD_FONT_SIZE, h_scroll_to_keep_caret,
-    map_selection_over_preedit, word_range_at,
+    read_ime_result_str, search_field_font_size, GlassSearchField, GlassSecureField,
+    GlassTextField, InputKey, InputSession, SearchFieldFrame, TextInputState,
+    h_scroll_to_keep_caret, map_selection_over_preedit, word_range_at,
 };
 pub use inspector::{GlassInspector, InspectorFrame};
 pub use navigation::{

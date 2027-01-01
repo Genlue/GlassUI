@@ -933,7 +933,7 @@ impl GlassTextField {
             if focused { 1.4 } else { 1.0 },
         );
         let text_rect = Rect::new(rect.x + 12.0, rect.y, (rect.w - 24.0).max(16.0), rect.h);
-        draw_input_interior(engine, ctx, text_rect, state, placeholder, glass_core::TypeScale::CALLOUT_DP, focused);
+        draw_input_interior(engine, ctx, text_rect, state, placeholder, glass_core::TypeScale::callout_dp(), focused);
         engine.end_d2d();
     }
 
@@ -971,8 +971,12 @@ impl GlassTextField {
 }
 
 /// Font size in dp used by the search field's text interior (also the `font_size` handed to
-/// [`TextInputState::hit_test_click`] for click-to-place-caret).
-pub const SEARCH_FIELD_FONT_SIZE: f32 = glass_core::TypeScale::CALLOUT_DP;
+/// [`TextInputState::hit_test_click`] for click-to-place-caret). Follows
+/// [`glass_core::set_ui_scale`].
+#[inline]
+pub fn search_field_font_size() -> f32 {
+    glass_core::TypeScale::callout_dp()
+}
 /// Leading inset of the text area (search glyph + gap).
 const SEARCH_TEXT_LEFT: f32 = 34.0;
 /// Trailing text inset while the clear button (or an IME preedit) reserves the right slot.
@@ -1065,9 +1069,10 @@ impl SearchFieldFrame {
         Self::text_rect(self.field, self.clear_enabled, false)
     }
 
-    /// Font size in dp of the text interior ([`SEARCH_FIELD_FONT_SIZE`] = 12.0).
+    /// Font size in dp of the text interior ([`search_field_font_size`] = 13.5 at the
+    /// default UI scale).
     pub fn font_size(&self) -> f32 {
-        SEARCH_FIELD_FONT_SIZE
+        search_field_font_size()
     }
 
     /// The single text-interior formula shared by [`Self::content_rect`] (and its [`Self::text`]
@@ -1326,7 +1331,7 @@ impl GlassSecureField {
             if focused { 1.4 } else { 1.0 },
         );
         let text_rect = Rect::new(rect.x + 12.0, rect.y, (rect.w - 48.0).max(16.0), rect.h);
-        draw_input_interior(engine, ctx, text_rect, state, placeholder, glass_core::TypeScale::CALLOUT_DP, focused);
+        draw_input_interior(engine, ctx, text_rect, state, placeholder, glass_core::TypeScale::callout_dp(), focused);
 
         let eye_icon = if state.revealed {
             Icon::EyeOff
@@ -1856,7 +1861,7 @@ mod session_tests {
         // `content_rect()` is the preferred name; `text()` stays as its exact alias.
         assert_eq!(frame.content_rect(), Rect::new(34.0, 0.0, 192.0, 30.0));
         assert_eq!(frame.content_rect(), frame.text());
-        assert_eq!(frame.font_size(), 15.0);
+        assert_eq!(frame.font_size(), 13.5);
         let mut empty = TextInputState::new("");
         assert!(!frame.handle_clear_click(&mut empty, 215.0, 10.0));
         assert_eq!(empty.value, "");
@@ -1873,8 +1878,8 @@ mod session_tests {
         assert_eq!(idle.clear, SearchFieldFrame::clear_rect(rect));
         assert_eq!(idle.text(), Rect::new(44.0, 20.0, 212.0, 36.0));
         assert_eq!(idle.content_rect(), idle.text());
-        assert_eq!(idle.font_size(), 15.0);
-        assert_eq!(idle.font_size(), SEARCH_FIELD_FONT_SIZE);
+        assert_eq!(idle.font_size(), 13.5);
+        assert_eq!(idle.font_size(), search_field_font_size());
         assert!(!idle.clear_enabled);
 
         // Clear button / IME preedit shrinks the text rect by 20 dp on the right.
