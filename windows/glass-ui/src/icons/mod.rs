@@ -273,10 +273,7 @@ pub(super) fn draw_icon(
         return;
     };
     let size = s * 2.0;
-    // `stroke_w` is in Lucide grid units: a 2-unit stroke on a `ink_extent` grid maps to
-    // `2 * scale * size` device dp, so the stroke keeps the same ratio at every size.
-    let stroke_dp = stroke_w * glyph.scale * size;
-    if size <= 0.0 || stroke_dp <= 0.0 {
+    if size <= 0.0 || stroke_w <= 0.0 {
         return;
     }
     // World transform: grid units -> box dp, centred on `(cx, cy)`.
@@ -291,7 +288,12 @@ pub(super) fn draw_icon(
     };
     unsafe {
         dc.SetTransform(&transform);
-        let _ = dc.DrawGeometry(&glyph.geometry, brush, stroke_dp, st);
+        // `DrawGeometry`'s stroke width lives in the DC's local (grid) space and Direct2D
+        // scales it by the active transform as well: pass `stroke_w` in Lucide grid units
+        // (a 2-unit stroke on an `ink_extent` grid maps to `2 * scale * size` dp), not the
+        // already-converted dp width — passing the dp width here scaled it twice and left
+        // every glyph with a hairline stroke.
+        let _ = dc.DrawGeometry(&glyph.geometry, brush, stroke_w, st);
         dc.SetTransform(&Matrix3x2::identity());
     }
 }
