@@ -28,7 +28,7 @@
 
 use std::collections::HashMap;
 
-use glass_core::{ColorF, GlassSurfaceRole, Rect};
+use glass_core::{ColorF, GlassSurfaceRole, MaskTarget, Rect};
 use glass_ui::{
     d2d_session, draw_icon, fill_rect, fill_rrect, measure_text_weighted, rounded_clip,
     stroke_rrect, ButtonContentAlign, ButtonOptions, FontWeight, GlassAreaChart, GlassBarChart,
@@ -379,6 +379,18 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
     }
     engine.end_d2d();
     engine.blit_to_backbuffer(&engine.pool.page, false);
+
+    // 2b) Scroll-edge frost pyramid (SwiftUI 27 `.scrollEdgeEffectStyle(.soft)`): the 5-level
+    //     progressive blur samples the page layer just recorded, so build it right after the
+    //     blit — and only when this frame actually composites it (a `.scroll_edge_blur()`
+    //     node, or sidebar rows scrolled under the window chrome).
+    if theme.top_blur_pyramid_enabled {
+        let tree_blur = rt.nodes.iter().any(|n| n.el.props.scroll_edge_blur);
+        let sidebar_scrolled = shell_paint.as_ref().map(|p| p.scroll > 0.5).unwrap_or(false);
+        if tree_blur || sidebar_scrolled {
+            engine.build_top_blur_pyramid(theme.top_blur_radius_scale);
+        }
+    }
 
     // 3) Glass stage: Chrome role blur + all declarative panels / cards / controls.
     {
@@ -2246,6 +2258,28 @@ fn render_node_body(
         draw_solid_block(engine, visual, Some(bg.color), bg.radius, bg.stroke, alpha);
     }
 
+    // `.scroll_edge_blur()`: composite the scroll-edge frost band (progressive blur of the
+    // page layer + `TopBlurBar` veil) over this node's top band *before* the node's own
+    // content, so whatever was painted earlier (the scrolling page beneath the bar in a
+    // `zstack`) ends up frosted under the bar while this node's title / buttons stay crisp.
+    if props.scroll_edge_blur && ctx.theme.top_blur_pyramid_enabled && visual.w > 0.0 {
+        let theme = ctx.theme;
+        // Frost intensifies once the page scrolls (old immediate-mode demo curve: 0.50 at
+        // rest → 1.0 after 24 dp of scrolling; the veil follows 0.68 → 0.82).
+        let scrolled = nodes
+            .iter()
+            .filter(|n| matches!(n.el.kind, ElementKind::Scroll))
+            .filter_map(|n| states.get(&n.id).map(|s| s.scroll.value))
+            .fold(0.0f32, f32::max);
+        let scroll_t = (scrolled / 24.0).clamp(0.0, 1.0);
+        let strength = (0.50 + 0.50 * scroll_t) * theme.top_blur_strength;
+        let veil = ((0.68 + 0.14 * scroll_t) * theme.top_blur_veil_alpha).clamp(0.0, 1.0);
+        let tint = ColorF::from_hex(theme.mask_rgb(MaskTarget::TopBlurBar, ctx.is_dark))
+            .with_alpha(veil);
+        let band = Rect::new(visual.x, visual.y, visual.w, theme.top_blur_height_dp);
+        engine.draw_top_blur_pyramid_in_rect(band, theme.top_blur_height_dp, strength, tint);
+    }
+
     match kind {
         ElementKind::Stack(_)
         | ElementKind::Grid { .. }
@@ -3186,9 +3220,34 @@ fn render_node_body(
                     s.collapsed,
                     s.hovered_chrome,
                     s.toggle_press.scale_for_depth(0.07),
+                    s.scroll.value,
                 )
             });
-            if let Some((split, collapsed, hovered_chrome, press_scale)) = info {
+            if let Some((split, collapsed, hovered_chrome, press_scale, sidebar_scroll)) = info {
+                // Sidebar scroll-edge frost: navigation rows scrolled under the traffic
+                // lights / toggle capsule get the progressive sidebar blur pyramid (from the
+                // scrolled sidebar recorded in the page layer), drawn before the chrome so
+                // the beads and capsule stay crisp above it.
+                if ctx.theme.top_blur_pyramid_enabled
+                    && split > 2.0
+                    && sidebar_scroll > 0.5
+                    && visual.h > 0.0
+                {
+                    let theme = ctx.theme;
+                    let strength =
+                        (sidebar_scroll / 22.0).clamp(0.0, 1.0) * theme.top_blur_strength;
+                    let veil = 0.84 * theme.top_blur_veil_alpha;
+                    if veil > 0.005 {
+                        let sidebar = Rect::new(visual.x, visual.y, split, visual.h);
+                        let tint = theme.sidebar_bg(ctx.is_dark).with_alpha(veil);
+                        engine.draw_sidebar_pyramid_in_rect(
+                            sidebar,
+                            theme.sidebar_blur_height_dp,
+                            strength,
+                            tint,
+                        );
+                    }
+                }
                 let frac = if spec.width > 0.5 {
                     (split / spec.width).clamp(0.0, 1.0)
                 } else {

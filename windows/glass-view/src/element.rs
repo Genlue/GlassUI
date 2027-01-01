@@ -753,6 +753,10 @@ pub(crate) struct Props {
     pub preferred_dark: Option<bool>,
     /// `.tooltip(text)`: floating label shown after hovering this node for ~500 ms.
     pub tooltip: Option<String>,
+    /// `.scroll_edge_blur()`: paints the window's scroll-edge frost band (5-level top
+    /// progressive blur of the page layer + `TopBlurBar` veil) across this node's width at
+    /// its top edge, **under** the node's own content. Does not affect layout / hit-testing.
+    pub scroll_edge_blur: bool,
 }
 
 impl Default for Props {
@@ -798,6 +802,7 @@ impl Default for Props {
             dark: None,
             preferred_dark: None,
             tooltip: None,
+            scroll_edge_blur: false,
         }
     }
 }
@@ -1583,6 +1588,20 @@ impl Element {
             dot: true,
             color: None,
         });
+        self
+    }
+
+    /// Scroll-edge frost band (SwiftUI 27 `.scrollEdgeEffectStyle(.soft)`): composites the
+    /// window's top progressive blur (`theme.top_blur_height_dp` dp tall, 5-level Gaussian
+    /// pyramid of the page layer + `TopBlurBar` veil) across this node's width from its top
+    /// edge **under the node's own content**. Place the top bar after the scrolling content
+    /// in a `zstack` (e.g. `vstack([top_bar(..).scroll_edge_blur(), spacer()]).fill()`) so
+    /// content scrolling beneath the bar fades into the frost while the title and slot
+    /// buttons stay crisp above it. The frost intensifies as the page scrolls (0 → 24 dp).
+    /// No-op when the theme disables `top_blur_pyramid_enabled`; layout, hit-testing and
+    /// focus are unchanged.
+    pub fn scroll_edge_blur(mut self) -> Self {
+        self.props.scroll_edge_blur = true;
         self
     }
 
