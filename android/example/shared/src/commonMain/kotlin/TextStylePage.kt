@@ -30,7 +30,8 @@ import top.yukonga.glassui.kmp.glass.GlassDivider
 import top.yukonga.glassui.kmp.glass.GlassFormSection
 import top.yukonga.glassui.kmp.glass.GlassScene
 import top.yukonga.glassui.kmp.glass.GlassSectionHeader
-import top.yukonga.glassui.kmp.glass.GlassTopBlurBar
+import top.yukonga.glassui.kmp.glass.GlassTopBar
+import top.yukonga.glassui.kmp.glass.GlassType
 import top.yukonga.glassui.kmp.glass.isGlassDarkTheme
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.theme.GlassTheme
@@ -99,8 +100,8 @@ fun TextStylePage(padding: PaddingValues) {
             ) {
                 item(key = "large_title") {
                     Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-                        Text("排版", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = ink)
-                        Text("字号阶梯、字重与行高规范", fontSize = 13.sp, color = muted)
+                        Text("排版", style = GlassType.LargeTitle, color = ink)
+                        Text("字号阶梯、字重与行高规范", style = GlassType.Footnote, color = muted)
                     }
                 }
                 item(key = "title_hdr") { GlassSectionHeader("标题样式") }
@@ -114,26 +115,21 @@ fun TextStylePage(padding: PaddingValues) {
             }
         },
         overlayContent = {
-            GlassTopBlurBar(
-                backdrop = backdrop,
+            GlassTopBar(
+                title = "排版",
                 modifier = Modifier.align(Alignment.TopCenter),
+                backdrop = backdrop,
                 blurRadius = 22f,
                 showDivider = scrolled,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = padding.calculateTopPadding() + 14.dp, bottom = 14.dp, start = 20.dp, end = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (scrolledPastTitle) "排版" else "",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ink,
-                    )
-                }
-            }
+                titleAlpha = { if (scrolledPastTitle) 1f else 0f },
+                applyDefaultInsets = false,
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = padding.calculateTopPadding() + 6.dp,
+                    bottom = 8.dp,
+                ),
+            )
         },
     )
 }

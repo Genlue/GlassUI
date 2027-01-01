@@ -203,18 +203,18 @@ fn toast_kind_icons_colours_and_pure_geometry() {
 
     // No action: width = lead 36 + text + trail 14.
     assert!(approx(toast_content_width(100.0, None), 150.0));
-    // Action: + gap 12 + action width (>= 56 min, or label + 24).
-    assert!(approx(toast_action_width(20.0), 56.0));
+    // Action: + gap 12 + action width (>= 64 min, or label + 24).
+    assert!(approx(toast_action_width(20.0), 64.0));
     assert!(approx(toast_action_width(50.0), 74.0));
     let content = toast_content_width(100.0, Some(60.0));
     assert!(approx(content, 150.0 + 12.0 + 60.0));
 
     // Bottom-centre, stacked upward.
     let base = toast_base_rect((400.0, 300.0), 0, 150.0);
-    assert!(approx(base.x, 125.0) && approx(base.y, 300.0 - 26.0 - 38.0));
-    assert!(approx(base.w, 150.0) && approx(base.h, 38.0));
+    assert!(approx(base.x, 125.0) && approx(base.y, 300.0 - 26.0 - 46.0));
+    assert!(approx(base.w, 150.0) && approx(base.h, 46.0));
     let stacked = toast_base_rect((400.0, 300.0), 1, 150.0);
-    assert!(approx(stacked.y, base.y - 38.0 - 8.0));
+    assert!(approx(stacked.y, base.y - 46.0 - 8.0));
     // Clamped to the viewport width minus 12dp per side.
     let clamped = toast_base_rect((200.0, 300.0), 0, 500.0);
     assert!(approx(clamped.w, 176.0) && approx(clamped.x, 12.0));
@@ -224,12 +224,12 @@ fn toast_kind_icons_colours_and_pure_geometry() {
     assert!(approx(msg.x, with_action.x + 36.0));
     assert!(approx(msg.w, 100.0), "message keeps its full measured width");
     let act = toast_action_rect(with_action, 60.0);
-    assert!(approx(act.w, 60.0) && approx(act.h, 26.0));
+    assert!(approx(act.w, 60.0) && approx(act.h, 32.0));
     assert!(approx(act.right(), with_action.right() - 14.0));
     assert!(approx(act.center_y(), with_action.center_y()));
     assert!(msg.right() <= act.x, "message rect never overlaps the action button");
     let hit = toast_action_hit_rect(with_action, 60.0);
-    assert!(approx(hit.x, act.x - 4.0) && approx(hit.w, 68.0) && approx(hit.h, 34.0));
+    assert!(approx(hit.x, act.x - 4.0) && approx(hit.w, 68.0) && approx(hit.h, 40.0));
     // No action: message spans to the trailing inset.
     let plain = toast_base_rect((400.0, 300.0), 0, 150.0);
     assert!(approx(toast_message_rect(plain, None).w, 100.0));
@@ -427,12 +427,12 @@ fn rich_menu_geometry_adaptive_width_separator_and_disabled() {
     assert!(open.peek());
     rt.sync();
 
-    // Panel: label_x 50 (inset 10 + check 16 + icon 24) + widest label "Settings" 52
-    // + gap 14 + widest shortcut "Ctrl+N"/"Ctrl+," 34.5 + inset 10 = 160.5.
+    // Panel: pad 6 + label_x 50 (inset 10 + check 16 + icon 24) + widest label "Settings" 60
+    // + gap 14 + widest shortcut "Ctrl+N"/"Ctrl+," 36 + inset 10 = 176.
     let panel = rt.menu_panel_rect().expect("menu open");
     assert!(approx(panel.x, 20.0));
-    assert!(approx(panel.y, 20.0 + 32.0 + 4.0), "anchored below the trigger");
-    assert!(approx(panel.w, 160.5), "width adapts to icon + shortcut columns: {}", panel.w);
+    assert!(approx(panel.y, 20.0 + 38.0 + 4.0), "anchored below the trigger");
+    assert!(approx(panel.w, 176.0), "width adapts to icon + shortcut columns: {}", panel.w);
     // 4 item rows (32) + 1 separator (9) + 4 gaps (2) + 2*6 padding = 157.
     assert!(approx(panel.h, 157.0), "panel height {}", panel.h);
     let rows = rt.menu_row_rects();

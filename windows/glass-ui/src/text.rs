@@ -129,7 +129,7 @@ impl Text {
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
-            size_dp: 12.0,
+            size_dp: glass_core::TypeScale::BODY_DP,
             weight: FontWeight::Regular,
             color: ColorF::WHITE,
             h_align: DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -629,7 +629,7 @@ mod tests {
     fn text_defaults_are_stable() {
         let text = Text::new("Hello");
         assert_eq!(text.text(), "Hello");
-        assert_eq!(text.size_dp, 12.0);
+        assert_eq!(text.size_dp, glass_core::TypeScale::BODY_DP);
         assert_eq!(text.weight, FontWeight::Regular);
         assert_eq!(text.color, ColorF::WHITE);
         assert_eq!(text.h_align, DWRITE_TEXT_ALIGNMENT_LEADING);

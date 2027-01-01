@@ -34,10 +34,10 @@ fn layout_vstack_padding_spacing_flex_spacer() {
     assert_eq!(l.root(), Rect::new(0.0, 0.0, 200.0, 100.0));
     // text stretched across the content width, 4 chars * 0.5 * 10 = 20 wide, 10 tall
     assert_eq!(l.rect(1), Rect::new(10.0, 10.0, 180.0, 10.0));
-    // spacer gets remaining: 80 - 10 - 32 - 2*8 = 22
-    assert_eq!(l.rect(2), Rect::new(10.0, 28.0, 180.0, 22.0));
-    // button stretched, intrinsic height 32
-    assert_eq!(l.rect(3), Rect::new(10.0, 58.0, 180.0, 32.0));
+    // spacer gets remaining: 80 - 10 - 38 - 2*8 = 16
+    assert_eq!(l.rect(2), Rect::new(10.0, 28.0, 180.0, 16.0));
+    // button stretched, intrinsic height 38 (TypeScale::CONTROL_HEIGHT_DP)
+    assert_eq!(l.rect(3), Rect::new(10.0, 52.0, 180.0, 38.0));
 }
 
 #[test]
@@ -92,10 +92,10 @@ fn layout_min_max_frame_and_alignment() {
     .padding(12.0)
     .spacing(4.0);
     let l = layout_elements(&tree, (800.0, 600.0), &fake());
-    assert_eq!(l.rect(1), Rect::new(12.0, 12.0, 80.0, 32.0));
-    assert_eq!(l.rect(2), Rect::new(12.0, 48.0, 200.0, 32.0));
+    assert_eq!(l.rect(1), Rect::new(12.0, 12.0, 80.0, 38.0));
+    assert_eq!(l.rect(2), Rect::new(12.0, 54.0, 200.0, 38.0));
     // zstack not used here: third child is still stretched by Stretch; width fixed 100
-    assert_eq!(l.rect(3), Rect::new(12.0, 84.0, 100.0, 32.0));
+    assert_eq!(l.rect(3), Rect::new(12.0, 96.0, 100.0, 38.0));
 }
 
 #[test]
@@ -178,9 +178,9 @@ fn layout_positions_for_toggle_app() {
     rt.set_measure(Box::new(fake()));
     rt.sync();
     assert_eq!(rt.rect_of_key("toggle"), Some(Rect::new(20.0, 20.0, 40.0, 22.0)));
-    assert_eq!(rt.rect_of_key("inc"), Some(Rect::new(20.0, 52.0, 260.0, 32.0)));
-    // "OFF": 3 chars * 0.5 * 13 = 19.5, natural width inside the hstack row
-    assert_eq!(rt.rect_of_key("label"), Some(Rect::new(20.0, 94.0, 19.5, 13.0)));
+    assert_eq!(rt.rect_of_key("inc"), Some(Rect::new(20.0, 52.0, 260.0, 38.0)));
+    // "OFF": 3 chars * 0.5 * 16 = 24, natural width inside the hstack row
+    assert_eq!(rt.rect_of_key("label"), Some(Rect::new(20.0, 100.0, 24.0, 16.0)));
 }
 
 #[test]
@@ -199,10 +199,10 @@ fn toggle_click_flips_two_way_binding_and_reruns_body() {
     assert!(!on.peek());
     rt.pointer_up(cx, cy);
     assert!(on.peek());
-    // binding -> rebuild: label text changed "OFF" -> "ON" (width 3 chars * 6.5 = 19.5 vs 18)
+    // binding -> rebuild: label text changed "OFF" -> "ON" (width 3 chars * 8 = 24 vs 16)
     rt.sync();
     let label = rt.rect_of_key("label").unwrap();
-    assert!((label.w - 13.0).abs() < 0.01, "label width {}", label.w);
+    assert!((label.w - 16.0).abs() < 0.01, "label width {}", label.w);
     // second click flips back
     rt.click(cx, cy);
     assert!(!on.peek());
@@ -294,13 +294,14 @@ impl App for ClipApp {
         let outer_root = self.outer_clicks.clone();
         let dis = self.disabled_clicks.clone();
         vstack(vec![
-            // Panel clips its children at 100x100 (rect at 10,10)
-            panel(
+            // Card clips its children at 100x100 (rect at 10,10)
+            card(
                 button("wide").key("wide").width(300.0).height(40.0).on_click(move || {
                     inner.update(|v| *v += 1);
                 }),
             )
             .key("box")
+            .padding(0.0)
             .frame(100.0, 100.0),
             // parent on_click; child opts out of hit testing
             button("pass").key("pass").width(100.0).height(30.0).on_click(move || {
@@ -424,8 +425,8 @@ fn text_input_focus_typing_tab_and_bindings() {
     let (first, second) = FORM.with(|f| f.borrow().clone().unwrap());
     let f1 = rt.rect_of_key("f1").unwrap();
     let f2 = rt.rect_of_key("f2").unwrap();
-    assert_eq!(f1, Rect::new(20.0, 20.0, 260.0, 32.0));
-    assert_eq!(f2, Rect::new(20.0, 62.0, 260.0, 36.0));
+    assert_eq!(f1, Rect::new(20.0, 20.0, 260.0, 38.0));
+    assert_eq!(f2, Rect::new(20.0, 68.0, 260.0, 44.0));
 
     // click focuses the field (inserts caret at end)
     rt.click(100.0, 36.0);
@@ -501,9 +502,9 @@ fn slider_drag_and_segmented_clicks_update_bindings() {
     rt.sync();
     let (level, tab) = PICK.with(|p| p.borrow().clone().unwrap());
 
-    // slider: full content width 300, height 14 at y = 20 + 32 + 12
+    // slider: full content width 300, height 14 at y = 20 + 38 + 12
     let sl = rt.rect_of_key("slider").unwrap();
-    assert_eq!(sl, Rect::new(20.0, 64.0, 300.0, 14.0));
+    assert_eq!(sl, Rect::new(20.0, 70.0, 300.0, 14.0));
     rt.pointer_move(sl.x + 75.0, sl.y + 7.0);
     rt.pointer_down(sl.x + 75.0, sl.y + 7.0); // 25% -> 25.0
     assert!(approx(level.peek(), 25.0), "level {}", level.peek());
@@ -520,7 +521,7 @@ fn slider_drag_and_segmented_clicks_update_bindings() {
 
     // segmented: cells inset 3, width (300-6)/3 = 98
     let seg = rt.rect_of_key("seg").unwrap();
-    assert_eq!(seg, Rect::new(20.0, 20.0, 300.0, 32.0));
+    assert_eq!(seg, Rect::new(20.0, 20.0, 300.0, 38.0));
     rt.click(seg.x + 3.0 + 98.0 * 1.5, seg.y + 16.0);
     assert_eq!(tab.peek(), 1);
     rt.click(seg.x + 3.0 + 98.0 * 2.5, seg.y + 16.0);
@@ -641,7 +642,7 @@ fn transition_fades_in_new_nodes_and_becomes_hittable() {
     // entering starts 10 dp lower (rise-in transition) and fully transparent
     assert_eq!(r.w, 120.0);
     assert_eq!(r.h, 32.0);
-    assert_eq!(r.y, 41.0, "entering rise offset");
+    assert_eq!(r.y, 44.0, "entering rise offset");
     // Hit-testing uses the *target* visibility, not the animated mid-transition opacity:
     // the entering node is hittable on its very first frame at its current visual rect.
     let hit = rt.hit_test(r.x + 5.0, r.y + 5.0);
@@ -657,7 +658,7 @@ fn transition_fades_in_new_nodes_and_becomes_hittable() {
     }
     assert!(frames > 2);
     let settled = rt.rect_of_key("appear").unwrap();
-    assert_eq!(settled, Rect::new(10.0, 31.0, 120.0, 32.0));
+    assert_eq!(settled, Rect::new(10.0, 34.0, 120.0, 32.0));
     assert!(
         rt.hit_test(settled.x + 5.0, settled.y + 5.0).is_some(),
         "settled node must be hittable"
@@ -968,17 +969,18 @@ impl App for ClipChainApp {
         vstack(vec![
             // Scroll viewport inside a padded panel: panel (200x160) at (10, 10),
             // content (10dp padding) = scroll viewport (20, 20, 180, 140).
-            panel(scroll_view(vstack(rows).spacing(0.0)).key("scroll"))
+            card(scroll_view(vstack(rows).spacing(0.0)).key("scroll"))
                 .key("panel")
                 .frame(200.0, 160.0)
                 .padding(10.0),
             // Panel whose child deliberately overflows: clipped to the panel's own rect.
-            panel(hstack(vec![rectangle()
+            card(hstack(vec![rectangle()
                 .key("bar")
                 .width(300.0)
                 .height(10.0)
                 .fg(ColorF::WHITE)]))
             .key("p2")
+            .padding(0.0)
             .frame(100.0, 30.0),
         ])
         .padding(10.0)

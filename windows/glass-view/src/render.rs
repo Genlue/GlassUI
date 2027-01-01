@@ -388,11 +388,11 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
             let menu_cursor = rt.menu_cursor;
             let alert_focus = rt.alert_focus;
             if !nodes.is_empty() {
-                render_node(nodes, states, focus, engine, &ctx, 0);
+                render_node(nodes, states, focus, engine, &ctx, 0, None);
                 // Exiting `.transition(..)` ghosts: painted above the main tree, below the
                 // overlay layer, from their own snapshot arena (never hit-tested).
                 for g in ghosts.iter_mut() {
-                    render_node(&g.nodes, &mut g.states, None, engine, &ctx, 0);
+                    render_node(&g.nodes, &mut g.states, None, engine, &ctx, 0, None);
                 }
                 render_overlays(
                     nodes,
@@ -505,6 +505,69 @@ fn with_children_clip<R>(engine: &GlassEngine, clip: Option<Rect>, f: impl FnOnc
     match clip {
         Some(r) => engine.with_clip(Some(r), f),
         None => f(),
+    }
+}
+
+/// Runs `f` with the engine clip detached (`None`) and restores the previous clip afterwards.
+///
+/// [`render_node`] pushes a node's **paint** clip around that node's own drawing, but that
+/// clip is an allowance for the node itself (inherited viewport + press/shadow bleed), not a
+/// ceiling for its descendants: a descendant that sits fully inside its viewport must be
+/// able to use its own allowance even when an ancestor (e.g. a tall `vstack` inside a
+/// scroll viewport, which by definition crosses the viewport and therefore gets the strict
+/// clip) is being painted with the strict one. Every recursive step detaches the clip and
+/// passes the inherited viewport down explicitly, so each node re-derives its own clip from
+/// [`paint_clip_for`].
+fn with_detached_clip<R>(engine: &GlassEngine, f: impl FnOnce() -> R) -> R {
+    struct Restore<'a>(&'a GlassEngine, Option<Rect>);
+    impl Drop for Restore<'_> {
+        fn drop(&mut self) {
+            self.0.set_clip(self.1);
+        }
+    }
+    let saved = engine.clip();
+    engine.set_clip(None);
+    let _restore = Restore(engine, saved);
+    f()
+}
+
+/// How far a node's **own** painting may grow beyond its layout rect in R8:
+/// press swell (`PressFeedback` 1.085 on a 38–46 dp control is about 1.6–2 dp per side) plus
+/// the glass drop shadow (`LiquidGlassTokens::SHADOW_BLUR_RADIUS_DP` 7.5 + 1.5 dp offset —
+/// the visible skirt is ≈ 17 dp). A node that sits fully inside its clipping viewport gets
+/// this allowance on top of the viewport clip, so pressing a button or casting a shadow at
+/// a container / scroll edge is never sliced off.
+pub(crate) const VISUAL_BLEED_DP: f32 = 20.0;
+
+/// Paint clip for one node's own drawing, given the clip viewport inherited from its
+/// clipping ancestors (`Scroll`, `.clip(true)`).
+///
+/// - The node is **fully inside** the viewport → the viewport grows by [`VISUAL_BLEED_DP`],
+///   so the node's press swell / shadow can leave its layout box (and the viewport edge)
+///   and still be painted whole.
+/// - The node **crosses / is outside** the viewport (e.g. a row half scrolled out) → the
+///   clip stays exactly at the viewport, so scrolled content never bleeds past it.
+///
+/// Container kinds (`Card` / `Panel` / plain stacks) no longer clip their children at all:
+/// a container's rounded surface is drawn from its own geometry, and clipping is reserved
+/// for real scrolling viewports and explicit `.clip(true)`. This is what fixes pressed
+/// children and shadows being cut at card / panel edges.
+pub(crate) fn paint_clip_for(clip: Option<Rect>, visual: Rect) -> Option<Rect> {
+    let clip = clip?;
+    const EPS: f32 = 0.5;
+    let inside = visual.x >= clip.x - EPS
+        && visual.y >= clip.y - EPS
+        && visual.right() <= clip.right() + EPS
+        && visual.bottom() <= clip.bottom() + EPS;
+    if inside {
+        Some(Rect::new(
+            clip.x - VISUAL_BLEED_DP,
+            clip.y - VISUAL_BLEED_DP,
+            clip.w + VISUAL_BLEED_DP * 2.0,
+            clip.h + VISUAL_BLEED_DP * 2.0,
+        ))
+    } else {
+        Some(clip)
     }
 }
 
@@ -1073,7 +1136,7 @@ fn draw_single_line_interior(
                 );
             }
             Text::new(full.clone())
-                .size(12.0)
+                .size(glass_core::TypeScale::CALLOUT_DP)
                 .color(text_color)
                 .truncate(false)
                 .draw(
@@ -1195,7 +1258,7 @@ fn render_overlays(
                     fade,
                 );
                 if let Some(root) = ov.root {
-                    render_node(nodes, states, focus, engine, ctx, root);
+                    render_node(nodes, states, focus, engine, ctx, root, None);
                 }
             }
             OverlayKind::Menu { items, .. } => {
@@ -1229,7 +1292,7 @@ fn render_overlays(
             }
             OverlayKind::Popover { .. } | OverlayKind::Overlay { .. } => {
                 if let Some(root) = ov.root {
-                    render_node(nodes, states, focus, engine, ctx, root);
+                    render_node(nodes, states, focus, engine, ctx, root, None);
                 }
             }
         }
@@ -1472,7 +1535,11 @@ fn render_menu(
                 } else {
                     mctx.txt_primary()
                 };
-                let right_reserve = cols.shortcut_gap + cols.shortcut_w + MENU_INSET;
+                // The row already carries MENU_PAD on its right edge, so the label only needs
+                // the remainder of the panel inset reserved.
+                let right_reserve = cols.shortcut_gap
+                    + cols.shortcut_w
+                    + (crate::layout::MENU_INSET - crate::layout::MENU_PAD).max(0.0);
                 let label_rect = Rect::new(
                     row.x + cols.label_x,
                     row.y,
@@ -1585,8 +1652,8 @@ fn render_tooltip(
     d2d_session(engine, |e| {
         fill_rrect(e, r, 7.0, bg);
         Text::new(text.as_str())
-            .size(11.0)
-            .weight(FontWeight::Medium)
+            .size(glass_core::TypeScale::CAPTION_DP)
+            .weight(FontWeight::SemiBold)
             .color(ColorF::WHITE)
             .truncate(false)
             .centered()
@@ -1597,25 +1664,25 @@ fn render_tooltip(
 // ------------------------------------------------------------------ toast geometry
 
 /// Toast height (dp).
-pub const TOAST_HEIGHT: f32 = 38.0;
+pub const TOAST_HEIGHT: f32 = 46.0;
 /// Gap between the bottom edge of the viewport and the newest toast.
 pub const TOAST_BOTTOM_MARGIN: f32 = 26.0;
 /// Vertical gap between stacked toasts.
 pub const TOAST_STACK_GAP: f32 = 8.0;
 /// Message font size (dp, Medium).
-pub const TOAST_FONT_SIZE: f32 = 11.5;
+pub const TOAST_FONT_SIZE: f32 = glass_core::TypeScale::CALLOUT_DP;
 /// Action label font size (dp, SemiBold).
-pub const TOAST_ACTION_FONT_SIZE: f32 = 11.0;
+pub const TOAST_ACTION_FONT_SIZE: f32 = glass_core::TypeScale::CAPTION_DP;
 /// Leading inset (icon centre at `TOAST_LEAD - 16`, message starts at `TOAST_LEAD`).
 pub const TOAST_LEAD: f32 = 36.0;
 /// Trailing inset of the pill.
 pub const TOAST_TRAIL: f32 = 14.0;
 /// Height of the inline action button.
-pub const TOAST_ACTION_HEIGHT: f32 = 26.0;
+pub const TOAST_ACTION_HEIGHT: f32 = 32.0;
 /// Horizontal padding inside the action button.
 pub const TOAST_ACTION_PAD_X: f32 = 12.0;
 /// Minimum action button width.
-pub const TOAST_ACTION_MIN_W: f32 = 56.0;
+pub const TOAST_ACTION_MIN_W: f32 = 64.0;
 /// Gap between message and action button.
 pub const TOAST_ACTION_GAP: f32 = 12.0;
 /// Extra hit slop around the action button (makes the pill easier to hit).
@@ -1774,6 +1841,11 @@ fn render_toasts(
 
 // ------------------------------------------------------------------ node walk
 
+/// Renders node `idx` and its subtree. `clip` is the clip viewport inherited from clipping
+/// ancestors (`None` at the root / inside the unclipped overlay layer); see
+/// [`paint_clip_for`] for how the node's own painting uses it and why containers such as
+/// `Card` / `Panel` never shrink it.
+#[allow(clippy::too_many_arguments)]
 fn render_node(
     nodes: &[Node],
     states: &mut HashMap<u32, NodeState>,
@@ -1781,6 +1853,38 @@ fn render_node(
     engine: &GlassEngine,
     ctx: &GlassContext,
     idx: usize,
+    clip: Option<Rect>,
+) {
+    let node = &nodes[idx];
+    let visual = {
+        let Some(st) = states.get(&node.id) else {
+            return;
+        };
+        if st.eff_opacity <= 0.003 {
+            return;
+        }
+        st.visual
+    };
+    // Only this node's own drawing runs under its paint clip; children are rendered by
+    // `render_node_body` with the *inherited* viewport so their own allowance is not
+    // clipped away by an ancestor's smaller one.
+    let paint = paint_clip_for(clip, visual);
+    with_children_clip(engine, paint, || {
+        render_node_body(nodes, states, focus, engine, ctx, idx, clip)
+    });
+}
+
+/// Body of [`render_node`]: paints node `idx`'s surface / content and recurses into its
+/// children (each child gets `clip` plus any viewport this node itself introduces).
+#[allow(clippy::too_many_arguments)]
+fn render_node_body(
+    nodes: &[Node],
+    states: &mut HashMap<u32, NodeState>,
+    focus: Option<u32>,
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    idx: usize,
+    clip: Option<Rect>,
 ) {
     let node = &nodes[idx];
     let id = node.id;
@@ -1820,11 +1924,17 @@ fn render_node(
 
     match kind {
         ElementKind::Stack(_) | ElementKind::Group => {
-            // `.clip(true)` on a stack clips its subtree to the stack's visual rect.
-            let clip = if props.clip { Some(visual) } else { None };
-            with_children_clip(engine, clip, || {
+            // `.clip(true)` on a stack clips its subtree to the stack's visual rect (an
+            // explicit clip stays strict). Plain stacks never clip: children keep the
+            // inherited viewport and paint their own growth (`paint_clip_for`).
+            let child_clip = if props.clip {
+                intersect_clip(clip, Some(visual))
+            } else {
+                clip
+            };
+            with_detached_clip(engine, || {
                 for &c in children {
-                    render_node(nodes, states, focus, engine, ctx, c);
+                    render_node(nodes, states, focus, engine, ctx, c, child_clip);
                 }
             });
         }
@@ -1851,10 +1961,17 @@ fn render_node(
             } else {
                 None
             };
-            engine.with_clip(Some(visual), || {
+            // Scroll viewport: the only real clip of the tree. `child_clip` is the viewport
+            // intersected with any enclosing clip; every child decides its own bleed
+            // (`paint_clip_for`): a child fully inside the viewport keeps its press swell /
+            // shadow, a child that is crossing the edge is cut exactly at the viewport.
+            let viewport = intersect_clip(clip, Some(visual));
+            with_detached_clip(engine, || {
                 for &c in children {
-                    render_node(nodes, states, focus, engine, ctx, c);
+                    render_node(nodes, states, focus, engine, ctx, c, viewport);
                 }
+            });
+            with_children_clip(engine, Some(visual), || {
                 // Overlay thumbs: the dragged one is painted thicker / stronger for feedback.
                 let base_a = if ctx.is_dark { 0.34 } else { 0.30 };
                 let col = if ctx.is_dark {
@@ -2260,13 +2377,13 @@ fn render_node(
                         },
                         row.x + 14.0,
                         row.center_y(),
-                        9.5,
-                        1.7,
+                        13.0,
+                        1.8,
                         &b,
                     );
                 }
                 Text::new(title.clone())
-                    .size(11.5)
+                    .size(glass_core::TypeScale::CALLOUT_DP)
                     .weight(FontWeight::SemiBold)
                     .color(title_col)
                     .truncate(true)
@@ -2385,18 +2502,23 @@ fn render_node(
                 opts = opts.tint(t);
             }
             let st_mut = &mut *states;
+            // The panel surface + shadow and its content are painted inside the panel's own
+            // paint clip (inherited viewport, grown when the panel sits fully inside it), so
+            // the shadow is never sliced by the panel itself or by an enclosing card. The
+            // panel does **not** clip its children: pressed buttons and their shadows at the
+            // panel's edge stay complete.
             GlassPanel::draw(engine, ctx, visual, opts, |engine, pctx, _| {
-                // Panel content is clipped to the panel's outer rect (axis-aligned; the
-                // rounded corners are not cut out — padding keeps content inside them).
-                engine.with_clip(Some(visual), || {
+                with_detached_clip(engine, || {
                     for &c in children {
-                        render_node(nodes, st_mut, focus, engine, pctx, c);
+                        render_node(nodes, st_mut, focus, engine, pctx, c, clip);
                     }
                 });
             });
         }
         ElementKind::Card { radius } => {
             let st_mut = &mut *states;
+            // A card is a solid surface, not a viewport: it never clips its children, so a
+            // button pressed at the card's edge keeps its full press swell and its shadow.
             GlassCard::draw_composable(
                 engine,
                 ctx,
@@ -2404,9 +2526,9 @@ fn render_node(
                 *radius,
                 props.padding,
                 |engine, cctx, _| {
-                    engine.with_clip(Some(visual), || {
+                    with_detached_clip(engine, || {
                         for &c in children {
-                            render_node(nodes, st_mut, focus, engine, cctx, c);
+                            render_node(nodes, st_mut, focus, engine, cctx, c, clip);
                         }
                     });
                 },
@@ -2417,9 +2539,11 @@ fn render_node(
             // painted into the page layer by `render_frame`).
             {
                 let st_mut = &mut *states;
-                for &c in children {
-                    render_node(nodes, st_mut, focus, engine, ctx, c);
-                }
+                with_detached_clip(engine, || {
+                    for &c in children {
+                        render_node(nodes, st_mut, focus, engine, ctx, c, clip);
+                    }
+                });
             }
             // Window chrome on the glass stage: macOS 27 traffic lights + sidebar toggle
             // capsule (glass pill gliding between the traffic lights and the sidebar edge).

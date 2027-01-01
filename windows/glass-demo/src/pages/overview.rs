@@ -25,12 +25,12 @@ fn stat_card(dark: bool, radius: f32, label: &str, value: String, unit: &str, ca
         StatVisual::Spark(values, c) => hstack(vec![sparkline(&values).flex(1.0).height(26.0).fg(c)]).height(26.0).align(Align::Center),
         StatVisual::Progress(v) => hstack(vec![progress(v).flex(1.0)]).height(26.0).align(Align::Center),
     };
-    panel(
+    card(
         vstack(vec![
-            hstack(vec![text(label.to_string()).font_size(11.5).font_weight(FontWeight::Medium).fg(muted_c), spacer(), icon(glyph).icon_size(14.0).fg(color)]).align(Align::Center),
-            hstack(vec![text(value).font_size(24.0).font_weight(FontWeight::Bold).fg(color), text(unit.to_string()).font_size(11.0).fg(muted_c)]).spacing(4.0).align(Align::End),
+            hstack(vec![text(label.to_string()).font_size(14.0).font_weight(FontWeight::Medium).fg(muted_c), spacer(), icon(glyph).icon_size(18.0).fg(color)]).align(Align::Center),
+            hstack(vec![text(value).font_size(30.0).font_weight(FontWeight::Bold).fg(color), text(unit.to_string()).font_size(13.0).fg(muted_c)]).spacing(4.0).align(Align::End),
             extra,
-            text(caption.to_string()).font_size(10.0).fg(muted_c).truncate(true),
+            text(caption.to_string()).font_size(12.0).fg(muted_c).truncate(true),
         ])
         .spacing(4.0),
     )
@@ -53,7 +53,7 @@ pub fn overview_page(app: &DemoApp, cx: &mut Cx) -> Element {
     let tint = app.sample_tint.get().clamp(0.0, 1.0);
 
     // ---- 52dp 标题栏 ----
-    let tb = titlebar(cx, Page::Overview.title(), vec![text("Ctrl+1..4 切页 · Ctrl+B 折叠侧栏").font_size(11.0).fg(muted_c)]);
+    let tb = titlebar(cx, Page::Overview.title(), vec![text("Ctrl+1..4 切页 · Ctrl+B 折叠侧栏").font_size(13.0).fg(muted_c)]);
 
     // ---- 页头：大标题 + 副标题（受「显示副标题」控制）+ 跳转到组件库的按钮 ----
     let header = page_header(
@@ -90,10 +90,10 @@ pub fn overview_page(app: &DemoApp, cx: &mut Cx) -> Element {
     // ---- 可展开的概览提示（Disclosure）：点击折叠头切换 help_open ----
     let help = disclosure("这个演示是怎么搭起来的？", app.help_open.clone(), || {
         vstack(vec![
-            text("① App::body 只是「状态 → Element」的纯函数：读取 State 即订阅，写入即触发重跑；没有手算坐标、命中测试或绘制阶段。").font_size(11.5).fg(muted_c).wrap(true),
-            text("② window_shell 提供贴边、通栏全高的高浓度玻璃侧栏（交通灯 + 切换胶囊 + 导航；底部无 footer，需要时自行 `.footer(..)` 声明）；detail 是当前页面。").font_size(11.5).fg(muted_c).wrap(true),
-            text("③ 图表、进度、列表与浮层全部是普通 Element：State 变化 → body 重跑 → keyed diff 保留控件状态 → 自动布局并重绘。").font_size(11.5).fg(muted_c).wrap(true),
-            text("④ 联动试试：组件库页点「记录一次演示」→ 上面「组件演示」+1；材质页拖 tint 滑块 →「材质浓度」变化；删除下方活动 →「最近活动」与图表重算。").font_size(11.5).fg(ACCENT).wrap(true),
+            text("① App::body 只是「状态 → Element」的纯函数：读取 State 即订阅，写入即触发重跑；没有手算坐标、命中测试或绘制阶段。").font_size(14.0).fg(muted_c).wrap(true),
+            text("② window_shell 提供贴边、通栏全高的高浓度玻璃侧栏（交通灯 + 切换胶囊 + 导航；底部无 footer，需要时自行 `.footer(..)` 声明）；detail 是当前页面。").font_size(14.0).fg(muted_c).wrap(true),
+            text("③ 图表、进度、列表与浮层全部是普通 Element：State 变化 → body 重跑 → keyed diff 保留控件状态 → 自动布局并重绘。").font_size(14.0).fg(muted_c).wrap(true),
+            text("④ 联动试试：组件库页点「记录一次演示」→ 上面「组件演示」+1；材质页拖 tint 滑块 →「材质浓度」变化；删除下方活动 →「最近活动」与图表重算。").font_size(14.0).fg(ACCENT).wrap(true),
         ])
         .spacing(4.0)
         .padding(10.0)
@@ -106,30 +106,30 @@ pub fn overview_page(app: &DemoApp, cx: &mut Cx) -> Element {
     let heat = (0.45 + activities.len() as f32 * 0.08).min(1.0);
     let bars = data::bar_data(0, heat);
     let areas = data::area_data(0, heat);
-    let charts = panel(
+    let charts = card(
         vstack(vec![
             hstack(vec![
-                icon(Icon::TrendUp).icon_size(15.0).fg(ACCENT),
-                text("本周趋势").font_size(14.5).font_weight(FontWeight::SemiBold),
-                text("bar_chart · area_chart").font_size(10.5).fg(muted_c),
+                icon(Icon::TrendUp).icon_size(20.0).fg(ACCENT),
+                text("本周趋势").font_size(19.0).font_weight(FontWeight::SemiBold),
+                text("bar_chart · area_chart").font_size(13.0).fg(muted_c),
                 spacer(),
-                text(format!("热度系数 {:.0}%", heat * 100.0)).font_size(10.5).fg(muted_c),
+                text(format!("热度系数 {:.0}%", heat * 100.0)).font_size(13.0).fg(muted_c),
             ])
             .spacing(8.0)
             .align(Align::Center),
             hstack(vec![
-                vstack(vec![text("每日操作次数 · bar_chart").font_size(10.5).fg(muted_c), bar_chart(&bars).key("ov-bar").height(98.0)]).spacing(5.0).flex(1.0),
-                vstack(vec![text("累计完成趋势 · area_chart").font_size(10.5).fg(muted_c), area_chart(&areas).key("ov-area").height(98.0).fg(GREEN)]).spacing(5.0).flex(1.0),
+                vstack(vec![text("每日操作次数 · bar_chart").font_size(13.0).fg(muted_c), bar_chart(&bars).key("ov-bar").height(98.0)]).spacing(5.0).flex(1.0),
+                vstack(vec![text("累计完成趋势 · area_chart").font_size(13.0).fg(muted_c), area_chart(&areas).key("ov-area").height(98.0).fg(GREEN)]).spacing(5.0).flex(1.0),
             ])
             .spacing(18.0),
             divider(),
             hstack(vec![
                 rectangle().frame(8.0, 8.0).radius(4.0).fg(ACCENT),
-                text("每日操作").font_size(10.5).fg(muted_c),
+                text("每日操作").font_size(13.0).fg(muted_c),
                 rectangle().frame(8.0, 8.0).radius(4.0).fg(GREEN),
-                text("累计完成").font_size(10.5).fg(muted_c),
+                text("累计完成").font_size(13.0).fg(muted_c),
                 spacer(),
-                text("数据由活动 State 派生 · 删除活动行看图表重算").font_size(10.5).fg(muted_c),
+                text("由活动 State 派生").font_size(13.0).fg(muted_c),
             ])
             .spacing(6.0)
             .align(Align::Center),
@@ -142,12 +142,12 @@ pub fn overview_page(app: &DemoApp, cx: &mut Cx) -> Element {
     .flex(1.7);
 
     // ---- 快捷操作面板：Prominent / Glass / Bordered + icon_button，全部走 ActionCx → toast_with ----
-    let quick = panel(
+    let quick = card(
         vstack(vec![
-            hstack(vec![icon(Icon::Sparkle).icon_size(15.0).fg(ACCENT), text("快捷操作").font_size(14.5).font_weight(FontWeight::SemiBold), spacer(), text("ActionCx → toast").font_size(10.5).fg(muted_c)])
+            hstack(vec![icon(Icon::Sparkle).icon_size(20.0).fg(ACCENT), text("快捷操作").font_size(19.0).font_weight(FontWeight::SemiBold), spacer(), text("ActionCx → toast").font_size(13.0).fg(muted_c)])
                 .spacing(6.0)
                 .align(Align::Center),
-            text("三种按钮样式 + 图标按钮：回调拿到 ActionCx 句柄，直接 cx.toast_with(Success / Info)，运行时负责计时与动效。").font_size(10.5).fg(muted_c).wrap(true),
+            text("三种按钮样式 + 图标按钮：回调拿到 ActionCx 句柄，直接 cx.toast_with(Success / Info)，运行时负责计时与动效。").font_size(13.0).fg(muted_c).wrap(true),
             hstack(vec![
                 button("新建").icon(Icon::Plus).leading(true).style(GlassButtonStyle::Prominent).key("ov-new").on_click_cx(|cx: &mut ActionCx| {
                     cx.toast_with("已新建演示会话", ToastOptions::new().kind(ToastKind::Success));
@@ -169,14 +169,14 @@ pub fn overview_page(app: &DemoApp, cx: &mut Cx) -> Element {
                 icon_button(Icon::Heart).radius(9.0).key("ov-heart").tooltip("喜欢（radius 9）").on_click_cx(|cx: &mut ActionCx| {
                     cx.toast_with("已标记喜欢", ToastOptions::new().kind(ToastKind::Info));
                 }),
-                icon_button(Icon::Refresh).icon_size(12.0).key("ov-refresh").tooltip("刷新（icon_size 12）").on_click_cx(|cx: &mut ActionCx| {
+                icon_button(Icon::Refresh).icon_size(16.0).key("ov-refresh").tooltip("刷新（icon_size 12）").on_click_cx(|cx: &mut ActionCx| {
                     cx.toast_with("已刷新概览数据", ToastOptions::new().kind(ToastKind::Info));
                 }),
             ])
             .spacing(6.0)
             .align(Align::Center),
             divider(),
-            text("提示：按钮 / 图标按钮 / Toast 的配色由运行时按明暗主题自动解析。").font_size(10.5).fg(muted_c).truncate(true),
+            text("提示：按钮 / 图标按钮 / Toast 的配色由运行时按明暗主题自动解析。").font_size(13.0).fg(muted_c).truncate(true),
         ])
         .spacing(8.0),
     )
@@ -200,16 +200,16 @@ pub fn overview_page(app: &DemoApp, cx: &mut Cx) -> Element {
             let hovered = hovered_id == id;
             let bg = if hovered { ACCENT.with_alpha(if dark { 0.22 } else { 0.13 }) } else { surface(dark) };
             // 左侧彩色图标砖：rectangle 圆角底 + icon 叠在 zstack 里
-            let tile = zstack(vec![rectangle().frame(30.0, 30.0).radius(9.0).fg(tone.with_alpha(0.18)), icon(act.icon).icon_size(15.0).fg(tone)]).frame(30.0, 30.0);
-            let mut texts = vec![text(act.title.clone()).font_size(12.5).font_weight(FontWeight::Medium).flex(1.0).truncate(true)];
+            let tile = zstack(vec![rectangle().frame(30.0, 30.0).radius(9.0).fg(tone.with_alpha(0.18)), icon(act.icon).icon_size(20.0).fg(tone)]).frame(30.0, 30.0);
+            let mut texts = vec![text(act.title.clone()).font_size(15.0).font_weight(FontWeight::Medium).flex(1.0).truncate(true)];
             if show_subtitle {
-                texts.push(text(act.detail.clone()).font_size(10.5).fg(muted_c).flex(1.0).truncate(true));
+                texts.push(text(act.detail.clone()).font_size(13.0).fg(muted_c).flex(1.0).truncate(true));
             }
             hstack(vec![
                 tile,
                 vstack(texts).spacing(1.0).flex(1.0),
-                text(act.time.clone()).font_size(10.5).fg(muted_c),
-                icon_button(Icon::Close).icon_size(10.0).radius(12.0).key(format!("ov-act-del-{id}")).tooltip("删除这条活动").on_click({
+                text(act.time.clone()).font_size(13.0).fg(muted_c),
+                icon_button(Icon::Close).icon_size(16.0).radius(12.0).key(format!("ov-act-del-{id}")).tooltip("删除这条活动").on_click({
                     let acts = app.activities.clone();
                     move || {
                         acts.update(|list| {
@@ -241,9 +241,9 @@ pub fn overview_page(app: &DemoApp, cx: &mut Cx) -> Element {
         activities.is_empty(),
         || {
             vstack(vec![
-                icon(Icon::Archive).icon_size(22.0).fg(muted_c),
-                text("暂无活动").font_size(13.0).font_weight(FontWeight::SemiBold),
-                text("在「组件库 → Sheet 表单」发送一封邀请，活动会出现在这里；也可以恢复示例活动。").font_size(11.0).fg(muted_c).wrap(true).text_align(TextAlign::Center),
+                icon(Icon::Archive).icon_size(26.0).fg(muted_c),
+                text("暂无活动").font_size(16.0).font_weight(FontWeight::SemiBold),
+                text("在「组件库 → Sheet 表单」发送一封邀请，活动会出现在这里；也可以恢复示例活动。").font_size(13.0).fg(muted_c).wrap(true).text_align(TextAlign::Center),
                 button("恢复示例活动").style(GlassButtonStyle::Bordered).key("ov-restore-acts").on_click({
                     let acts = app.activities.clone();
                     move || acts.set(data::seed_activities())
@@ -258,14 +258,14 @@ pub fn overview_page(app: &DemoApp, cx: &mut Cx) -> Element {
         || vstack(vec![rows]).spacing(if compact { 4.0 } else { 6.0 }),
     );
 
-    let activity_panel = panel(
+    let activity_panel = card(
         vstack(vec![
             hstack(vec![
-                icon(Icon::Bell).icon_size(15.0).fg(ACCENT),
-                text("最近活动").font_size(14.5).font_weight(FontWeight::SemiBold),
+                icon(Icon::Bell).icon_size(20.0).fg(ACCENT),
+                text("最近活动").font_size(19.0).font_weight(FontWeight::SemiBold),
                 badge(format!("{} 条", activities.len())).tint(ACCENT),
                 spacer(),
-                text("悬停高亮 · 点 × 删除 · keyed for_each + 空状态").font_size(10.5).fg(muted_c),
+                text("悬停高亮 · 点 × 删除 · keyed for_each + 空状态").font_size(13.0).fg(muted_c),
             ])
             .spacing(8.0)
             .align(Align::Center),

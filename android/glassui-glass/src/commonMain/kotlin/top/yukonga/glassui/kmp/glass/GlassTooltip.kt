@@ -4,7 +4,7 @@
 package top.yukonga.glassui.kmp.glass
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -24,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,8 +48,8 @@ import top.yukonga.glassui.kmp.theme.GlassTheme
 @Composable
 fun GlassTooltipBox(
     text: String,
-    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     hoverDelayMillis: Long = 380L,
     glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Popover),
     content: @Composable () -> Unit,
@@ -97,6 +96,7 @@ fun GlassTooltipBox(
                 GlassTooltip(
                     text = text,
                     backdrop = backdrop,
+                    visible = visible,
                     glass = glass,
                 )
             }
@@ -104,20 +104,25 @@ fun GlassTooltipBox(
     }
 }
 
-/** Standalone floating liquid glass tooltip capsule. */
+/** Standalone floating liquid glass tooltip capsule with real enter/exit spring transitions. */
 @Composable
 fun GlassTooltip(
     text: String,
-    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
+    visible: Boolean = true,
     glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Popover),
 ) {
     val isDark = isGlassDarkTheme()
     val shape = remember { LiquidSquircleShape(CornerSize(50), LiquidGlassTokens.CornerSmoothing) }
     val primaryInk = LiquidGlassTokens.primaryInk(isDark)
+    val transitionState = remember { MutableTransitionState(false) }
+    LaunchedEffect(visible) {
+        transitionState.targetState = visible
+    }
 
     AnimatedVisibility(
-        visible = true,
+        visibleState = transitionState,
         enter = fadeIn(GlassMotion.tooltipEnter()) + scaleIn(GlassMotion.tooltipEnter(), initialScale = 0.92f),
         exit = fadeOut(GlassMotion.tooltipExit()) + scaleOut(GlassMotion.tooltipExit(), targetScale = 0.94f),
     ) {

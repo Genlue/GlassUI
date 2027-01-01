@@ -17,7 +17,7 @@
 | 侧栏导航 | 品牌标题 `GlassUI` + 分组标题 `导航` + 导航行（图标 + 标题 + 未完成计数 badge；选中胶囊弹簧 / hover / `on_select`）；**默认不声明 footer** —— 底部保持连续的侧栏玻璃，需要底部固定提示 / 状态时才自己加可选的 `.footer(title, subtitle)` | `SidebarSpec::new("GlassUI").section_title("导航").item(SidebarItem::new(..).badge(n).on_select(..))…`（可选 `.footer(title, subtitle)` / `.footer_title(title)`：默认 `None`，不占高度、不画色带；声明后只画 1dp 细线 + 文案） |
 | 右侧 detail | 任意声明式 `Element` 树：自动填满剩余宽度；侧栏折叠时随宽度弹簧左移（折叠后贴窗口左缘）；每页顶部 52dp 标题栏，折叠时标题自动右移 124dp 让开窗口左上角的 chrome（`Cx::sidebar_collapsed()`） | `tasks_page` / `prefs_page` / `blank_page` |
 
-**`window_shell` vs `panel`**：窗口骨架（停靠侧栏 + 窗口 chrome）用 `window_shell`；浮在内容上的玻璃块（卡片、Sheet / Alert / Popover / Menu）继续用 `panel(..)` / `card(..)` 或 `.sheet / .alert`。旧版 starter 那种"用 `panel(role: Sidebar)` 凑出来的悬浮圆角侧栏"已移除。
+**`window_shell` vs `card` vs `glass_panel`**：窗口骨架（停靠侧栏 + 窗口 chrome）用 `window_shell`；**内容卡片**（偏好页的分组卡、任务行）用纯色 `card(..)`；只有**悬浮**的 Sheet / Alert / 空白模板页的浮动玻璃面板才用 `glass_panel(..)`。顶栏用 `top_bar(标题, leading, trailing)`（标题水平居中 20dp Bold）。旧版 starter 那种"用 `panel(role: Sidebar)` 凑出来的悬浮圆角侧栏"已移除，旧名 `panel(..)` 也已删除。
 
 ## 一行启动
 
@@ -61,7 +61,7 @@ cargo run -p glass-starter -- --click 116,166 --shot ..\starter-prefs-click.png 
 | --- | --- | --- |
 | **任务清单** | 默认 / `--page 0` / 侧栏「任务清单」（带未完成数 `badge`） | 52dp 标题栏：「任务清单」+「新建任务」（打开 `.sheet`）+「清除已完成」（打开 `.alert`，无已完成项时 `.enabled(false)`）；统计行 + `segmented` 过滤（全部 / 进行中 / 已完成）；快速添加 `text_field`（Enter 或 `+` 图标按钮，`.on_submit_cx` / `.on_click_cx` → `request_focus` + `toast`）；「高级选项」折叠行（`optional` 条件挂载：每周目标 `slider`、达成率、`重置示例数据` 按钮）；`for_each` 带 key 的任务列表（`toggle` 完成态 + 标题（完成项变灰）+ 优先级 `badge` + 删除 `icon_button(Close)`），放在 `scroll_view().flex(1.0)` 里（超出视口自动裁剪 + 右侧 overlay thumb，可滚轮 / 拖 thumb）。 |
 | **偏好** | `--page 1` / 侧栏「偏好」 | **外观**卡片：`text_field` 改应用标题（侧栏品牌标题即时生效）、`segmented` 主题（浅色 / 深色 / 跟随系统 → `cx.set_dark`）、`slider` 圆角 0–20 dp（卡片与任务行圆角实时变化）；**任务列表**卡片：`toggle` 显示已完成（隐藏已完成项、统计仍计入）、`toggle` 紧凑模式（行高 46→36、内边距 11→6、行距 8→4）；**关于**卡片。 |
-| **空白模板** | `--blank` / `--page blank` / 侧栏「空白模板」 | detail 区域整块 `rectangle()` 纯色画布 + 两个 `.frame().radius(h/2)` 圆形装饰 + 居中浮动 `panel`（图标 + 标题 + 说明 + 两个按钮 `.on_click_cx(|cx| cx.toast(..))`）。约 30 行，是「画布 + 浮层」类应用（地图 / 看板 / 画板）的最小起点（窗口骨架仍是停靠侧栏）。 |
+| **空白模板** | `--blank` / `--page blank` / 侧栏「空白模板」 | detail 区域整块 `rectangle()` 纯色画布 + 两个 `.frame().radius(h/2)` 圆形装饰 + 居中浮动 `glass_panel`（图标 + 标题 + 说明 + 两个按钮 `.on_click_cx(|cx| cx.toast(..))`）。约 30 行，是「画布 + 浮层」类应用（地图 / 看板 / 画板）的最小起点（窗口骨架仍是停靠侧栏）。 |
 
 三个页面 + 两个浮层（`.sheet` 新建任务：标题输入 + 优先级 `slider` + 取消 / 添加，**空标题禁用「添加」**；`.alert` 清除已完成：Cancel / Destructive「清除」，清完 `toast`）都挂在 `window_shell` 根节点上，Esc 关闭、Tab 限定在浮层内、关闭后焦点还原。`Ctrl+N` 打开「新建任务」Sheet（`App::on_key`）。
 

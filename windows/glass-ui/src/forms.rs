@@ -11,7 +11,8 @@ use glass_core::{ColorF, Rect};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::Direct2D::D2D1_ELLIPSE;
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+    DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_NORMAL,
+    DWRITE_FONT_WEIGHT_SEMI_BOLD,
     DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
     DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING,
 };
@@ -87,8 +88,8 @@ impl GlassCheckbox {
             engine,
             label,
             Rect::new(bx.right() + 9.0, y, (w - box_sz - 9.0).max(0.0), h),
-            12.0,
-            DWRITE_FONT_WEIGHT_MEDIUM,
+            glass_core::TypeScale::CALLOUT_DP,
+            DWRITE_FONT_WEIGHT_SEMI_BOLD,
             ctx.txt_primary(),
             DWRITE_TEXT_ALIGNMENT_LEADING,
             DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
@@ -182,11 +183,11 @@ impl GlassRadioGroup {
                 engine,
                 label,
                 Rect::new(r.x + 22.0, r.y, (r.w - 26.0).max(0.0), r.h),
-                12.0,
+                glass_core::TypeScale::CALLOUT_DP,
                 if sel {
-                    DWRITE_FONT_WEIGHT_SEMI_BOLD
+                    DWRITE_FONT_WEIGHT_BOLD
                 } else {
-                    DWRITE_FONT_WEIGHT_MEDIUM
+                    DWRITE_FONT_WEIGHT_SEMI_BOLD
                 },
                 ctx.txt_primary(),
                 DWRITE_TEXT_ALIGNMENT_LEADING,

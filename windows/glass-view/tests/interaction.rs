@@ -246,7 +246,7 @@ fn entering_node_is_hittable_and_clickable_on_first_frame() {
     rt.sync();
     // First frame of the enter transition: opacity is still 0, offset still +10dp.
     let r = rt.rect_of_key("appear").unwrap();
-    assert_eq!(r.y, 41.0);
+    assert_eq!(r.y, 44.0);
     let hit = rt.hit_test(r.x + 10.0, r.y + 10.0).expect("entering node must hit on frame 1");
     assert_eq!(hit.id, rt.id_of_key("appear").unwrap());
     rt.click(r.x + 10.0, r.y + 10.0);
@@ -367,7 +367,7 @@ impl App for OverlayDecoApp {
             // A 100x40 panel whose content is a single text; the overlay attaches to the
             // panel node, centered inside its 100x40 rect, and is 80x80 (overflows the
             // panel bottom by 20dp and is NOT clipped by the panel).
-            panel(text("inner").key("inner").height(20.0))
+            card(text("inner").key("inner").height(20.0))
                 .key("p")
                 .frame(100.0, 40.0)
                 .overlay(Align::Center, move || {
@@ -472,7 +472,7 @@ impl App for PopoverApp {
                 },
                 move || {
                     let inside = inside.clone();
-                    panel(
+                    glass_panel(
                         vstack(vec![
                             text("popover-body").key("pop-body").height(40.0),
                             button("inside")
@@ -510,7 +510,8 @@ fn popover_anchors_dismisses_outside_and_blocks_the_tree_behind() {
     let panel = rt.rect_of_key("pop-panel").expect("popover content is laid out");
     assert_eq!(panel.x, open_btn.x);
     assert_eq!(panel.y, open_btn.bottom() + 6.0);
-    assert_eq!(panel.h, 80.0);
+    // 40dp body text + 8dp spacing + 38dp button
+    assert_eq!(panel.h, 86.0);
 
     // Clicking inside the popover content works and keeps it open.
     let inside_btn = rt.rect_of_key("inside").unwrap();
@@ -614,7 +615,7 @@ impl App for SheetApp {
             },
             move || {
                 let inner = inner.clone();
-                panel(
+                glass_panel(
                     vstack(vec![
                         text("sheet-title").key("sheet-title").height(20.0),
                         button("ok")
@@ -638,9 +639,9 @@ fn sheet_centers_blocks_everything_behind_and_esc_dismisses() {
     rt.sync();
     let (open, dismissed, bg, inner) = SHEET.with(|s| s.borrow().clone().unwrap());
 
-    // Closed: "behind" is clickable. (FakeTextMeasure: 6 chars * 0.5 * 11.5 = 34.5 + 34 = 68.5)
+    // Closed: "behind" is clickable. (FakeTextMeasure: 6 chars * 0.5 * 15 = 45 + 34 = 79)
     let behind = rt.rect_of_key("behind").unwrap();
-    assert_eq!(behind, Rect::new(20.0, 20.0, 68.5, 32.0));
+    assert_eq!(behind, Rect::new(20.0, 20.0, 79.0, 38.0));
     rt.click(30.0, 30.0);
     assert_eq!(bg.peek(), 10);
 
@@ -1127,7 +1128,7 @@ fn text_editor_multiline_grows_scrolls_and_submits_on_ctrl_enter() {
 
 #[test]
 fn button_intrinsic_width_reserves_trailing_and_leading_icon_slots() {
-    // FakeTextMeasure: 1 char = 0.5 * 11.5 = 5.75dp -> "ABCD" = 23dp.
+    // FakeTextMeasure: 1 char = 0.5 * 15 = 7.5dp -> "ABCD" = 30dp.
     let tree = hstack(vec![
         button("ABCD"),
         button("ABCD").trailing_icon(Icon::ChevronDown),
@@ -1141,21 +1142,21 @@ fn button_intrinsic_width_reserves_trailing_and_leading_icon_slots() {
     .align(Align::Center);
     let l = layout_elements(&tree, (900.0, 300.0), &fake());
     let widths: Vec<f32> = (1..=6).map(|i| l.rect(i).w).collect();
-    // plain: 17 + 23 + 17 = 57 -> min 60
-    assert_eq!(widths[0], 60.0);
-    // trailing only: 34 + label + 34 = 91 (was label + 50 -> overlap)
-    assert_eq!(widths[1], 91.0);
-    // leading icon, centered: 34 + label = 57 -> min 60
-    assert_eq!(widths[2], 60.0);
-    // icon + trailing, centered: 26 + label + 34 = 83
-    assert_eq!(widths[3], 83.0);
-    // leading style: 26 + label + 34 = 83
-    assert_eq!(widths[4], 83.0);
-    // leading style without icon: 14 + label + 34 = 71
-    assert_eq!(widths[5], 71.0);
+    // plain: 17 + 30 + 17 = 64
+    assert_eq!(widths[0], 64.0);
+    // trailing only: 34 + label + 34 = 98 (was label + 50 -> overlap)
+    assert_eq!(widths[1], 98.0);
+    // leading icon, centered: 34 + label = 64
+    assert_eq!(widths[2], 64.0);
+    // icon + trailing, centered: 26 + label + 34 = 90
+    assert_eq!(widths[3], 90.0);
+    // leading style: 26 + label + 34 = 90
+    assert_eq!(widths[4], 90.0);
+    // leading style without icon: 14 + label + 34 = 78
+    assert_eq!(widths[5], 78.0);
     // The title box of a centered button with a trailing icon is `w - 34 - 34`; it must fit
     // the whole label.
-    assert!(widths[1] - 68.0 >= 23.0 - 0.001);
+    assert!(widths[1] - 68.0 >= 30.0 - 0.001);
 }
 
 #[test]
@@ -1460,4 +1461,72 @@ fn runtime_exposes_scroll_offset_and_scrollbar_thumb_stays_inside_viewport() {
     let (offset2, _) = rt.scroll_offset_of_key("sv").unwrap();
     assert!((offset2 - 112.0).abs() < 0.01);
     let _ = approx(0.0, 0.0);
+}
+
+// ============================================================ 9. SwiftUI 27 top bar
+
+struct TopBarApp {
+    clicks: State<i32>,
+}
+
+thread_local! {
+    static TOPBAR: RefCell<Option<State<i32>>> = const { RefCell::new(None) };
+}
+
+impl App for TopBarApp {
+    fn new(cx: &mut AppCx) -> Self {
+        let clicks = cx.use_state(|| 0);
+        TOPBAR.with(|t| *t.borrow_mut() = Some(clicks.clone()));
+        Self { clicks }
+    }
+    fn body(&mut self, _cx: &mut Cx) -> Element {
+        let c = self.clicks.clone();
+        vstack(vec![
+            top_bar(
+                "标题",
+                vec![icon_button(Icon::ChevronLeft).key("back")],
+                vec![button("右侧").key("right").on_click(move || c.update(|v| *v += 1))],
+            )
+            .key("bar"),
+            card(text("内容").key("body")).key("card").flex(1.0),
+        ])
+        .spacing(0.0)
+    }
+}
+
+#[test]
+fn top_bar_centers_the_title_and_keeps_both_side_slots_clickable() {
+    // Pure layout: the title box spans the whole bar (centered text), the side slots are symmetric.
+    let l = layout_elements(
+        &top_bar("标题", vec![], vec![button("Go").key("go")]),
+        (600.0, 200.0),
+        &fake(),
+    );
+    assert_eq!(l.root(), Rect::new(0.0, 0.0, 600.0, TypeScale::TOP_BAR_HEIGHT_DP));
+    // Child 1 = title text: full bar content width (9dp padding each side) -> text centered in it.
+    let title = l.rect(1);
+    assert_eq!(title, Rect::new(9.0, 9.0, 582.0, TypeScale::CONTROL_HEIGHT_DP));
+    assert!((title.center_x() - 300.0).abs() < 0.01, "title box is centered on the bar");
+
+    // Runtime: both side slots accept clicks.
+    let mut rt = Runtime::new::<TopBarApp>((600.0, 300.0));
+    rt.set_measure(Box::new(fake()));
+    rt.sync();
+    let bar = rt.rect_of_key("bar").unwrap();
+    assert_eq!(bar, Rect::new(0.0, 0.0, 600.0, TypeScale::TOP_BAR_HEIGHT_DP));
+    let right = rt.rect_of_key("right").unwrap();
+    assert!(right.x > 400.0, "trailing slot sits on the right edge: {right:?}");
+    assert_eq!(right.h, TypeScale::CONTROL_HEIGHT_DP);
+    let clicks = TOPBAR.with(|t| t.borrow().clone().unwrap());
+    rt.click(right.x + right.w * 0.5, right.y + right.h * 0.5);
+    rt.sync();
+    assert_eq!(clicks.peek(), 1, "trailing top-bar button must be clickable");
+    let back = rt.rect_of_key("back").unwrap();
+    assert!(back.x < 80.0, "leading slot sits on the left edge: {back:?}");
+    // The content card below is solid (no glass) and fills the remaining height.
+    let card_rect = rt.rect_of_key("card").unwrap();
+    assert_eq!(
+        card_rect,
+        Rect::new(0.0, TypeScale::TOP_BAR_HEIGHT_DP, 600.0, 300.0 - TypeScale::TOP_BAR_HEIGHT_DP)
+    );
 }

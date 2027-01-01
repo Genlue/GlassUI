@@ -366,9 +366,11 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 1. **统一灰色液态玻璃色系**：`Chrome`、`TabBar`、`Toolbar`、`InputGlass` 统一使用浅色 `#FFFFFF` / 深色 `#717171`；Android 由 `tools/sync_glass_tokens.py` 从 `glass-core/src/tokens.rs` 生成，禁止手改色值。
 2. **严格同心圆角**：Windows 调用 `glass_ui::concentric_radius(...)`，Android 调用 `LiquidGlassTokens.concentricRadius(...)` / `LiquidSquircleShape`（无圆角算法开关）。
 3. **顶部模糊栏全分辨率**：Android `GlassTopBlurBar`、`GlassTopAppBar`、`GlassScrollEdgeBar` 统一使用 `Modifier.frostedBackdropBlur`（Android 原生 `RenderEffect.createBlurEffect(..., CLAMP)`，`downscaleFactor = 1f`），不再使用会将 480dpi 顶栏降采样至 `11.31×` 的旧 `textureBlur` 路径；Skiko 侧 `MIN_LEVEL_SIGMA = 4.0f` 保持 3.25σ 核覆盖与约 2.8× 更高像素密度。
-4. **`AppleGlass-17` 强制边缘**：双端所有非 `Identity` 玻璃统一使用高斯模糊（替代汽化）并强制叠加高光与两侧黑线（`colorBias = -0.3`）；仅 `reduceTransparency` 按无障碍规范关闭。
+4. **`AppleGlass-17` 强制边缘**：双端所有非 `Identity` 玻璃统一使用高斯模糊（替代汽化）并强制叠加高光与两侧黑线（`colorBias = -0.3`）；仅 `reduceTransparency` 按无障碍规范关闭。Android 端所有玻璃（含 `GlassSurfaceRole` 角色玻璃）只保留 **一条** AppleGlass-17 面色路径：`agGlassFaceToneTinted` 把角色 tint 并入 clarity 驱动的 veil，不再有 `useAppleFace` 双路径或独立 tint overlay；悬浮类角色统一中性灰 tint（亮 `#F2F2F7` / 暗 `#8E8E8E`）。
 5. **自动反色防频闪与下层采样（Android）**：`rememberAutoContrastInkColor` 采样**处理后的 sibling 下层 `LayerBackdrop`**（非原始页面内容），内置 `LiquidAutoContrastHysteresis`（EMA `0.28f` + 施密特滞回死区 浅色 `0.14/0.28`、深色 `0.24/0.42` + `240ms` 最短保持时间），且跳过 `alpha <= 0.05f` 透明像素与 `LayerBackdrop.isCurrentlyRecording()` 自采样。
 6. **平滑滚动与统一按压反馈**：Windows 启用 `NATURAL_SYMMETRIC` + `NO_SNAP` 与 `PressFeedback`；Android 统一使用 `rememberGlassPressProgress` / `GlassMotion` 弹簧曲线。
+7. **材质克制（嵌入内容纯色，玻璃只做悬浮修饰）**：页面内容流里的卡片 / 分组 / 面板一律纯色（亮 `#FFFFFF` / 暗 `#1B1C20` + hairline 边框，无模糊 / 折射 / 高光），Liquid Glass 只用于悬浮 chrome 与浮层（顶栏 / 工具栏 / tab bar / popover / 菜单 / sheet / alert / toast / tooltip 与交互控件本体）；控件内部不再嵌套玻璃面板。Windows 现状：`GlassCard` = 内容表面、`GlassPanel` = 悬浮表面，声明式 `card(..)` / `glass_panel(..)`（旧 `panel(..)` 已删除）。
+8. **SwiftUI 27 排版与图标刻度**：大标题 34 Bold、分节标题 20 Bold、正文 16 Medium、控件标签 15 SemiBold/Bold、caption 13/12；图标默认 22dp（工具栏 23、列表行 25、大图标 / 空状态 30）；**顶栏标题水平居中**（`glass_view::top_bar(..)`，56dp 高、20dp Bold，左右对称槽位）。Windows token 位于 `windows/glass-core/src/type_scale.rs`（`TypeScale` / `IconScale`）。
 
 ---
 

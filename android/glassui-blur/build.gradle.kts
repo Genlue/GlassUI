@@ -27,7 +27,7 @@ kotlin {
                     minorApiLevel = BuildConfig.COMPILE_SDK_MINOR
                 }
         }
-        minSdk = 33
+        minSdk = BuildConfig.MIN_SDK
         namespace = "${BuildConfig.LIBRARY_ID}.blur"
         withHostTest {}
     }
@@ -56,6 +56,7 @@ kotlin {
         named("desktopTest") {
             dependencies {
                 implementation(kotlin("test"))
+                @Suppress("DEPRECATION")
                 implementation(compose.desktop.currentOs)
             }
         }

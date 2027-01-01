@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
-import component.BackNavigationIcon
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -83,14 +82,8 @@ fun LicensePage(
                 AdaptiveTopAppBar(
                     title = "第三方许可",
                     showTopAppBar = appState.showTopAppBar,
-                    isWideScreen = isWideScreen,
                     scrollBehavior = topAppBarScrollBehavior,
-                    color = barColor,
-                    navigationIcon = {
-                        BackNavigationIcon(
-                            onClick = { navigator.pop() },
-                        )
-                    },
+                    onBack = { navigator.pop() },
                 )
             }
         },

@@ -197,8 +197,9 @@ pub struct GlassPanelFrame {
 #[inline]
 pub(crate) fn resolve_panel_radius(rect: Rect, radius: Option<f32>, role_radius: f32) -> f32 {
     let requested = radius.unwrap_or(role_radius).max(0.0);
-    let half = (rect.w.min(rect.h) * 0.5).max(0.0);
-    requested.min(half)
+    // R8 shape rule: a square panel is a perfect circle (radius = half the side) and drops
+    // the continuous squircle; any other panel clamps to half the shorter side.
+    glass_core::corner_radius_for_shape(rect, requested)
 }
 
 /// Computes [`GlassPanelFrame`] from a panel rect, resolved radius and content padding.
@@ -686,9 +687,19 @@ mod tests {
             resolve_panel_radius(Rect::new(0.0, 0.0, 10.0, 0.0), Some(8.0), 8.0),
             0.0
         ));
+        // A square panel is always a perfect circle (radius = half the side), whatever the
+        // requested / role radius is.
         assert!(close(
             resolve_panel_radius(Rect::new(0.0, 0.0, 20.0, 20.0), Some(8.0), 8.0),
-            8.0
+            10.0
+        ));
+        assert!(close(
+            resolve_panel_radius(Rect::new(0.0, 0.0, 20.0, 20.0), None, 8.0),
+            10.0
+        ));
+        assert!(close(
+            resolve_panel_radius(Rect::new(0.0, 0.0, 20.0, 20.0), Some(0.0), 8.0),
+            10.0
         ));
         assert!(close(
             resolve_panel_radius(Rect::new(0.0, 0.0, 20.0, 20.0), Some(50.0), 8.0),

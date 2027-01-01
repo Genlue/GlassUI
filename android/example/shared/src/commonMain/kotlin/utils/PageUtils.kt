@@ -5,8 +5,11 @@ package utils
 
 import LocalAppState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -14,7 +17,10 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -45,8 +51,7 @@ import top.yukonga.glassui.kmp.blur.LayerBackdrop
 import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.blur.textureBlur
 import top.yukonga.glassui.kmp.glass.GlassNavigationRailDefaults
-import top.yukonga.glassui.kmp.glass.GlassTopAppBar
-import top.yukonga.glassui.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.glassui.kmp.glass.GlassTopBar
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.theme.GlassTheme
 import top.yukonga.glassui.kmp.utils.overScrollVertical
@@ -255,55 +260,41 @@ fun pageContentPadding(
     }
 }
 
+/**
+ * App-wide top bar for stacked routes: frosted chrome with a **centered, large, bold title**
+ * (SwiftUI 27 design language). Content below stays solid; only this bar is glass.
+ *
+ * Slot contract: secondary (pushed) pages pass [onBack], which renders the canonical round glass
+ * back button ([top.yukonga.glassui.kmp.glass.GlassTopBarBackButton]) in the leading slot. Root
+ * pages omit it so the centered title stands alone. Never put global settings or a light/dark
+ * theme switch in the top bar — theme mode lives in the Settings page content.
+ */
 @Composable
 fun AdaptiveTopAppBar(
     title: String,
     showTopAppBar: Boolean,
-    isWideScreen: Boolean,
     scrollBehavior: ScrollBehavior,
     contentModifier: Modifier = Modifier,
-    expandable: Boolean = !isWideScreen,
-    subtitle: String = "",
-    color: Color = GlassTheme.colorScheme.surface,
     titleColor: Color = GlassTheme.colorScheme.onSurface,
     isContentScrolled: Boolean? = null,
-    titleAlpha: () -> Float = { titleColor.alpha },
-    backgroundAlpha: () -> Float = { 1f },
-    navigationIcon: @Composable () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {},
-    bottomContent: @Composable () -> Unit = {},
+    onBack: (() -> Unit)? = null,
+    backContentDescription: String = "返回",
+    actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     if (!showTopAppBar) return
-    val contentInsetModifier = Modifier.appPageTopBarInsets()
-    val useDefaultBarInsets = LocalAppPageInsets.current.useDefaultBarInsets
-    val chromeTitleAlpha = LocalTopAppBarTitleAlpha.current
-    val centerObstructionStart = LocalTopAppBarCenterObstructionStart.current()
     val backdrop = LocalTopAppBarBackdrop.current
-    val surfaceColor = GlassTheme.colorScheme.surface
-    val bandBrush = remember(surfaceColor) { GlassTopAppBarDefaults.bandBrush(surfaceColor) }
-    val contentScrolled by remember(scrollBehavior, isContentScrolled) {
-        computedStateOf {
-            isContentScrolled ?: (scrollBehavior.state.contentOffset < -1f || scrollBehavior.state.overscrollOffset < -1f)
-        }
-    }
-    GlassTopAppBar(
+    GlassTopBar(
         title = title,
-        isContentScrolled = contentScrolled,
-        contentModifier = contentModifier.then(contentInsetModifier),
-        expandable = expandable,
-        subtitle = subtitle,
+        modifier = contentModifier.then(Modifier.appPageTopBarInsets()),
         backdrop = backdrop,
-        progressiveBlur = LocalAppState.current.enableBlur,
-        scrollBehavior = scrollBehavior,
-        titleAlpha = { titleAlpha() * chromeTitleAlpha() },
-        backgroundAlpha = backgroundAlpha,
-        centerObstructionStart = centerObstructionStart,
-        defaultWindowInsetsPadding = useDefaultBarInsets,
-        bandBrush = bandBrush,
-        bandOverhang = GlassTopAppBarDefaults.BandOverhang,
-        navigationIcon = navigationIcon,
-        actions = actions,
-        bottomContent = bottomContent,
+        showDivider = isContentScrolled ?: (scrollBehavior.state.contentOffset < -1f || scrollBehavior.state.overscrollOffset < -1f),
+        titleColor = titleColor.copy(alpha = 1f),
+        titleAlpha = { titleColor.alpha },
+        applyDefaultInsets = false,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        trailing = actions,
+        onBack = onBack,
+        backContentDescription = backContentDescription,
     )
 }
 

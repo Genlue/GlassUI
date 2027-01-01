@@ -308,7 +308,7 @@ fn glass_nodes_inside_backdrop_are_ignored_and_raw_kinds_are_reported() {
         fn backdrop(&mut self, _cx: &mut Cx) -> Option<Element> {
             Some(
                 zstack(vec![
-                    panel(vstack(vec![button("ignored"), text_field(State::new(String::new()))])).key("glass"),
+                    glass_panel(vstack(vec![button("ignored"), text_field(State::new(String::new()))])).key("glass"),
                     rectangle().fill().fg(ColorF::rgba(0.9, 0.5, 0.3, 0.4)).key("raw"),
                     divider().width(100.0).height(2.0),
                 ])

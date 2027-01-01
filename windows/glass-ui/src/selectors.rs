@@ -84,7 +84,7 @@ impl GlassStepper {
                 engine,
                 value_text,
                 Rect::new(rect.x, rect.y, rect.w - cap_w - 10.0, rect.h),
-                12.5,
+                glass_core::TypeScale::CALLOUT_DP,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 ctx.txt_primary(),
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -235,8 +235,8 @@ impl GlassPicker {
             engine,
             selected_label,
             Rect::new(rect.x + 12.0, rect.y, (rect.w - 38.0).max(16.0), rect.h),
-            12.0,
-            DWRITE_FONT_WEIGHT_MEDIUM,
+            glass_core::TypeScale::CALLOUT_DP,
+            DWRITE_FONT_WEIGHT_SEMI_BOLD,
             ctx.txt_primary(),
             DWRITE_TEXT_ALIGNMENT_LEADING,
             DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
@@ -374,11 +374,11 @@ impl GlassPicker {
                 dwrite,
                 label,
                 Rect::new(row.x + 26.0, row.y, row.w - 32.0, row.h),
-                12.0,
+                glass_core::TypeScale::CALLOUT_DP,
                 if sel_item {
-                    DWRITE_FONT_WEIGHT_SEMI_BOLD
+                    DWRITE_FONT_WEIGHT_BOLD
                 } else {
-                    DWRITE_FONT_WEIGHT_MEDIUM
+                    DWRITE_FONT_WEIGHT_SEMI_BOLD
                 },
                 if hovered {
                     ColorF::WHITE

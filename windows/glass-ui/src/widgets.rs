@@ -331,8 +331,11 @@ impl GlassEmptyState {
     ) -> Rect {
         let mut btn_rect = Rect::default();
         engine.begin_d2d(None, None);
-        let ic_r = Rect::new(rect.center_x() - 22.0, rect.y + 18.0, 44.0, 44.0);
-        fill_rrect(engine, ic_r, 22.0, ctx.subtle_fill());
+        // SwiftUI 27 empty state: a large 56 dp glyph medallion with a 30 dp icon, a 22 dp
+        // Bold title and 15 dp body copy.
+        let medal = 56.0;
+        let ic_r = Rect::new(rect.center_x() - medal * 0.5, rect.y + 16.0, medal, medal);
+        fill_rrect(engine, ic_r, medal * 0.5, ctx.subtle_fill());
         if let Ok(b) = engine.brush(ctx.txt_secondary()) {
             draw_icon(
                 &engine.d2d_dc,
@@ -340,16 +343,16 @@ impl GlassEmptyState {
                 icon,
                 ic_r.center_x(),
                 ic_r.center_y(),
-                20.0,
-                1.65,
+                glass_core::IconScale::LARGE_DP,
+                1.75,
                 &b,
             );
         }
         draw_text(
             engine,
             title,
-            Rect::new(rect.x + 16.0, ic_r.bottom() + 10.0, rect.w - 32.0, 22.0),
-            13.5,
+            Rect::new(rect.x + 16.0, ic_r.bottom() + 12.0, rect.w - 32.0, 30.0),
+            glass_core::TypeScale::TITLE2_DP,
             DWRITE_FONT_WEIGHT_BOLD,
             ctx.txt_primary(),
             DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -359,9 +362,9 @@ impl GlassEmptyState {
         draw_text(
             engine,
             description,
-            Rect::new(rect.x + 28.0, ic_r.bottom() + 34.0, rect.w - 56.0, 32.0),
-            11.0,
-            DWRITE_FONT_WEIGHT_NORMAL,
+            Rect::new(rect.x + 28.0, ic_r.bottom() + 46.0, rect.w - 56.0, 40.0),
+            glass_core::TypeScale::CALLOUT_DP,
+            DWRITE_FONT_WEIGHT_MEDIUM,
             ctx.txt_secondary(),
             DWRITE_TEXT_ALIGNMENT_CENTER,
             DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
@@ -369,7 +372,12 @@ impl GlassEmptyState {
         );
         engine.end_d2d();
         if let Some(label) = action_label {
-            btn_rect = Rect::new(rect.center_x() - 56.0, rect.bottom() - 42.0, 112.0, 30.0);
+            btn_rect = Rect::new(
+                rect.center_x() - 62.0,
+                rect.bottom() - 46.0,
+                124.0,
+                glass_core::TypeScale::CONTROL_HEIGHT_DP,
+            );
             GlassButton::draw(
                 engine,
                 ctx,

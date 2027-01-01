@@ -1,158 +1,81 @@
-# GlassTopAppBar
+---
+title: GlassTopBar
+---
 
-`GlassTopAppBar` 是支持折叠标题和操作插槽的玻璃顶栏。使用 [GlassIconButton](./glassiconbutton) 为导航和操作按钮提供一致的样式。
+# GlassTopBar
 
-启用 `expandable` 并传入 `scrollBehavior` 时，背景带透明度随折叠进度变化。其他情况下，内容滚动后背景带淡入，回到顶部时淡出。`backgroundAlpha` 可在两种情况下调节背景带的整体透明度。
-
-默认背景带跟随实测的标题、副标题与 `bottomContent` 高度。渐隐从底边内侧 12.dp 开始，平滑过渡到顶栏下方的 `bandOverhang` 处，保留副标题下方的遮挡，同时提供更长的渐隐尾部，不向外延伸实色段。半透明时完整渐变也位于背景层范围内，不会在滚动至完全不透明时突然多出一块。不增加前景布局高度；自定义画刷保留原有拉伸背景带行为。
-
-采用默认尺寸时，顶栏按钮距窗口顶部至少 12.dp，与 [GlassNavigationRail](./glassnavigationrail) 对齐。自定义 `buttonSize` 会改变按钮在顶栏内的垂直留白。
+`GlassTopBar` 是 SwiftUI 27 风格的顶栏：悬浮在纯色页面内容之上的毛玻璃 chrome，**标题水平居中、大号加粗**
+（22 sp、`FontWeight.Bold`），左右两侧为对称的 leading / trailing 槽位。只有顶栏本身是玻璃，下方嵌入的内容面板保持纯色。
+顶栏 leading 槽位是**导航铬层**（二级页的玻璃圆形返回按钮）；根页面留空，让居中标题独占。
 
 <div style="position: relative; height: 440px; border-radius: 10px; overflow: hidden; border: 1px solid #777;">
-    <iframe id="demoIframe" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" src="../../../compose/index.html?id=glassTopAppBar" title="Demo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <iframe id="demoIframe" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" src="../../compose/index.html?id=glassTopAppBar" title="Demo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </div>
 
 ::: warning 背景采样
-采样区域应包含不透明背景，并排除玻璃表面自身。见[玻璃表面](/zh_CN/guide/glass#background-sampling)。
+记录背景时必须是不含玻璃表面自身的不透明页面。见[玻璃表面](/zh_CN/guide/glass#background-sampling)。
 :::
 
-## 引入
+## 导入
 
 ```kotlin
-import top.yukonga.glassui.kmp.basic.GlassScrollBehavior
-import top.yukonga.glassui.kmp.glass.GlassIconButton
-import top.yukonga.glassui.kmp.glass.GlassTopAppBar
-import top.yukonga.glassui.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.glassui.kmp.glass.GlassTopBar
+import top.yukonga.glassui.kmp.glass.GlassTopBarTitleAlignment
+import top.yukonga.glassui.kmp.glass.GlassType
 ```
 
 ## 基本用法
 
 ```kotlin
-val backdrop = rememberLayerBackdrop()
-val listState = rememberLazyListState()
-val scrollBehavior = GlassScrollBehavior()
-
-Scaffold(
-    topBar = {
-        GlassTopAppBar(
-            title = "资料库",
-            isContentScrolled = listState.canScrollBackward,
-            backdrop = backdrop,
-            scrollBehavior = scrollBehavior,
-            navigationIcon = {
-                GlassIconButton(onClick = onBack) {
-                    Icon(backIcon, contentDescription = "返回")
-                }
-            },
-        )
-    },
-) { padding ->
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
-            .layerBackdrop(backdrop)
-            .background(GlassTheme.colorScheme.surface),
-        contentPadding = padding,
-    ) {
-        items(50) { index ->
-            Text("项目 $index", modifier = Modifier.padding(16.dp))
-        }
-    }
-}
-```
-
-只有列表被记录到 `backdrop` 中。玻璃控件自动使用顶栏的背景采样源和材质。
-
-## 组件状态
-
-### 内容位于顶部或已滚动
-
-- 建议将 `listState.canScrollBackward` 传给 `isContentScrolled`。滚动状态控制按钮材质，也控制按滚动状态淡入淡出的背景带。省略 `isContentScrolled` 时，从 `scrollBehavior` 推导滚动状态，未传入滚动行为时视为已滚动。
-- 弹性越界也可触发按钮材质切换，以及按滚动状态淡入淡出的背景带。在 `.nestedScroll(...)` 前绑定 `overScrollVertical(onOffsetChanged = ...)`，见[越界回弹示例](/zh_CN/guide/utils#垂直越界回弹)。
-
-## 属性
-
-### GlassTopAppBar 属性
-
-以下参数由两个重载共用：
-
-| 属性名 | 类型 | 说明 | 默认值 | 是否必须 |
-| --- | --- | --- | --- | --- |
-| title | String | 紧凑标题 | - | 是 |
-| modifier | Modifier | 应用于整个顶栏和背景带的修饰符 | Modifier | 否 |
-| contentModifier | Modifier | 仅应用于前景顶栏的修饰符 | Modifier | 否 |
-| expandable | Boolean | 是否允许大标题展开，false 时固定折叠 | true | 否 |
-| backdrop | Backdrop? | 背景采样源，null 时按钮使用回退填充色 | null | 否 |
-| largeTitle | String | 展开时的大标题 | title | 否 |
-| subtitle | String | 副标题 | "" | 否 |
-| scrollBehavior | ScrollBehavior? | 标题折叠与阴影行为 | null | 否 |
-| bandBrush | Brush | 背景带渐变 | GlassTopAppBarDefaults.bandBrush(GlassTheme.colorScheme.surface) | 否 |
-| bandOverhang | Dp | 背景带向顶栏下方延伸的距离 | GlassTopAppBarDefaults.BandOverhang | 否 |
-| titleBlurRadius | Dp | 标题收起/展开过渡时的最大模糊半径 | GlassTopAppBarDefaults.TitleBlurRadius | 否 |
-| alpha | Float | 额外的按钮表面透明度乘数 | 1f | 否 |
-| buttonSize | Dp | 内嵌玻璃按钮的默认直径 | GlassTopAppBarDefaults.ButtonSize | 否 |
-| buttonShape | LiquidSquircleShape | 内嵌玻璃按钮的默认形状 | LiquidSquircleShape(buttonSize / 2) | 否 |
-| fill | Color | 按钮回退填充色 | GlassTopAppBarDefaults.buttonFill() | 否 |
-| buttonShadow | GlassShadow? | 按钮阴影，null 表示不绘制 | GlassShadows.Regular | 否 |
-| defaultWindowInsetsPadding | Boolean | 应用横向屏幕缺口和导航栏间距，并沿用侧栏的顶部安全区和最小间距。顶栏始终避让顶部系统栏 | true | 否 |
-| titleAlpha | () -> Float | 大小标题及副标题在绘制阶段使用的透明度乘数 | { 1f } | 否 |
-| navigationIcon | @Composable () -> Unit | 前导控件插槽 | {} | 否 |
-| actions | @Composable RowScope.() -> Unit | 尾部操作插槽 | {} | 否 |
-| bottomContent | @Composable () -> Unit | 标题下方的内容 | {} | 否 |
-
-显式重叠状态重载额外包含一个必填参数：
-
-| 属性名 | 类型 | 说明 | 默认值 | 是否必须 |
-| --- | --- | --- | --- | --- |
-| isContentScrolled | Boolean | 显式按钮材质悬浮状态与背景带显示状态 | - | 是 |
-
-### GlassTopAppBarDefaults 对象 {#glasstopappbardefaults}
-
-#### 常量
-
-| 常量名 | 类型 | 说明 | 默认值 |
-| --- | --- | --- | --- |
-| HorizontalPadding | Dp | 前导与尾部控件边距 | 12.dp |
-| RampStart | Dp | 阴影渐变起始偏移 | 0.dp |
-| RampDistance | Dp | 阴影渐变对应的滚动距离 | 32.dp |
-| TitleBlurRadius | Dp | 标题过渡模糊半径 | 8.dp |
-| ButtonSize | Dp | 按钮直径 | 44.dp |
-| PressedContentAlpha | Float | 按下时的内容透明度 | 0.6f |
-| BandOverhang | Dp | 背景带向顶栏下方延伸的距离 | 10.dp |
-
-#### 方法
-
-| 方法名 | 返回类型 | 说明 |
-| --- | --- | --- |
-| collapseRamp(scrollBehavior: ScrollBehavior?, visualContentOffset: (() -> Float)? = null) | State\<Float> | 根据传入的位置或滚动行为计算阴影进度；两者均未提供时返回 1f |
-| buttonFill() | Color | `surfaceContainerHigh` |
-| buttonMaterial() | LiquidGlass | 随主题选择的 `LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome)` |
-| buttonPressedOverlay() | Color | 浅色模式为透明度 0.10 的黑色，深色模式为透明度 0.14 的白色 |
-| bandBrush(color: Color) | Brush | 使用页面颜色创建纵向渐变，顶部半透明并平滑过渡至底部透明 |
-
-## 进阶用法
-
-### 添加标签栏
-
-将 [GlassTabRow 或 GlassSegmentedTabRow](./glasstabrow#inside-glasstopappbar) 放入 `bottomContent`。它们继承背景采样源和模糊，请根据页面滚动状态设置 `surfaceAlpha`。
-
-启用 `progressiveBlur = true` 时，非空的 `bottomContent` 会自动纳入渐进模糊带的覆盖范围。渐变会跟随插槽的实际高度和标题折叠变化，但不会改变布局高度。没有底部内容时，保持紧凑顶栏的覆盖范围。`bottomContent` 中的标签栏使用顶栏的背景上下文，同时保留自身的 Glass 材质和样式。
-
-### 变换前景内容
-
-使用 `contentModifier` 变换前景内容而保持背景带不动，通过 `titleAlpha` 独立控制标题透明度：
-
-```kotlin
-GlassTopAppBar(
-    title = "资料库",
-    isContentScrolled = listState.canScrollBackward,
+GlassTopBar(
+    title = "组件",
     backdrop = backdrop,
-    scrollBehavior = scrollBehavior,
-    contentModifier = Modifier.graphicsLayer { translationY = foregroundOffsetPx },
-    titleAlpha = { titleOpacity },
+    showDivider = listState.canScrollBackward,
+    titleAlpha = { if (scrolledPastTitle) 1f else 0f },
+    applyDefaultInsets = false,
+    contentPadding = PaddingValues(top = padding.calculateTopPadding() + 6.dp, bottom = 8.dp, start = 12.dp, end = 12.dp),
+    // 二级页（被 push 的页面）：leading 自动渲染规范的玻璃圆形返回铬层。
+    onBack = { navigator.pop() },
+    trailing = {
+        GlassIconButton(onClick = onAdd, contentDescription = "添加") {
+            GlassSymbols.Plus(color = ink, size = GlassIconSize.Toolbar)
+        }
+    },
 )
 ```
 
-背景带延伸、按钮阴影和标题模糊不会增加布局高度，请避免父布局裁剪这些内容。
+## 槽位规范
+
+- **leading = 后退 / 导航铬层。** 二级页传入 `onBack`（或在 `leading` 中放置 `GlassTopBarBackButton`）：规范的返回铬层是圆形液态玻璃 `GlassIconButton`，内含返回箭头，触控区 `48 dp`。根页面不传 `onBack`，`leading` 留空。
+- **顶栏禁止放主题切换或全局设置。** 主题模式（跟随系统 / 浅色 / 深色）只放在**设置页内容**里，例如 `GlassFormSection` 中的 `GlassSegmentedPicker`。把深浅模式切换塞进 leading 会占用用户预期的“返回”导航位，是反模式。
+- leading 只放导航控件（返回、侧栏/菜单按钮）；`trailing` 放页面操作与更多菜单。
+- 顶栏不裁剪内容：返回/操作图标按钮的按压缩放与阴影在顶栏边缘保持完整。
+
+## 属性
+
+| 属性名 | 类型 | 说明 | 默认值 | 必填 |
+| --- | --- | --- | --- | --- |
+| title | String | 顶栏内联标题（页面大标题可见时可留空） | - | 是 |
+| modifier | Modifier | 应用于顶栏的 Modifier | Modifier | 否 |
+| backdrop | Backdrop? | 顶栏毛玻璃采样的背景 | `LocalGlassSceneBackdrop.current` | 否 |
+| showDivider | Boolean | 是否在底边绘制细分割线 | true | 否 |
+| blurRadius | Float | 毛玻璃模糊半径 | 22f | 否 |
+| titleAlignment | GlassTopBarTitleAlignment | `Center`（默认，SwiftUI 27）或 `Leading` | GlassTopBarTitleAlignment.Center | 否 |
+| titleStyle | TextStyle | 标题字体样式 | `GlassType.TopBarTitle`（22 sp Bold） | 否 |
+| titleColor | Color | 标题颜色 | `LiquidGlassTokens.primaryInk(isDark)` | 否 |
+| titleAlpha | () -> Float | 每帧标题透明度（滚动后淡入） | `{ 1f }` | 否 |
+| applyDefaultInsets | Boolean | 是否附加状态栏顶部 inset；宿主已通过 `contentPadding` 处理安全区时传 `false` | true | 否 |
+| contentPadding | PaddingValues | 顶栏内部内边距 | `PaddingValues(horizontal = 12.dp, vertical = 8.dp)` | 否 |
+| leading | (@Composable RowScope.() -> Unit)? | 左侧导航铬层槽位（返回 / 菜单按钮）；只用于导航，禁止放主题切换或全局设置；返回按钮优先用 `onBack` | null | 否 |
+| trailing | (@Composable RowScope.() -> Unit)? | 右侧槽位（操作 / 更多菜单） | null | 否 |
+| onBack | (() -> Unit)? | 非空时在左侧槽位自动渲染规范的玻璃圆形返回按钮（`GlassTopBarBackButton`），位于额外 `leading` 内容之前；二级页传返回回调，根页面传 `null` | null | 否 |
+| backContentDescription | String | 自动返回按钮的无障碍描述 | `GlassTopBarDefaults.BackContentDescription`（"Back"） | 否 |
+
+## 设计语言
+
+- 标题**默认水平居中**于对称的 leading / trailing 槽位之间，并使用大号加粗样式。
+- 二级页 leading 槽位是返回铬层；根页面左侧不放任何控件。
+- 主题模式只在设置页内容中切换（`GlassSegmentedPicker` / `GlassFormSection`），禁止放进顶栏。
+- `GlassTopBarBackButton` 使用顶栏墨水色、`GlassIconSize.Toolbar` 图标与 `GlassIconSize.TouchTarget` 触控区；RTL 下自动镜像箭头。
+- 顶栏是悬浮玻璃 chrome；下方页面内容保持纯色（见[玻璃表面](/zh_CN/guide/glass#设计语言swiftui-27)）。
+- 工具栏图标使用 `GlassIconSize.Toolbar`（22 dp），按钮触控区为 `GlassIconSize.TouchTarget`（48 dp）。

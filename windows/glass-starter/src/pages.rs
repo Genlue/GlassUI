@@ -32,12 +32,6 @@ fn priority_color(priority: u8) -> ColorF {
     }
 }
 
-/// detail 标题栏的前导缩进（dp）：侧栏折叠后交通灯 + 切换胶囊移到窗口左上角
-/// （x ≤ 124dp），标题要让开它们。`Cx::sidebar_collapsed()` 在切换时自动重跑 `body`。
-fn chrome_inset(cx: &Cx) -> f32 {
-    if cx.sidebar_collapsed() { 124.0 } else { 0.0 }
-}
-
 // =====================================================================================
 // 任务清单页（`--page 0`，默认）
 // =====================================================================================
@@ -82,28 +76,28 @@ pub fn tasks_page(app: &StarterApp, cx: &mut Cx) -> Element {
         }
     };
 
-    // ---- detail 顶部标题栏（52dp，与侧栏顶部的交通灯 / 切换胶囊同一条中心线）----
-    // 标题 + 两个动作按钮；按钮只是写 State，浮层挂在根节点（window_shell）上。
-    let titlebar = hstack(vec![
-        // 与内容区一致的 16dp 左内边距；侧栏折叠时让开窗口左上角的交通灯 + 切换胶囊
-        rectangle().width(6.0 + chrome_inset(cx)).height(1.0),
-        text("任务清单").font_size(16.0).font_weight(FontWeight::SemiBold),
-        spacer(),
-        button("新建任务").icon(Icon::Plus).leading(true).style(GlassButtonStyle::Prominent)
-            .key("new-task-btn")
-            .on_click({ let open = app.sheet_open.clone(); move || open.set(true) }),
-        button("清除已完成").icon(Icon::Trash).leading(true).style(GlassButtonStyle::Bordered)
-            .key("clear-done-btn")
-            .enabled(stats.done > 0) // 没有已完成任务时禁用（变灰、不可点）
-            .on_click({ let open = app.confirm_open.clone(); move || open.set(true) }),
-    ]).height(52.0).padding(10.0).align(Align::Center).spacing(8.0);
+    // ---- SwiftUI 27 顶栏：大号粗体标题水平居中，右侧对称槽位放两个动作按钮 ----
+    // 按钮只是写 State，浮层挂在根节点（window_shell）上。
+    let titlebar = top_bar(
+        "任务清单",
+        vec![],
+        vec![
+            button("新建任务").icon(Icon::Plus).leading(true).style(GlassButtonStyle::Prominent)
+                .key("new-task-btn")
+                .on_click({ let open = app.sheet_open.clone(); move || open.set(true) }),
+            button("清除已完成").icon(Icon::Trash).leading(true).style(GlassButtonStyle::Bordered)
+                .key("clear-done-btn")
+                .enabled(stats.done > 0) // 没有已完成任务时禁用（变灰、不可点）
+                .on_click({ let open = app.confirm_open.clone(); move || open.set(true) }),
+        ],
+    );
 
     // ---- 过滤：segmented 双向绑定 `app.filter`（0 全部 / 1 进行中 / 2 已完成）----
     let filter_row = hstack(vec![
         segmented(&["全部", "进行中", "已完成"], app.filter.clone()).key("filter").width(228.0),
-        text(format!("当前显示 {} 项", visible.len())).font_size(11.5).fg(muted),
+        text(format!("当前显示 {} 项", visible.len())).font_size(14.0).fg(muted),
         spacer(),
-        text("Tab 切换焦点 · Ctrl+N 新建任务").font_size(11.0).fg(muted),
+        text("Tab 切换焦点 · Ctrl+N 新建任务").font_size(13.0).fg(muted),
     ]).align(Align::Center).spacing(10.0);
 
     // ---- 快速添加：text_field（flex(1) 占满剩余宽）+ icon_button（prominent 蓝底）----
@@ -117,9 +111,9 @@ pub fn tasks_page(app: &StarterApp, cx: &mut Cx) -> Element {
 
     // ---- 高级选项（Disclosure）：整行 hstack 挂 on_click（行内文字/图标没有回调 → 命中整行）----
     let details_header = hstack(vec![
-        icon(if details_open { Icon::ChevronDown } else { Icon::ChevronRight }).icon_size(12.0).fg(muted),
-        text("高级选项").font_size(12.0).font_weight(FontWeight::Medium),
-        text("每周目标 · 重置示例数据").font_size(11.0).fg(muted),
+        icon(if details_open { Icon::ChevronDown } else { Icon::ChevronRight }).icon_size(16.0).fg(muted),
+        text("高级选项").font_size(15.0).font_weight(FontWeight::Medium),
+        text("每周目标 · 重置示例数据").font_size(13.0).fg(muted),
         spacer(),
     ]).padding(8.0).spacing(6.0).align(Align::Center)
         .background(surface, 9.0)
@@ -131,14 +125,14 @@ pub fn tasks_page(app: &StarterApp, cx: &mut Cx) -> Element {
         let pct = if goal > 0.5 { (stats.done as f32 / goal * 100.0).min(100.0) } else { 0.0 };
         card(vstack(vec![
             hstack(vec![
-                text("每周目标").font_size(12.0).font_weight(FontWeight::Medium),
+                text("每周目标").font_size(15.0).font_weight(FontWeight::Medium),
                 spacer(),
-                text(format!("{goal_n} 项")).font_size(12.0).font_weight(FontWeight::Medium).fg(ACCENT),
+                text(format!("{goal_n} 项")).font_size(15.0).font_weight(FontWeight::Medium).fg(ACCENT),
             ]).align(Align::Center),
             // slider_range：双向绑定 app.goal（0..=20），拖动直接写 State → body 重跑
             slider_range(app.goal.clone(), 0.0, 20.0).key("goal"),
             hstack(vec![
-                text(format!("已完成 {} / {goal_n} 项 · 达成 {pct:.0}%", stats.done)).font_size(11.5).fg(muted),
+                text(format!("已完成 {} / {goal_n} 项 · 达成 {pct:.0}%", stats.done)).font_size(14.0).fg(muted),
                 spacer(),
                 button("重置示例数据").style(GlassButtonStyle::Bordered).key("reset-btn")
                     .on_click_cx({
@@ -168,7 +162,7 @@ pub fn tasks_page(app: &StarterApp, cx: &mut Cx) -> Element {
             toggle(done_binding).key(format!("done-{id}")),
             title,
             badge(model::PRIORITY_LABELS[task.priority.min(2) as usize]).tint(priority_color(task.priority)),
-            icon_button(Icon::Close).icon_size(11.0).radius(13.0).key(format!("remove-{id}"))
+            icon_button(Icon::Close).icon_size(16.0).radius(13.0).key(format!("remove-{id}"))
                 .on_click({ let tasks = app.tasks.clone(); move || tasks.update(|list| model::remove_task(list, id)) }),
         ]).height(row_h).padding(row_pad).spacing(8.0).align(Align::Center)
             .background(surface, radius) // 行底色 + 圆角（圆角半径来自偏好页滑块）
@@ -186,17 +180,17 @@ pub fn tasks_page(app: &StarterApp, cx: &mut Cx) -> Element {
     };
     let list = if_else(
         visible.is_empty(),
-        || vstack(vec![icon(Icon::Search).icon_size(20.0).fg(muted), text(empty_msg).font_size(12.5).fg(muted)])
+        || vstack(vec![icon(Icon::Search).icon_size(24.0).fg(muted), text(empty_msg).font_size(15.0).fg(muted)])
             .padding(18.0).spacing(6.0).align(Align::Center),
         || vstack(vec![rows]).spacing(row_gap),
     );
     // 列表放进 scroll_view：占满剩余高度，超出视口自动裁剪 + 右侧 overlay thumb（滚轮 / 拖 thumb）
     let list_scroll = scroll_view(list.key("task-list")).key("task-list-scroll").flex(1.0);
     let list_hint = text("列表在 scroll_view 里：条目超过可视高度时右侧出现可拖动的滚动条 thumb（滚轮也能滚）")
-        .font_size(11.0).fg(muted);
+        .font_size(13.0).fg(muted);
 
     let stat_line = text(format!("共 {} 项 · {} 进行中 · {} 已完成", stats.total, stats.open, stats.done))
-        .font_size(11.5).fg(muted);
+        .font_size(14.0).fg(muted);
     let main = vstack(vec![stat_line.clone(), filter_row, quick_add, details_header, advanced, list_scroll, list_hint])
         .padding(16.0).spacing(12.0).flex(1.0);
 
@@ -216,22 +210,21 @@ pub fn prefs_page(app: &StarterApp, cx: &mut Cx) -> Element {
     // 行首「标题 + 说明」两行小标签 / 卡片小标题
     let label = |title: &str, hint: &str| -> Element {
         vstack(vec![
-            text(title).font_size(13.0).font_weight(FontWeight::Medium),
-            text(hint).font_size(11.0).fg(muted),
+            text(title).font_size(16.0).font_weight(FontWeight::Medium),
+            text(hint).font_size(13.0).fg(muted),
         ]).spacing(1.0).align(Align::Start)
     };
     let section = |title: &str| -> Element {
-        text(title).font_size(11.5).font_weight(FontWeight::SemiBold).fg(muted)
+        text(title).font_size(14.0).font_weight(FontWeight::SemiBold).fg(muted)
     };
 
-    let titlebar = hstack(vec![
-        rectangle().width(6.0 + chrome_inset(cx)).height(1.0), // 16dp 内边距 + 折叠时让开 chrome
-        text("偏好").font_size(16.0).font_weight(FontWeight::SemiBold),
-        spacer(),
-        text("改应用标题看左侧栏顶部实时变化").font_size(11.0).fg(muted),
-    ]).height(52.0).padding(10.0).align(Align::Center).spacing(8.0);
+    let titlebar = top_bar(
+        "偏好",
+        vec![],
+        vec![text("改应用标题看左侧栏顶部实时变化").font_size(13.0).fg(muted)],
+    );
     let subtitle = text("每个控件都直接绑定一个 State：改动即时写回并重跑 App::body（双向绑定 / ActionCx / cx.set_dark）")
-        .font_size(11.5).fg(muted);
+        .font_size(14.0).fg(muted);
 
     // 卡片 1：外观
     let appearance = card(vstack(vec![
@@ -255,7 +248,7 @@ pub fn prefs_page(app: &StarterApp, cx: &mut Cx) -> Element {
             hstack(vec![
                 label("圆角", "卡片与任务行的圆角半径"),
                 spacer(),
-                text(format!("{radius:.0} dp")).font_size(12.0).font_weight(FontWeight::Medium).fg(ACCENT),
+                text(format!("{radius:.0} dp")).font_size(15.0).font_weight(FontWeight::Medium).fg(ACCENT),
             ]).align(Align::Center),
             slider_range(app.radius.clone(), 0.0, 20.0).key("radius"),
         ]).spacing(8.0),
@@ -281,9 +274,9 @@ pub fn prefs_page(app: &StarterApp, cx: &mut Cx) -> Element {
     let about = card(vstack(vec![
         section("关于这个模板"),
         text("· 状态全部是 State<T>：App::new 里 cx.use_state 创建一次，之后永久复用。")
-            .font_size(12.0).fg(muted).wrap(true),
+            .font_size(15.0).fg(muted).wrap(true),
         text("· App::body 只做「状态 → Element」：不写 Rect、命中测试、begin_d2d 或 present。")
-            .font_size(12.0).fg(muted).wrap(true),
+            .font_size(15.0).fg(muted).wrap(true),
     ]).spacing(6.0)).key("about-card").padding(16.0).radius(radius);
 
     let main = vstack(vec![subtitle, appearance, list, about, spacer()])
@@ -313,11 +306,11 @@ pub fn blank_page(cx: &mut Cx) -> Element {
         .offset(230.0, 170.0);
 
     // 居中的浮动面板 —— 一行一行往里加你的控件
-    let floating = panel(vstack(vec![
-        icon(Icon::Sparkle).icon_size(26.0).fg(ACCENT),
-        text("从这里开始写你的应用").font_size(20.0).font_weight(FontWeight::Bold),
+    let floating = glass_panel(vstack(vec![
+        icon(Icon::Sparkle).icon_size(IconScale::LARGE_DP).fg(ACCENT),
+        text("从这里开始写你的应用").font_size(26.0).font_weight(FontWeight::Bold),
         text("整窗只有一块画布和一个浮动玻璃面板：在 App::body 里增删 Element、改 State，运行时负责布局、命中与动画。")
-            .font_size(12.5).fg(muted).wrap(true).text_align(TextAlign::Center),
+            .font_size(15.0).fg(muted).wrap(true).text_align(TextAlign::Center),
         // on_click_cx：回调拿到 ActionCx，可直接 cx.toast（运行时计时、底部居中、非模态）
         hstack(vec![
             button("点我试试").style(GlassButtonStyle::Prominent).key("blank-toast")
@@ -340,7 +333,7 @@ pub fn blank_page(cx: &mut Cx) -> Element {
 ///
 /// **侧栏形态**：贴窗口左缘、通栏全高、高浓度玻璃（`GlassSurfaceRole::Sidebar`），顶部
 /// 52dp titlebar 区由运行时放三色交通灯 + 侧栏切换胶囊；无圆角、无外边距、无悬浮阴影。
-/// 悬浮卡片 / 弹层才用 `panel(..)` —— 窗口骨架一律用 `window_shell`。
+/// 悬浮 chrome / 弹层才用 `glass_panel(..)`（内容面板一律纯色 `card(..)`）—— 窗口骨架用 `window_shell`。
 pub fn sidebar_spec(app: &StarterApp) -> SidebarSpec {
     let current = app.page.get();
     let raw_title = app.app_title.get();
@@ -401,23 +394,23 @@ pub fn with_dialogs(root: Element, app: &StarterApp, dark: bool) -> Element {
                         flash.set(Some(format!("已添加「{}」", title.trim())));
                     }
                 });
-            panel(vstack(vec![
+            glass_panel(vstack(vec![
                 hstack(vec![
-                    icon(Icon::Plus).icon_size(17.0).fg(ACCENT),
-                    text("新建任务").font_size(16.0).font_weight(FontWeight::SemiBold),
+                    icon(Icon::Plus).icon_size(22.0).fg(ACCENT),
+                    text("新建任务").font_size(22.0).font_weight(FontWeight::SemiBold),
                     spacer(),
                 ]).align(Align::Center).spacing(8.0),
-                text("标题").font_size(11.5).fg(muted),
+                text("标题").font_size(14.0).fg(muted),
                 text_field(title_field_state).key("sheet-title").placeholder("例如：整理发布说明").focused(true),
                 hstack(vec![
-                    text("优先级").font_size(12.0),
+                    text("优先级").font_size(15.0),
                     spacer(),
-                    text(model::PRIORITY_LABELS[prio as usize]).font_size(12.0)
+                    text(model::PRIORITY_LABELS[prio as usize]).font_size(15.0)
                         .font_weight(FontWeight::Medium).fg(ACCENT),
                 ]).align(Align::Center),
                 slider_range(priority_field_state, 0.0, 1.0).key("sheet-priority"),
                 text("标题为空时「添加」保持禁用；Esc 关闭，Tab 只在 Sheet 内循环。")
-                    .font_size(11.0).fg(muted).wrap(true),
+                    .font_size(13.0).fg(muted).wrap(true),
                 hstack(vec![spacer(), cancel, add]).align(Align::Center).spacing(8.0),
             ]).spacing(12.0))
             .key("new-task-sheet").role(GlassSurfaceRole::Modal).radius(18.0).padding(22.0).width(430.0)

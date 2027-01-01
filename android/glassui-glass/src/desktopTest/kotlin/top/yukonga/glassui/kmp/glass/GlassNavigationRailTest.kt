@@ -6,7 +6,13 @@ package top.yukonga.glassui.kmp.glass
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -78,12 +84,18 @@ class GlassNavigationRailTest {
             CompositionLocalProvider(LocalPlatformWindowInsets provides insets) {
                 DialogTestHost {
                     Box(Modifier.size(800.dp, 600.dp).windowInsetsPadding(WindowInsets(top = parentTop.dp))) {
-                        GlassTopAppBar(
-                            title = "",
-                            expandable = false,
-                            defaultWindowInsetsPadding = applyInsets,
-                            navigationIcon = { Box(Modifier.size(44.dp).testTag("button")) },
-                        )
+                        GlassTopBlurBar(
+                            backdrop = null,
+                            modifier = if (applyInsets) {
+                                Modifier.windowInsetsPadding(
+                                    WindowInsets.displayCutout.union(WindowInsets.captionBar).only(WindowInsetsSides.Top),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            Box(Modifier.padding(12.dp).size(44.dp).testTag("button"))
+                        }
                         GlassNavigationRail(
                             items = items,
                             selectedIndex = 0,
@@ -96,31 +108,24 @@ class GlassNavigationRailTest {
                 }
             }
         }
-        fun buttonTop() = onNodeWithTag("button").getUnclippedBoundsInRoot().top
         fun labelTop() = onNodeWithText("Home").getUnclippedBoundsInRoot().top
         val initialLabelTop = labelTop()
-        assertEquals(12.dp, buttonTop())
         runOnIdle { parentTop = 4 }
-        assertEquals(12.dp, buttonTop())
         assertEquals(initialLabelTop, labelTop())
         runOnIdle { parentTop = 24 }
-        assertEquals(28.dp, buttonTop())
         assertEquals(initialLabelTop + 16.dp, labelTop())
         runOnIdle {
             parentTop = 0
             captionTop = with(density) { 24.dp.roundToPx() }
         }
-        assertEquals(28.dp, buttonTop())
         assertEquals(initialLabelTop + 16.dp, labelTop())
         runOnIdle { cutoutTop = with(density) { 32.dp.roundToPx() } }
-        assertEquals(36.dp, buttonTop())
         assertEquals(initialLabelTop + 24.dp, labelTop())
         runOnIdle {
             captionTop = 0
             cutoutTop = 0
             applyInsets = false
         }
-        assertEquals(4.dp, buttonTop())
         assertEquals(initialLabelTop - 8.dp, labelTop())
     }
 

@@ -66,7 +66,7 @@ fun InteractionSource.collectIsHeldDownAsState(): State<Boolean> {
  * Mirrors [holdDownState] into [interactionSource], releasing any in-flight [HoldDown] on dispose.
  */
 @Composable
-internal fun HoldDownObserver(
+fun HoldDownObserver(
     holdDownState: Boolean,
     interactionSource: MutableInteractionSource,
 ) {

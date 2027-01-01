@@ -2,6 +2,8 @@
 
 `glassui-glass` 在统一的 AppleGlass 光学核心（`LiquidGlass` + `glassEffect`）上，实现对齐 SwiftUI 27 / iOS 27 的控件、导航、弹层与数据表面。
 
+> **设计语言：** 嵌入内容面板一律纯色（`GlassFormSection`、`GlassGroupBox`、`GlassDisclosureGroup`、`GlassTable`、`GlassDatePicker`、`GlassSwipeRow`、`GlassReorderList`、`GlassEmptyState`、`GlassSplitView` 各面板、`GlassCard`）；玻璃只用于悬浮 chrome（`GlassTopBar`、`GlassNavigationBar`、`GlassNavigationRail`、`GlassTabRow`、图标/按钮）与浮层。字体大而粗（`GlassType`），图标 22–30 dp（`GlassIconSize`），`GlassTopBar` 标题居中。
+
 ## 组件
 
 | 分类 | 组件 |
@@ -12,14 +14,14 @@
 | [数据与导航视图](./glassdataviews) | `GlassTable`、`GlassSplitView`、`GlassInspector`、`GlassTreeView`、`GlassTabView`、`GlassBadge`、`GlassEmptyState`、图表、`GlassDisclosureGroup`、`GlassSwipeRow`、`GlassReorderList`、`GlassDropZone`、`GlassImageFrame` |
 | [外观与 Token](./glassappearance) | `GlassUITheme`、12 个标准 `GlassSurfaceRole` 表、降低透明度、失焦柔化与视觉回归入口 |
 | [GlassIconButton](./glassiconbutton) | 圆形玻璃图标按钮 |
-| [GlassTopAppBar](./glasstopappbar) | 可折叠玻璃顶栏 |
+| [GlassTopBar](./glasstopappbar) | 标题居中的玻璃顶栏（下方内容纯色） |
 | [GlassNavigationBar](./glassnavigationbar) | 悬浮玻璃导航栏 |
 | [GlassNavigationRail](./glassnavigationrail) | 悬浮玻璃侧边栏 |
 | [GlassSearchOverlay](./glasssearchoverlay) | 全屏液态玻璃搜索浮层 |
 | [GlassTabRow](./glasstabrow) | 独立胶囊玻璃标签栏 |
 | [GlassDialog](./glassdialog) | 遮罩之上的玻璃对话框 |
 | [GlassBottomSheet](./glassbottomsheet) | 贴底玻璃抽屉 |
-| [GlassCard](./glasscard) | 实体内容卡片 |
+| [GlassCard](./glasscard) | 默认纯色内容卡片（传 `style = GlassSurfaceStyle.Glass` 才用玻璃） |
 
 ## 配置
 

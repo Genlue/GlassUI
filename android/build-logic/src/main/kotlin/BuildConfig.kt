@@ -17,13 +17,27 @@ object BuildConfig {
 }
 
 fun org.gradle.api.Project.getGitVersionCode(): Int {
-    return providers.exec {
+    val result = providers.exec {
+        workingDir = rootProject.projectDir
         commandLine("git", "rev-list", "--count", "HEAD")
-    }.standardOutput.asText.get().trim().toInt()
+        isIgnoreExitValue = true
+    }
+    return if (result.result.get().exitValue == 0) {
+        result.standardOutput.asText.get().trim().toIntOrNull()?.coerceAtLeast(1) ?: 1
+    } else {
+        1
+    }
 }
 
 fun org.gradle.api.Project.getGitHashShort(): String {
-    return providers.exec {
+    val result = providers.exec {
+        workingDir = rootProject.projectDir
         commandLine("git", "rev-parse", "--short", "HEAD")
-    }.standardOutput.asText.get().trim()
+        isIgnoreExitValue = true
+    }
+    return if (result.result.get().exitValue == 0) {
+        result.standardOutput.asText.get().trim().ifEmpty { "unknown" }
+    } else {
+        "unknown"
+    }
 }

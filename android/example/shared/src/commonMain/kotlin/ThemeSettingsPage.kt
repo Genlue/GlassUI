@@ -54,7 +54,9 @@ import top.yukonga.glassui.kmp.glass.GlassSectionHeader
 import top.yukonga.glassui.kmp.glass.GlassSlider
 import top.yukonga.glassui.kmp.glass.GlassSymbols
 import top.yukonga.glassui.kmp.glass.GlassToggle
-import top.yukonga.glassui.kmp.glass.GlassTopBlurBar
+import top.yukonga.glassui.kmp.glass.GlassIconSize
+import top.yukonga.glassui.kmp.glass.GlassTopBar
+import top.yukonga.glassui.kmp.glass.GlassType
 import top.yukonga.glassui.kmp.glass.LocalGlassChromeBackdrop
 import top.yukonga.glassui.kmp.glass.isGlassDarkTheme
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
@@ -127,8 +129,7 @@ fun ThemeSettingsPage(padding: PaddingValues) {
                 item(key = "large_title") {
                     Text(
                         text = "主题设置",
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = GlassType.LargeTitle,
                         color = ink,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                     )
@@ -343,36 +344,21 @@ fun ThemeSettingsPage(padding: PaddingValues) {
             }
         },
         overlayContent = {
-            GlassTopBlurBar(
-                backdrop = backdrop,
+            GlassTopBar(
+                title = "主题设置",
                 modifier = Modifier.align(Alignment.TopCenter),
+                backdrop = backdrop,
                 blurRadius = 22f,
                 showDivider = scrolled,
-            ) {
-                val chromeBackdrop = LocalGlassChromeBackdrop.current ?: backdrop
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = padding.calculateTopPadding() + 8.dp, bottom = 10.dp, start = 16.dp, end = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    GlassIconButton(
-                        onClick = { navigator.pop() },
-                        backdrop = chromeBackdrop,
-                        contentDescription = "返回",
-                        size = 44.dp,
-                    ) {
-                        GlassSymbols.ChevronLeft(color = ink, size = 20.dp)
-                    }
-                    Text(
-                        text = if (scrolledPastTitle) "主题设置" else "",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ink,
-                    )
-                }
-            }
+                applyDefaultInsets = false,
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = padding.calculateTopPadding() + 6.dp,
+                    bottom = 8.dp,
+                ),
+                onBack = { navigator.pop() },
+            )
 
             GlassAlert(
                 visible = showScaleAlert,

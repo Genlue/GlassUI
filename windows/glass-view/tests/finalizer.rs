@@ -59,31 +59,31 @@ fn search_field_long_text_scrolls_to_keep_caret_and_hit_tests_follow_offset() {
     assert_eq!(rt.focused(), Some(id));
     {
         let t = rt.text_state(id).unwrap();
-        assert!(t.cursor >= 19 && t.cursor <= 21, "caret near click: {}", t.cursor);
+        assert!(t.cursor >= 15 && t.cursor <= 17, "caret near click: {}", t.cursor);
         assert_eq!(t.h_scroll, 0.0, "short caret position needs no scroll");
     }
 
-    // End: caret to the end of the 36-char text (216dp wide in a 122dp box) → scrolls 94dp.
+    // End: caret to the end of the 36-char text (270dp wide at 7.5dp/char in a 122dp box) → scrolls 148dp.
     rt.key_down(0x23, false, false);
     {
         let t = rt.text_state(id).unwrap();
         assert_eq!(t.cursor, 36);
-        assert!(approx(t.h_scroll, 216.0 - 122.0), "h_scroll = {}", t.h_scroll);
+        assert!(approx(t.h_scroll, 270.0 - 122.0), "h_scroll = {}", t.h_scroll);
     }
 
     // Clicking at the left edge of the visible box now maps through the same offset:
-    // visible x = 3dp → logical x = 3 + 94 = 97dp → char 16 (not 0).
+    // visible x = 3dp → logical x = 3 + 148 = 151dp → char 20 (not 0).
     rt.click(tr.x + 3.0, r.y + r.h * 0.5);
     {
         let t = rt.text_state(id).unwrap();
-        assert_eq!(t.cursor, 16, "hit testing applies the scroll offset");
+        assert_eq!(t.cursor, 20, "hit testing applies the scroll offset");
         assert_eq!(t.selection_range(), None);
-        assert!(approx(t.h_scroll, 94.0), "offset kept while caret stays visible");
+        assert!(approx(t.h_scroll, 148.0), "offset kept while caret stays visible");
     }
 
     // Typing inserts at the clicked (scrolled) position, consistent with the hit test.
     rt.char('Z');
-    assert_eq!(q.peek().chars().nth(16), Some('Z'));
+    assert_eq!(q.peek().chars().nth(20), Some('Z'));
     assert_eq!(q.peek().chars().count(), 37);
 
     // End again after the edit: offset grows to keep the new end caret visible.
@@ -91,7 +91,7 @@ fn search_field_long_text_scrolls_to_keep_caret_and_hit_tests_follow_offset() {
     {
         let t = rt.text_state(id).unwrap();
         assert_eq!(t.cursor, 37);
-        assert!(approx(t.h_scroll, 222.0 - 122.0), "h_scroll = {}", t.h_scroll);
+        assert!(approx(t.h_scroll, 277.5 - 122.0), "h_scroll = {}", t.h_scroll);
     }
 }
 

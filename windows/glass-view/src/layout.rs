@@ -255,7 +255,7 @@ pub(crate) const EDITOR_RADIUS: f32 = 10.0;
 // Shared by layout (intrinsic sizes), hit-testing and rendering (`glass-ui` leaf controls).
 
 /// `picker(binding, options)` trigger height (matches `button` / `segmented`).
-pub(crate) const PICKER_H: f32 = 32.0;
+pub(crate) const PICKER_H: f32 = glass_core::TypeScale::CONTROL_HEIGHT_DP;
 /// Minimum trigger width (SwiftUI menu pickers never collapse below a readable capsule).
 pub(crate) const PICKER_MIN_W: f32 = 120.0;
 /// Horizontal chrome around the selected label inside the trigger: 12dp left inset +
@@ -264,13 +264,13 @@ pub(crate) const PICKER_MIN_W: f32 = 120.0;
 pub(crate) const PICKER_TEXT_CHROME: f32 = 52.0;
 
 /// `checkbox` row height / box size / gap between box and label (`GlassCheckbox::draw`).
-pub(crate) const CHECKBOX_H: f32 = 24.0;
+pub(crate) const CHECKBOX_H: f32 = 28.0;
 pub(crate) const CHECKBOX_BOX: f32 = 16.0;
 pub(crate) const CHECKBOX_GAP: f32 = 9.0;
 
 /// `radio_group` row height, gap between vertical rows and label inset (`GlassRadioGroup`).
-pub(crate) const RADIO_ROW_H: f32 = 24.0;
-pub(crate) const RADIO_ROW_GAP: f32 = 6.0;
+pub(crate) const RADIO_ROW_H: f32 = 28.0;
+pub(crate) const RADIO_ROW_GAP: f32 = 8.0;
 /// Horizontal offset where a radio option's label starts (radio disc at x+8, label at x+22).
 pub(crate) const RADIO_LABEL_X: f32 = 22.0;
 /// Trailing breathing room right of the widest radio label.
@@ -280,16 +280,16 @@ pub(crate) const RADIO_MIN_SLOT: f32 = 44.0;
 
 /// `stepper` intrinsic width / height and the fixed capsule width (`GlassStepper::draw`).
 pub(crate) const STEPPER_W: f32 = 150.0;
-pub(crate) const STEPPER_H: f32 = 32.0;
+pub(crate) const STEPPER_H: f32 = glass_core::TypeScale::CONTROL_HEIGHT_DP;
 pub(crate) const STEPPER_CAP_W: f32 = 78.0;
-pub(crate) const STEPPER_CAP_H: f32 = 30.0;
+pub(crate) const STEPPER_CAP_H: f32 = 34.0;
 
 /// `progress` intrinsic width / height (unlabeled 14dp track row, labeled 32dp with title).
 pub(crate) const PROGRESS_W: f32 = 200.0;
 pub(crate) const PROGRESS_H: f32 = 14.0;
-pub(crate) const PROGRESS_LABEL_H: f32 = 32.0;
+pub(crate) const PROGRESS_LABEL_H: f32 = 36.0;
 /// Height of the title / percentage row drawn above a labeled progress bar.
-pub(crate) const PROGRESS_LABEL_ROW: f32 = 14.0;
+pub(crate) const PROGRESS_LABEL_ROW: f32 = 20.0;
 
 /// `gauge` intrinsic size.
 pub(crate) const GAUGE_W: f32 = 120.0;
@@ -305,7 +305,7 @@ pub(crate) const SPARKLINE_W: f32 = 90.0;
 pub(crate) const SPARKLINE_H: f32 = 28.0;
 
 /// `disclosure` header row height (`DisclosureHeader`).
-pub(crate) const DISCLOSURE_HEADER_H: f32 = 30.0;
+pub(crate) const DISCLOSURE_HEADER_H: f32 = 38.0;
 
 /// Clamps a progress / gauge value into `0..=1` (NaN → 0).
 pub(crate) fn unit_value(v: f32) -> f32 {
@@ -440,9 +440,9 @@ pub(crate) const MENU_ROW_H: f32 = 32.0;
 pub(crate) const MENU_SEP_H: f32 = 9.0;
 pub(crate) const MENU_GAP: f32 = 2.0;
 pub(crate) const MENU_MIN_W: f32 = 160.0;
-pub(crate) const MENU_FONT_SIZE: f32 = 13.0;
+pub(crate) const MENU_FONT_SIZE: f32 = glass_core::TypeScale::CALLOUT_DP;
 /// Font size of the right-aligned grey shortcut / hint column.
-pub(crate) const MENU_SHORTCUT_SIZE: f32 = 11.5;
+pub(crate) const MENU_SHORTCUT_SIZE: f32 = glass_core::TypeScale::CAPTION2_DP;
 /// Left / right inner inset of a menu row.
 pub(crate) const MENU_INSET: f32 = 10.0;
 /// Checkmark gutter (reserved only when some row is `selected`).
@@ -452,7 +452,7 @@ pub(crate) const MENU_ICON_W: f32 = 24.0;
 /// Gap between the label column and the shortcut / hint column.
 pub(crate) const MENU_SHORTCUT_GAP: f32 = 14.0;
 /// `x` centre of the leading icon glyph relative to the row's left edge.
-pub(crate) const MENU_ICON_SIZE: f32 = 14.5;
+pub(crate) const MENU_ICON_SIZE: f32 = glass_core::IconScale::INLINE_DP;
 
 /// Row height of a menu item (separator rows are thin hairlines).
 pub(crate) fn menu_item_height(item: &crate::element::MenuItem) -> f32 {
@@ -561,7 +561,10 @@ pub(crate) fn menu_panel_width(measure: &dyn TextMeasure, items: &[crate::elemen
         });
         widest = widest.max(m.width);
     }
-    (cols.label_x + widest + cols.shortcut_gap + cols.shortcut_w + MENU_INSET).max(MENU_MIN_W)
+    // Rows are inset by MENU_PAD on both sides while the label column starts at `label_x`
+    // inside the row, so the panel must additionally carry one MENU_PAD on the left.
+    (MENU_PAD + cols.label_x + widest + cols.shortcut_gap + cols.shortcut_w + MENU_INSET)
+        .max(MENU_MIN_W)
 }
 
 /// Clamps a flex-grown size to an explicit `[min, max]` constraint.
@@ -699,8 +702,8 @@ impl<'a> Layout<'a> {
                 // shrinks to fit its content instead of needing a manual `.width(..)`.
                 let label = self.measure.measure(&TextRequest {
                     text: &b.label,
-                    size: 11.5,
-                    weight: FontWeight::Medium,
+                    size: glass_core::TypeScale::CALLOUT_DP,
+                    weight: FontWeight::SemiBold,
                     wrap: false,
                     max_width: INF,
                 });
@@ -724,9 +727,12 @@ impl<'a> Layout<'a> {
                     // Plain centered button: symmetric 17dp padding.
                     (17.0, 17.0)
                 };
-                ((label.width + pad_l + pad_r).max(60.0), 32.0)
+                ((label.width + pad_l + pad_r).max(60.0), glass_core::TypeScale::CONTROL_HEIGHT_DP)
             }
-            ElementKind::IconButton(_) => (30.0, 30.0),
+            ElementKind::IconButton(_) => (
+                glass_core::TypeScale::ICON_BUTTON_SIDE_DP,
+                glass_core::TypeScale::ICON_BUTTON_SIDE_DP,
+            ),
             ElementKind::Toggle { .. } => (40.0, 22.0),
             ElementKind::Slider { label, .. } => (180.0, if label.is_some() { 32.0 } else { 14.0 }),
             ElementKind::Segmented { labels, .. } => {
@@ -734,22 +740,22 @@ impl<'a> Layout<'a> {
                 for l in labels {
                     let m = self.measure.measure(&TextRequest {
                         text: l,
-                        size: 11.5,
+                        size: glass_core::TypeScale::CALLOUT_DP,
                         weight: FontWeight::SemiBold,
                         wrap: false,
                         max_width: INF,
                     });
-                    w += (m.width + 20.0).max(44.0);
+                    w += (m.width + 24.0).max(52.0);
                 }
-                (w, 32.0)
+                (w, glass_core::TypeScale::CONTROL_HEIGHT_DP)
             }
             ElementKind::Picker { options, .. } => {
                 let mut widest = 0.0f32;
                 for o in options {
                     let m = self.measure.measure(&TextRequest {
                         text: o,
-                        size: 12.0,
-                        weight: FontWeight::Medium,
+                        size: glass_core::TypeScale::CALLOUT_DP,
+                        weight: FontWeight::SemiBold,
                         wrap: false,
                         max_width: INF,
                     });
@@ -760,8 +766,8 @@ impl<'a> Layout<'a> {
             ElementKind::Checkbox { label, .. } => {
                 let m = self.measure.measure(&TextRequest {
                     text: label,
-                    size: 12.0,
-                    weight: FontWeight::Medium,
+                    size: glass_core::TypeScale::CALLOUT_DP,
+                    weight: FontWeight::SemiBold,
                     wrap: false,
                     max_width: INF,
                 });
@@ -776,8 +782,8 @@ impl<'a> Layout<'a> {
                     for o in options {
                         let m = self.measure.measure(&TextRequest {
                             text: o,
-                            size: 12.0,
-                            weight: FontWeight::Medium,
+                            size: glass_core::TypeScale::CALLOUT_DP,
+                            weight: FontWeight::SemiBold,
                             wrap: false,
                             max_width: INF,
                         });
@@ -789,8 +795,8 @@ impl<'a> Layout<'a> {
                     for o in options {
                         let m = self.measure.measure(&TextRequest {
                             text: o,
-                            size: 12.0,
-                            weight: FontWeight::Medium,
+                            size: glass_core::TypeScale::CALLOUT_DP,
+                            weight: FontWeight::SemiBold,
                             wrap: false,
                             max_width: INF,
                         });
@@ -807,7 +813,7 @@ impl<'a> Layout<'a> {
                     Some(l) => {
                         let m = self.measure.measure(&TextRequest {
                             text: l,
-                            size: 12.5,
+                            size: glass_core::TypeScale::CALLOUT_DP,
                             weight: FontWeight::SemiBold,
                             wrap: false,
                             max_width: INF,
@@ -835,14 +841,21 @@ impl<'a> Layout<'a> {
             ElementKind::DisclosureHeader { title, .. } => {
                 let m = self.measure.measure(&TextRequest {
                     text: title,
-                    size: 11.5,
+                    size: glass_core::TypeScale::CALLOUT_DP,
                     weight: FontWeight::SemiBold,
                     wrap: false,
                     max_width: INF,
                 });
                 (m.width + 48.0, DISCLOSURE_HEADER_H)
             }
-            ElementKind::TextInput { search, .. } => (200.0, if *search { 36.0 } else { 32.0 }),
+            ElementKind::TextInput { search, .. } => (
+                200.0,
+                if *search {
+                    glass_core::TypeScale::CONTROL_HEIGHT_DP + 6.0
+                } else {
+                    glass_core::TypeScale::CONTROL_HEIGHT_DP
+                },
+            ),
             ElementKind::TextArea { binding, .. } => {
                 // Multi-line editor: width behaves like a text field (200dp natural, stretched
                 // by Stretch stacks / `.fill()`); height follows the wrapped text so the
@@ -1370,9 +1383,9 @@ pub(crate) const ALERT_WIDTH: f32 = 340.0;
 /// Inner padding of the alert panel.
 pub(crate) const ALERT_PAD: f32 = 20.0;
 /// Title font size (dp, SemiBold).
-pub(crate) const ALERT_TITLE_SIZE: f32 = 15.0;
+pub(crate) const ALERT_TITLE_SIZE: f32 = glass_core::TypeScale::TITLE2_DP;
 /// Message font size (dp, Regular).
-pub(crate) const ALERT_MESSAGE_SIZE: f32 = 12.0;
+pub(crate) const ALERT_MESSAGE_SIZE: f32 = glass_core::TypeScale::CALLOUT_DP;
 /// Button row height.
 pub(crate) const ALERT_BUTTON_H: f32 = 32.0;
 /// Horizontal gap between buttons.
@@ -1782,15 +1795,15 @@ mod menu_tests {
         let cols = menu_columns(&m, &items);
         assert!(approx(cols.check_w, 16.0));
         assert!(approx(cols.icon_w, 24.0));
-        // "Ctrl+N" = 6 chars * 0.5 * 11.5 = 34.5
-        assert!(approx(cols.shortcut_w, 34.5));
+        // "Ctrl+N" = 6 chars * 0.5 * 12 = 36
+        assert!(approx(cols.shortcut_w, 36.0));
         assert!(approx(cols.shortcut_gap, 14.0));
         assert!(approx(cols.label_x, 10.0 + 16.0 + 24.0));
-        // widest label "Settings" = 8 * 6.5 = 52 → 50 + 52 + 14 + 34.5 + 10 = 160.5
-        assert!(approx(menu_panel_width(&m, &items), 160.5));
+        // widest label "Settings" = 8 * 7.5 = 60 → pad 6 + label_x 50 + 60 + 14 + 36 + 10 = 176
+        assert!(approx(menu_panel_width(&m, &items), 176.0));
         // 4 normal rows + 1 separator (9dp) + 4 gaps (2dp) + 2*6 padding = 157
         assert!(approx(menu_panel_height(&items), 157.0));
-        let panel = Rect::new(20.0, 40.0, 160.5, 157.0);
+        let panel = Rect::new(20.0, 40.0, 176.0, 157.0);
         let rows = menu_row_rects(panel, &items);
         assert_eq!(rows.len(), 5);
         assert!(approx(rows[0].h, 32.0));
@@ -1800,6 +1813,6 @@ mod menu_tests {
         assert!(approx(rows[3].y, 40.0 + 6.0 + 68.0 + 9.0 + 2.0));
         assert!(approx(rows[4].y, 40.0 + 6.0 + 68.0 + 9.0 + 2.0 + 34.0));
         assert!(approx(rows[4].bottom(), 40.0 + 157.0 - 6.0));
-        assert!(approx(rows[0].w, 160.5 - 12.0));
+        assert!(approx(rows[0].w, 176.0 - 12.0));
     }
 }

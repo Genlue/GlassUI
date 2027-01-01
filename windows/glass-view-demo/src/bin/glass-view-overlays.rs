@@ -113,7 +113,7 @@ impl App for OverlaysApp {
                         let row = |label: &str, idx: usize| -> Element {
                             let sel = filter.get() == idx;
                             let mut row = text(label.to_string())
-                                .font_size(12.5)
+                                .font_size(15.0)
                                 .fg(if sel { ACCENT } else { ctx_text() })
                                 .height(28.0);
                             if sel {
@@ -128,9 +128,9 @@ impl App for OverlaysApp {
                                 }
                             })
                         };
-                        panel(
+                        glass_panel(
                             vstack(vec![
-                                text("显示范围").font_size(11.0).fg(MUTED),
+                                text("显示范围").font_size(13.0).fg(MUTED),
                                 row("全部邮件", 0),
                                 row("仅未读", 1),
                                 row("仅星标", 2),
@@ -182,15 +182,15 @@ impl App for OverlaysApp {
                                 let o = open.clone();
                                 move || o.set(false)
                             });
-                        panel(
+                        glass_panel(
                             vstack(vec![
                                 hstack(vec![
-                                    icon(Icon::Pencil).icon_size(18.0).fg(ACCENT),
+                                    icon(Icon::Pencil).icon_size(24.0).fg(ACCENT),
                                     text("新邮件")
-                                        .font_size(16.0)
+                                        .font_size(22.0)
                                         .font_weight(FontWeight::Bold),
                                     spacer(),
-                                    icon(Icon::More).icon_size(16.0).fg(MUTED),
+                                    icon(Icon::More).icon_size(22.0).fg(MUTED),
                                 ])
                                 .align(Align::Center)
                                 .spacing(8.0),
@@ -208,7 +208,7 @@ impl App for OverlaysApp {
                                     .max_height(210.0),
                                 hstack(vec![
                                     text("Enter 换行 · Ctrl+Enter 发送 · Esc 关闭")
-                                        .font_size(11.0)
+                                        .font_size(13.0)
                                         .fg(MUTED),
                                     spacer(),
                                     cancel,
@@ -228,24 +228,24 @@ impl App for OverlaysApp {
             );
 
         // ---- toolbar ----
-        let toolbar = panel(
+        let toolbar = glass_panel(
             hstack(vec![
                 sort_btn,
                 filter_btn,
                 compose_btn,
-                hstack(vec![icon(Icon::Info).icon_size(16.0).fg(MUTED).tooltip("悬停 500ms 后显示的 Tooltip：排序 / 筛选都锚定在触发按钮上")])
+                hstack(vec![icon(Icon::Info).icon_size(22.0).fg(MUTED).tooltip("悬停 500ms 后显示的 Tooltip：排序 / 筛选都锚定在触发按钮上")])
                     .padding(4.0)
                     .key("tip-anchor"),
                 text("按 D 切换明暗 · 按 T 弹出 Toast")
-                    .font_size(11.5)
+                    .font_size(14.0)
                     .fg(MUTED),
                 spacer(),
-                hstack(vec![icon(Icon::Send).icon_size(18.0).fg(ACCENT).tooltip("发送（Ctrl+Enter）")])
+                hstack(vec![icon(Icon::Send).icon_size(24.0).fg(ACCENT).tooltip("发送（Ctrl+Enter）")])
                     .padding(4.0)
                     .key("send-tip"),
-                icon(Icon::Archive).icon_size(18.0).fg(MUTED).tooltip("归档"),
-                icon(Icon::Paperclip).icon_size(18.0).fg(MUTED).tooltip("添加附件"),
-                icon(Icon::MailUnread).icon_size(18.0).fg(ACCENT).tooltip("标记为未读"),
+                icon(Icon::Archive).icon_size(24.0).fg(MUTED).tooltip("归档"),
+                icon(Icon::Paperclip).icon_size(24.0).fg(MUTED).tooltip("添加附件"),
+                icon(Icon::MailUnread).icon_size(24.0).fg(ACCENT).tooltip("标记为未读"),
             ])
             .spacing(10.0)
             .align(Align::Center),
@@ -281,28 +281,28 @@ impl App for OverlaysApp {
                 .trailing_icon(Icon::ChevronDown)
                 .key("more-trailing"),
             spacer(),
-            icon(Icon::Mail).icon_size(20.0).fg(ACCENT),
-            icon(Icon::Send).icon_size(20.0).fg(ACCENT),
-            icon(Icon::Reply).icon_size(20.0).fg(MUTED),
-            icon(Icon::ReplyAll).icon_size(20.0).fg(MUTED),
-            icon(Icon::Forward).icon_size(20.0).fg(MUTED),
-            icon(Icon::Archive).icon_size(20.0).fg(MUTED),
-            icon(Icon::Paperclip).icon_size(20.0).fg(MUTED),
-            icon(Icon::MailUnread).icon_size(20.0).fg(ACCENT),
-            icon(Icon::Pencil).icon_size(20.0).fg(MUTED),
+            icon(Icon::Mail).icon_size(24.0).fg(ACCENT),
+            icon(Icon::Send).icon_size(24.0).fg(ACCENT),
+            icon(Icon::Reply).icon_size(24.0).fg(MUTED),
+            icon(Icon::ReplyAll).icon_size(24.0).fg(MUTED),
+            icon(Icon::Forward).icon_size(24.0).fg(MUTED),
+            icon(Icon::Archive).icon_size(24.0).fg(MUTED),
+            icon(Icon::Paperclip).icon_size(24.0).fg(MUTED),
+            icon(Icon::MailUnread).icon_size(24.0).fg(ACCENT),
+            icon(Icon::Pencil).icon_size(24.0).fg(MUTED),
         ])
         .spacing(8.0)
         .align(Align::Center);
 
-        let editor_card = panel(
+        let editor_card = card(
             vstack(vec![
                 hstack(vec![
                     text("撰写")
-                        .font_size(15.0)
+                        .font_size(20.0)
                         .font_weight(FontWeight::SemiBold),
                     spacer(),
                     badge("草稿"),
-                    icon(Icon::Info).icon_size(16.0).fg(MUTED).tooltip("收件人字段用 .focused(true) 在首帧自动聚焦"),
+                    icon(Icon::Info).icon_size(22.0).fg(MUTED).tooltip("收件人字段用 .focused(true) 在首帧自动聚焦"),
                 ])
                 .align(Align::Center)
                 .spacing(8.0),

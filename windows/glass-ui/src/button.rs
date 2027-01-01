@@ -7,7 +7,7 @@
 use glass_core::{ColorF, GlassSurfaceRole, LiquidGlass, Rect};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+    DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
     DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING,
 };
 
@@ -157,13 +157,13 @@ pub struct IconButtonOptions {
     /// `None` (default) keeps the `Chrome` role radius, which is pixel-identical to the
     /// historical circular/capsule output.
     pub radius: Option<f32>,
-    /// Glyph size in dp; `None` (default) keeps the historical 15.0 dp icon (stroke widths
-    /// scale proportionally with the size).
+    /// Glyph size in dp; `None` (default) uses the SwiftUI 27 inline icon scale (20 dp;
+    /// stroke widths scale proportionally with the size).
     pub icon_size: Option<f32>,
 }
 
-/// Default glyph size (dp) of `GlassIconButton`.
-pub const ICON_BUTTON_ICON_SIZE_DP: f32 = 15.0;
+/// Default glyph size (dp) of `GlassIconButton` — `IconScale::INLINE_DP` (18 dp box).
+pub const ICON_BUTTON_ICON_SIZE_DP: f32 = glass_core::IconScale::INLINE_DP;
 
 impl IconButtonOptions {
     pub const fn new(icon: Icon) -> Self {
@@ -184,7 +184,7 @@ impl IconButtonOptions {
         self.radius = Some(radius);
         self
     }
-    /// Sets the glyph size in dp (default 15.0).
+    /// Sets the glyph size in dp (default `ICON_BUTTON_ICON_SIZE_DP`, 20 dp).
     pub const fn icon_size(mut self, icon_size: f32) -> Self {
         self.icon_size = Some(icon_size);
         self
@@ -291,7 +291,7 @@ impl GlassButton {
     /// `(rect.x + 26, rect.y, max(rect.w - 34, 0), rect.h)` — both pixel-identical to the
     /// historical renderer. `Leading` rows start the title at `rect.x + 14` (no leading icon)
     /// or `rect.x + 26` (leading icon) and reserve 34 dp on the right for a trailing icon
-    /// (12 dp otherwise). Icon boxes are 13.5 dp squares centred 16 dp from the left / right
+    /// (12 dp otherwise). Icon boxes are 18 dp squares centred 16 dp from the left / right
     /// edge; absent icons report `Rect::default()`.
     pub fn content_rects(
         rect: Rect,
@@ -299,7 +299,7 @@ impl GlassButton {
         has_trailing: bool,
         align: ButtonContentAlign,
     ) -> ButtonContentRects {
-        const ICON_BOX: f32 = 13.5;
+        const ICON_BOX: f32 = glass_core::IconScale::BUTTON_GLYPH_BOX_DP;
         let cy = rect.center_y();
         let icon = if has_icon {
             Rect::new(
@@ -648,8 +648,8 @@ mod tests {
         assert_eq!(with_icon.text, Rect::new(46.0, 40.0, 166.0, 36.0));
         assert!(close(with_icon.icon.center_x(), 36.0));
         assert!(close(with_icon.icon.center_y(), 58.0));
-        assert!(close(with_icon.icon.w, 13.5));
-        assert!(close(with_icon.icon.h, 13.5));
+        assert!(close(with_icon.icon.w, glass_core::IconScale::BUTTON_GLYPH_BOX_DP));
+        assert!(close(with_icon.icon.h, glass_core::IconScale::BUTTON_GLYPH_BOX_DP));
         assert_eq!(with_icon.trailing, Rect::default());
         assert_eq!(with_icon.align, ButtonContentAlign::Center);
 
@@ -749,12 +749,32 @@ mod tests {
             icon_button_radius(Rect::new(0.0, 0.0, 0.0, 36.0), 8.0),
             0.0
         ));
+        // R8 shape rule: a square icon button is a perfect circle, whatever the radius knob.
+        for requested in [0.0, 6.0, 12.0, 18.0, 19.0, 40.0, f32::NAN, -3.0] {
+            assert!(close(
+                icon_button_radius(Rect::new(0.0, 0.0, 38.0, 38.0), requested),
+                19.0
+            ));
+        }
+        // Press swell keeps it square (uniform scale about the centre) -> still a circle.
+        let press = 1.085_f32;
+        assert!(close(
+            icon_button_radius(
+                Rect::new(0.0, 0.0, 38.0 * press, 38.0 * press),
+                12.0
+            ),
+            19.0 * press
+        ));
+        // Default radius path (no explicit radius) resolves Chrome's role radius through
+        // `GlassContext::corner_radius`, which applies the same square -> circle rule.
 
-        // Default icon size stays 15.0 dp; invalid explicit sizes fall back to it.
-        assert_eq!(ICON_BUTTON_ICON_SIZE_DP, 15.0);
-        assert_eq!(icon_button_icon_size(f32::NAN), 15.0);
-        assert_eq!(icon_button_icon_size(0.0), 15.0);
-        assert_eq!(icon_button_icon_size(-3.0), 15.0);
+        // Default icon size is the inline icon scale (18 dp box, R8 harmonisation);
+        // invalid explicit sizes fall back to it.
+        assert_eq!(ICON_BUTTON_ICON_SIZE_DP, glass_core::IconScale::INLINE_DP);
+        assert_eq!(ICON_BUTTON_ICON_SIZE_DP, 18.0);
+        assert_eq!(icon_button_icon_size(f32::NAN), 18.0);
+        assert_eq!(icon_button_icon_size(0.0), 18.0);
+        assert_eq!(icon_button_icon_size(-3.0), 18.0);
         assert_eq!(icon_button_icon_size(22.0), 22.0);
     }
 }
@@ -773,10 +793,11 @@ fn draw_button_content(
     // Single geometry source: the same pure function hosts can call for layout.
     let layout = GlassButton::content_rects(r, icon.is_some(), trailing_icon.is_some(), align);
     engine.begin_d2d(None, None);
+    // SwiftUI 27 bold type: prominent labels go Bold, regular labels SemiBold.
     let wt = if bold {
-        DWRITE_FONT_WEIGHT_SEMI_BOLD
+        DWRITE_FONT_WEIGHT_BOLD
     } else {
-        DWRITE_FONT_WEIGHT_MEDIUM
+        DWRITE_FONT_WEIGHT_SEMI_BOLD
     };
     if let Some(ic) = icon {
         if let Ok(b) = engine.brush(color) {
@@ -786,8 +807,8 @@ fn draw_button_content(
                 ic,
                 layout.icon.center_x(),
                 layout.icon.center_y(),
-                13.5,
-                1.75,
+                glass_core::IconScale::BUTTON_GLYPH_DP,
+                1.9,
                 &b,
             );
         }
@@ -796,7 +817,7 @@ fn draw_button_content(
         engine,
         label,
         layout.text,
-        11.5,
+        glass_core::TypeScale::CALLOUT_DP,
         wt,
         color,
         match layout.align {
@@ -814,8 +835,8 @@ fn draw_button_content(
                 trailing,
                 layout.trailing.center_x(),
                 layout.trailing.center_y(),
-                13.5,
-                1.75,
+                glass_core::IconScale::BUTTON_GLYPH_DP,
+                1.9,
                 &b,
             );
         }
@@ -858,7 +879,7 @@ impl GlassIconButton {
     ///
     /// Kept for backward compatibility; it is equivalent to `draw_with` with
     /// `IconButtonOptions::new(icon)` and optional fields left at their defaults (`radius:
-    /// None` = role corner radius, `icon_size: None` = 15.0 dp), so the output is
+    /// None` = role corner radius, `icon_size: None` = `ICON_BUTTON_ICON_SIZE_DP`), so the output is
     /// pixel-identical to previous releases.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
@@ -1036,17 +1057,16 @@ impl GlassIconButton {
 }
 
 /// Resolves an explicit `IconButtonOptions::radius` against the (press-scaled) button rect:
-/// clamped to `0.0..=min(w, h) / 2`; empty rects and NaN resolve to `0.0`. Pure.
+/// clamped to `0.0..=min(w, h) / 2`; empty rects and NaN resolve to `0.0`. **A square icon
+/// button (w == h, e.g. the default 38 dp button) is always a perfect circle** — radius
+/// `min(w, h) / 2` — whatever radius was requested (R8 shape rule, pure).
 #[inline]
 pub fn icon_button_radius(rect: Rect, radius: f32) -> f32 {
-    if !(rect.w > 0.0) || !(rect.h > 0.0) || radius.is_nan() {
-        return 0.0;
-    }
-    radius.clamp(0.0, rect.w.min(rect.h) * 0.5)
+    glass_core::corner_radius_for_shape(rect, radius)
 }
 
 /// Sanitises an explicit `IconButtonOptions::icon_size`: non-positive / non-finite values fall
-/// back to the default 15.0 dp so the glyph never disappears. Pure.
+/// back to the default (`ICON_BUTTON_ICON_SIZE_DP`, 20 dp) so the glyph never disappears. Pure.
 #[inline]
 pub fn icon_button_icon_size(size: f32) -> f32 {
     if size.is_finite() && size > 0.0 {

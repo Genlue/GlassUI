@@ -20,7 +20,7 @@ import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.theme.GlassTheme
 
-/** Default values for [GlassDialog] and [glassDialogSurface]. */
+/** Default values for [glassDialogSurface]. */
 object GlassDialogDefaults {
 
     /** Scrim color before visibility and back-gesture progress are applied (Windows `popovers.rs` light default). */
@@ -65,6 +65,6 @@ fun glassDialogSurface(
         glass = material,
         shadow = null,
         shading = false,
-        fallback = if (effectiveBackdrop == null) Modifier.clip(shape).background(containerColor) else null,
+        fallback = if (effectiveBackdrop == null) Modifier.glassBackgroundFill(shape, containerColor) else null,
     )
 }

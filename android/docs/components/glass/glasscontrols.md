@@ -8,7 +8,6 @@ SwiftUI 27 controls rendered with AppleGlass. Interactive surfaces share the 105
 GlassButton(
     onClick = { save() },
     style = GlassButtonStyle.GlassProminent,
-    backdrop = backdrop,
     enabled = canSave,
     loading = saving,
     leadingIcon = { Icon(GlassIcons.Symbol.Ok.toImageVector(), contentDescription = null) },

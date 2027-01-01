@@ -90,7 +90,8 @@ fn text_rt() -> (Runtime, TextStates) {
 }
 
 /// Char width of the fake 12dp single-line input font (0.5 * 12).
-const SW: f32 = 6.0;
+// Single-line input glyph advance in the fake measure: 0.5 * 15dp input font.
+const SW: f32 = 7.5;
 /// Char width of the fake 13dp editor font (0.5 * 13).
 const EW: f32 = 6.5;
 /// Editor line height: max(13, 13 * 1.35).
@@ -857,7 +858,7 @@ impl App for DarkApp {
     }
     fn body(&mut self, _cx: &mut Cx) -> Element {
         vstack(vec![
-            panel(
+            card(
                 vstack(vec![
                     text("dark card").key("darktext"),
                     button("dark button").key("darkbtn"),
@@ -867,7 +868,7 @@ impl App for DarkApp {
                         .key("lightbox"),
                     button("overlay anchor")
                         .key("darkanchor")
-                        .overlay(Align::Center, || panel(text("pop")).key("darkpop")),
+                        .overlay(Align::Center, || glass_panel(text("pop")).key("darkpop")),
                 ])
                 .spacing(8.0),
             )

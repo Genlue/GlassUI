@@ -224,6 +224,18 @@ impl PressFeedback {
         self.amount.snap(0.0);
     }
 
+    /// Immediately snaps to the fully-held pressed state (`down` must already be `true`):
+    /// the control sits at its full `1.0 + scale_depth` swell with `amount = 1.0`. Used by
+    /// deterministic captures that hold a pointer down (`--press x,y`) and by
+    /// `Runtime::settle_animations`, so a held press is never snapped back to rest.
+    #[inline]
+    pub fn snap_pressed(&mut self) {
+        debug_assert!(self.down, "snap_pressed() requires an active press");
+        self.hold_remaining = 0.0;
+        self.scale.snap(1.0 + self.scale_depth);
+        self.amount.snap(1.0);
+    }
+
     /// Advances the feedback springs. Returns `true` while pressed, held, or rebounding.
     pub fn step(&mut self, dt: f32) -> bool {
         let dt = dt.clamp(0.0, 0.05);
@@ -323,6 +335,30 @@ mod tests {
 
     /// SwiftUI 27 press direction: pressed controls *grow* first (`scale > 1.0`), then the
     /// release spring recovers to rest `1.0`. Swell and recovery are both asserted with numbers.
+    #[test]
+    fn snap_pressed_holds_full_swell_and_snap_rest_returns() {
+        let mut pf = PressFeedback::new();
+        assert_eq!(pf.scale_for_depth(PressFeedback::DEFAULT_SCALE_DEPTH), 1.0);
+        pf.press();
+        pf.snap_pressed();
+        let held = pf.scale_for_depth(PressFeedback::DEFAULT_SCALE_DEPTH);
+        assert!((held - 1.085).abs() < 1e-6, "held scale {held}");
+        assert!(pf.down);
+        // Settling a held press keeps it held; it must not collapse to rest.
+        let mut settled = PressFeedback::new();
+        settled.press();
+        settled.step(1.0 / 60.0);
+        settled.snap_pressed();
+        assert!(
+            settled.scale_for_depth(PressFeedback::DEFAULT_SCALE_DEPTH) > 1.08,
+            "held press must stay swollen"
+        );
+        pf.release();
+        pf.snap_rest();
+        assert_eq!(pf.scale_for_depth(PressFeedback::DEFAULT_SCALE_DEPTH), 1.0);
+        assert!(!pf.down);
+    }
+
     #[test]
     fn press_swells_above_one_then_recovers_to_rest() {
         let mut pf = PressFeedback::new();

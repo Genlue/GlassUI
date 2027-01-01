@@ -33,7 +33,8 @@ import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.glass.GlassFormSection
 import top.yukonga.glassui.kmp.glass.GlassScene
 import top.yukonga.glassui.kmp.glass.GlassSectionHeader
-import top.yukonga.glassui.kmp.glass.GlassTopBlurBar
+import top.yukonga.glassui.kmp.glass.GlassTopBar
+import top.yukonga.glassui.kmp.glass.GlassType
 import top.yukonga.glassui.kmp.glass.isGlassDarkTheme
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
@@ -93,8 +94,8 @@ fun ColorPage(padding: PaddingValues) {
             ) {
                 item(key = "large_title") {
                     Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-                        Text("色彩", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = ink)
-                        Text("系统语义色板与明暗对比度预览", fontSize = 13.sp, color = muted)
+                        Text("色彩", style = GlassType.LargeTitle, color = ink)
+                        Text("系统语义色板与明暗对比度预览", style = GlassType.Footnote, color = muted)
                     }
                 }
 
@@ -115,26 +116,21 @@ fun ColorPage(padding: PaddingValues) {
             }
         },
         overlayContent = {
-            GlassTopBlurBar(
-                backdrop = backdrop,
+            GlassTopBar(
+                title = "色彩",
                 modifier = Modifier.align(Alignment.TopCenter),
+                backdrop = backdrop,
                 blurRadius = 22f,
                 showDivider = scrolled,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = padding.calculateTopPadding() + 14.dp, bottom = 14.dp, start = 20.dp, end = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (scrolledPastTitle) "色彩" else "",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ink,
-                    )
-                }
-            }
+                titleAlpha = { if (scrolledPastTitle) 1f else 0f },
+                applyDefaultInsets = false,
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = padding.calculateTopPadding() + 6.dp,
+                    bottom = 8.dp,
+                ),
+            )
         },
     )
 }

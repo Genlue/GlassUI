@@ -4,49 +4,49 @@ title: GlassCard
 
 # GlassCard
 
-`GlassCard` 是用于玻璃表面（如 [GlassBottomSheet](./glassbottomsheet) 或 [GlassDialog](./glassdialog)）内容的 [Card](../basic/card)。它在玻璃材质之上绘制半透明浅色填充，而不是不透明的表面色，使模糊后的页面在每个分组中仍然可见。
+`GlassCard` 是放在页面内容流或模态表面（如 [GlassBottomSheet](./glassbottomsheet)）中的 [Card](../basic/card)。
+默认采用**纯色内容面板**（`GlassSurfaceStyle.Solid`）：不透明主题卡片底（亮 `#FFFFFF` / 暗 `#1B1C20`）加细描边，
+不做背景采样、模糊、折射或高光。
+
+仅当卡片本身需要作为玻璃悬浮时才传 `style = GlassSurfaceStyle.Glass`（在下方玻璃之上叠加半透明遮罩）。
+SwiftUI 27 设计语言：嵌入面板保持纯色，玻璃只留给悬浮 chrome 与浮层。
 
 <div style="position: relative; height: 360px; border-radius: 10px; overflow: hidden; border: 1px solid #777;">
-    <iframe id="demoIframe" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" src="../../../compose/index.html?id=glassCard" title="Demo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <iframe id="demoIframe" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" src="../../compose/index.html?id=glassCard" title="Demo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </div>
 
-::: tip 材质
-`GlassCard` 本身不采样也不模糊背景，其填充依赖下方的玻璃表面；放在不透明页面上时只会呈现为一张淡色卡片。
+::: tip 材质说明
+`GlassCard` 自身从不采样或模糊背景。纯色卡片绘制 `LiquidGlassTokens.cardBackground` + `cardBorder`；玻璃卡片只在周围玻璃之上绘制半透明遮罩。
+
+圆角轮廓只作用在卡片的**背景层**，内容不会被裁剪：卡片内的按钮、列表行和控件即使贴着卡片边缘，按压缩放、玻璃透镜与阴影也保持完整。
 :::
 
-## 引入
+## 导入
 
 ```kotlin
 import top.yukonga.glassui.kmp.glass.GlassCard
 import top.yukonga.glassui.kmp.glass.GlassCardDefaults
+import top.yukonga.glassui.kmp.glass.GlassSurfaceStyle
 ```
 
 ## 基本用法
 
-将卡片放在玻璃表面的内容中：
-
 ```kotlin
-GlassBottomSheet(
-    show = showSheet,
-    onDismissRequest = { showSheet = false },
-    backdrop = backdrop,
-    title = "壁纸",
-) { innerPadding ->
-    Column(
-        modifier = Modifier.padding(innerPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        GlassCard(
-            modifier = Modifier.fillMaxWidth(),
-            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
-            onClick = { /* 处理点击 */ },
-        ) {
-            Text("从相册选择")
-        }
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
-            ArrowPreference(title = "历史壁纸", onClick = {})
-        }
-    }
+// 默认：纯色内容卡片
+GlassCard(
+    modifier = Modifier.fillMaxWidth(),
+    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
+    onClick = { /* 处理点击 */ },
+) {
+    Text("从相册选择")
+}
+
+// 显式选择悬浮玻璃卡片
+GlassCard(
+    modifier = Modifier.fillMaxWidth(),
+    style = GlassSurfaceStyle.Glass,
+) {
+    Text("玻璃卡片")
 }
 ```
 
@@ -54,43 +54,26 @@ GlassBottomSheet(
 
 ### GlassCard 属性
 
-| 属性名 | 类型 | 说明 | 默认值 | 是否必须 |
+| 属性名 | 类型 | 说明 | 默认值 | 必填 |
 | --- | --- | --- | --- | --- |
-| modifier | Modifier | 应用于卡片的修饰符 | Modifier | 否 |
-| cornerRadius | Dp | 卡片圆角半径 | GlassCardDefaults.CornerRadius | 否 |
+| modifier | Modifier | 应用于卡片的 Modifier | Modifier | 否 |
+| cornerRadius | Dp | 卡片圆角 | GlassCardDefaults.CornerRadius（24.dp） | 否 |
 | insideMargin | PaddingValues | 卡片内边距 | GlassCardDefaults.InsideMargin | 否 |
-| colors | CardColors | 填充色与内容色 | GlassCardDefaults.colors() | 否 |
+| style | GlassSurfaceStyle | `Solid`（不透明卡片 + 细描边）或 `Glass`（半透明玻璃卡片） | GlassSurfaceStyle.Solid | 否 |
+| colors | CardColors | 填充色与内容色 | `GlassCardDefaults.colors(style)` | 否 |
 | pressFeedbackType | PressFeedbackType | 按压反馈类型（可交互重载） | PressFeedbackType.None | 否 |
-| showIndication | Boolean | 交互时是否显示指示效果（可交互重载） | false | 否 |
-| holdDownState | Boolean | 卡片是否处于按下状态（可交互重载） | false | 否 |
+| showIndication | Boolean | 是否显示交互指示（可交互重载） | false | 否 |
+| holdDownState | Boolean | 是否处于按住状态（可交互重载） | false | 否 |
 | onClick | (() -> Unit)? | 点击回调（可交互重载） | null | 否 |
 | onLongPress | (() -> Unit)? | 长按回调（可交互重载） | null | 否 |
 | content | @Composable ColumnScope.() -> Unit | 卡片内容 | - | 是 |
 
 ### GlassCardDefaults 对象
 
-#### 常量
-
-| 常量名 | 类型 | 说明 | 值 |
+| 成员 | 类型 | 说明 | 值 |
 | --- | --- | --- | --- |
-| CornerRadius | Dp | 默认圆角半径 | 20.dp |
+| CornerRadius | Dp | 默认圆角 | 24.dp（`LiquidGlassTokens.CardCornerRadius`） |
+| BorderWidth | Dp | 纯色卡片细描边宽度 | 0.6.dp |
 | InsideMargin | PaddingValues | 默认内边距 | CardDefaults.InsideMargin |
-
-#### 方法
-
-| 方法名 | 返回类型 | 说明 |
-| --- | --- | --- |
-| color() | Color | 基于当前主题配色方案派生的半透明填充 |
-| colors(color, contentColor) | CardColors | 卡片颜色；默认使用 `color()` 与 `onSurfaceContainer` |
-
-## 进阶用法
-
-### 自定义填充
-
-```kotlin
-GlassCard(
-    colors = GlassCardDefaults.colors(color = Color(0x33FFFFFF)),
-) {
-    Text("更强的填充")
-}
-```
+| color(style) | Color | 指定样式的主题填充色 | Solid：`#FFFFFF` / `#1B1C20`；Glass：半透明遮罩 |
+| colors(style) | CardColors | 指定样式的默认卡片颜色 | `GlassCardDefaults.colors(style)` |

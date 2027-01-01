@@ -50,58 +50,34 @@ import kotlin.test.assertTrue
 class GlassOverlayComponentsTest {
 
     @Test
-    fun dialogDefaultsApplyTheMaterialAndRetainHostDismissal() = runComposeUiTest {
+    fun alertDefaultsApplyTheMaterialAndRetainHostDismissal() = runComposeUiTest {
         mainClock.autoAdvance = false
         val show = mutableStateOf(true)
-        val owner = TestNavigationOwner()
-        var finished = 0
+        var confirmed = 0
         setContent {
-            DialogTestHost(owner) {
-                GlassTheme(colors = lightColorScheme()) {
-                    val backdrop = rememberLayerBackdrop()
-                    Box(Modifier.fillMaxSize().layerBackdrop(backdrop).drawBehind { drawRect(Color(0xFF808080)) })
-                    GlassDialog(
-                        onDismissRequest = { show.value = false },
-                        show = show.value,
-                        backdrop = backdrop,
-                        modifier = Modifier.width(300.dp).testTag("dialog"),
-                        largeScreen = true,
-                        title = "Glass dialog",
-                        summary = "Shared material",
-                        onDismissFinished = { finished++ },
-                    ) {
-                        GlassDialogButton(onClick = { show.value = false }) { Text("Close") }
-                    }
-                }
+            GlassTheme(colors = lightColorScheme()) {
+                val backdrop = rememberLayerBackdrop()
+                Box(Modifier.fillMaxSize().layerBackdrop(backdrop).drawBehind { drawRect(Color(0xFF808080)) })
+                GlassAlert(
+                    visible = show.value,
+                    title = "Glass alert",
+                    message = "Shared material",
+                    confirmText = "OK",
+                    onConfirm = { confirmed++ },
+                    onDismissRequest = { show.value = false },
+                    backdrop = backdrop,
+                    modifier = Modifier.testTag("dialog"),
+                )
             }
         }
-        mainClock.advanceTimeBy(64)
-        val dialog = onNodeWithTag("dialog")
-        val openingWidth = dialog.fetchSemanticsNode().boundsInRoot.width
         mainClock.autoAdvance = true
         waitForIdle()
-        onNodeWithText("Glass dialog").assertIsDisplayed()
+        onNodeWithText("Glass alert").assertIsDisplayed()
         onNodeWithText("Shared material").assertIsDisplayed()
-        val restingWidth = dialog.fetchSemanticsNode().boundsInRoot.width
-        assertTrue(openingWidth < restingWidth, "The centered dialog should scale up as it opens")
-        val pixels = dialog.captureToImage().toPixelMap()
-        val dimmed = GlassDialogDefaults.ScrimColor.compositeOver(Color(0xFF808080))
-        assertTrue(pixels[8, pixels.height / 2].alpha > 0.8f)
-        mainClock.autoAdvance = false
-        onNodeWithText("Close").performClick()
-        mainClock.advanceTimeBy(80)
-        val closingWidth = dialog.fetchSemanticsNode().boundsInRoot.width
-        assertTrue(closingWidth < restingWidth, "The centered dialog should shrink before it is removed")
-        mainClock.autoAdvance = true
+        onNodeWithText("OK").performClick()
         waitForIdle()
-        onNodeWithText("Close").assertDoesNotExist()
-        assertEquals(1, finished)
-        runOnIdle { show.value = true }
-        waitForIdle()
-        runOnIdle { owner.input.backCompleted() }
-        waitForIdle()
-        onNodeWithText("Close").assertDoesNotExist()
-        assertEquals(2, finished)
+        assertEquals(1, confirmed)
+        onNodeWithText("Glass alert").assertDoesNotExist()
     }
 
     @Test

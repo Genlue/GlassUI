@@ -69,21 +69,21 @@ impl App for LimitsApp {
 impl LimitsApp {
     fn text_body(&self) -> Element {
         page(
-            panel(
+            card(
                 vstack(vec![
                     text("精确文本落点 · 拖选 · 双击选词")
-                        .font_size(16.0)
+                        .font_size(22.0)
                         .font_weight(FontWeight::SemiBold),
                     text("单击单行输入框任意位置：光标落到真实度量（DirectWrite hit test）的字符间隙；按下拖动扩选，双击选词（CJK 单字成词、Latin/数字成串），选区在失焦后仍以较淡 accent 绘制。")
-                        .font_size(12.0)
+                        .font_size(15.0)
                         .fg(MUTED)
                         .wrap(true),
                     text("单行 text_field（点击「上海|周末」后输入 X）")
-                        .font_size(11.5)
+                        .font_size(14.0)
                         .fg(MUTED),
                     text_field(self.single.clone()).key("single").width(360.0),
                     text("text_editor（按下拖选跨行高亮，失焦保留）")
-                        .font_size(11.5)
+                        .font_size(14.0)
                         .fg(MUTED),
                     text_editor(self.editor.clone())
                         .key("editor")
@@ -129,13 +129,13 @@ impl LimitsApp {
         let log_text = self.alert_log.get();
         page(
             vstack(vec![
-                panel(
+                card(
                     vstack(vec![
                         text("Alert · 模态对话框")
-                            .font_size(16.0)
+                            .font_size(22.0)
                             .font_weight(FontWeight::SemiBold),
                         text("scrim + 居中玻璃面板：标题 / 说明 / 按钮（取消在左，破坏性红色，默认强调色）。Esc = 取消，Enter = 默认按钮（保留），Tab 在按钮间循环且不逃出对话框，关闭后焦点还原。")
-                            .font_size(12.0)
+                            .font_size(15.0)
                             .fg(MUTED)
                             .wrap(true),
                         hstack(vec![
@@ -150,7 +150,7 @@ impl LimitsApp {
                             } else {
                                 format!("最近操作：{log_text}")
                             })
-                            .font_size(12.0)
+                            .font_size(15.0)
                             .fg(MUTED),
                         ])
                         .spacing(12.0)
@@ -176,20 +176,20 @@ impl LimitsApp {
 
     fn search_body(&self) -> Element {
         page(
-            panel(
+            card(
                 vstack(vec![
                     text("search_field 长文本横向滚动")
-                        .font_size(16.0)
+                        .font_size(22.0)
                         .font_weight(FontWeight::SemiBold),
                     text("文本超出文本区时按光标位置水平滚动：光标始终可见，文字裁剪在文本区内（leading 搜索图标、placeholder 与清除按钮位置不变）；点击 / 拖选按同一滚动偏移换算。点击搜索框后按 End 或继续输入即可看到滚动后的末尾文本。")
-                        .font_size(12.0)
+                        .font_size(15.0)
                         .fg(MUTED)
                         .wrap(true),
                     search_field(self.search_q.clone())
                         .key("search")
                         .width(320.0),
                     text("点击搜索框 → 按 End（光标到末尾，文本左移，光标停在右缘内 2dp）")
-                        .font_size(11.5)
+                        .font_size(14.0)
                         .fg(MUTED),
                 ])
                 .spacing(10.0)
@@ -219,13 +219,13 @@ impl LimitsApp {
             ]);
         let open_cb = opener.clone();
         page(
-            vstack(vec![panel(
+            vstack(vec![card(
                 vstack(vec![
                     text("Action Sheet · 底部操作表")
-                        .font_size(16.0)
+                        .font_size(22.0)
                         .font_weight(FontWeight::SemiBold),
                     text("底部居中的玻璃面板：顶部标题 / 说明，下方纵向堆叠的全宽按钮，Cancel 独立分组置于最底；Esc = 取消、Enter = 默认按钮、Tab 在按钮间循环（焦点陷阱），关闭后焦点还原。")
-                        .font_size(12.0)
+                        .font_size(15.0)
                         .fg(MUTED)
                         .wrap(true),
                     hstack(vec![
@@ -237,7 +237,7 @@ impl LimitsApp {
                         } else {
                             format!("最近操作：{}", log.peek())
                         })
-                        .font_size(12.0)
+                        .font_size(15.0)
                         .fg(MUTED),
                     ])
                     .spacing(12.0)
@@ -266,10 +266,10 @@ impl LimitsApp {
                 card(
                     vstack(vec![
                         text(format!("卡片 {}", i + 1))
-                            .font_size(13.0)
+                            .font_size(16.0)
                             .font_weight(FontWeight::SemiBold),
                         text("横向滚动 · 底部 thumb 可拖")
-                            .font_size(10.5)
+                            .font_size(13.0)
                             .fg(MUTED),
                     ])
                     .spacing(4.0)
@@ -290,13 +290,13 @@ impl LimitsApp {
             })
             .collect();
         page(
-            panel(
+            card(
                 vstack(vec![
                     text("横向滚动 scroll_view")
-                        .font_size(16.0)
+                        .font_size(22.0)
                         .font_weight(FontWeight::SemiBold),
                     text("scroll_view(child).horizontal(true)：内容固有宽 8×132 + 间距 > 视口时出现底部 overlay 横向滚动条；thumb 热区 12dp 可拖，wheel_xy(dx) / Shift+滚轮也可滚动。")
-                        .font_size(12.0)
+                        .font_size(15.0)
                         .fg(MUTED)
                         .wrap(true),
                     scroll_view(hstack(cards).spacing(12.0))
@@ -304,7 +304,7 @@ impl LimitsApp {
                         .horizontal(true)
                         .frame(560.0, 74.0),
                     text("纵向滚动（thumb 拖拽高亮加粗，拖动不触发内容点击）")
-                        .font_size(11.5)
+                        .font_size(14.0)
                         .fg(MUTED),
                     scroll_view(vstack(rows).spacing(6.0))
                         .key("vs")
@@ -322,13 +322,13 @@ impl LimitsApp {
     fn dark_body(&self) -> Element {
         page(
             vstack(vec![
-                panel(
+                card(
                     vstack(vec![
                         text("浅色窗口 · 普通面板")
-                            .font_size(16.0)
+                            .font_size(22.0)
                             .font_weight(FontWeight::SemiBold),
                         text("全局为浅色外观；下面的卡片使用 .dark(true)，其玻璃材质、tint、文字与阴影都按局部 is_dark 重新解析。")
-                            .font_size(12.0)
+                            .font_size(15.0)
                             .fg(MUTED)
                             .wrap(true),
                     ])
@@ -339,13 +339,13 @@ impl LimitsApp {
                 .radius(16.0)
                 .padding(18.0)
                 .width(620.0),
-                panel(
+                card(
                     vstack(vec![
                         text("局部 .dark(true) 深色玻璃卡片")
-                            .font_size(16.0)
+                            .font_size(22.0)
                             .font_weight(FontWeight::SemiBold),
                         text("Panel / Button / Toggle / TextField 全部使用深色材质与深色文本，阴影同样按局部明暗绘制；挂在 dark 节点上的浮层也继承该外观。")
-                            .font_size(12.0)
+                            .font_size(15.0)
                             .wrap(true),
                         hstack(vec![
                             button("主要按钮").key("dbtn-prominent").style(GlassButtonStyle::Prominent),
@@ -358,7 +358,7 @@ impl LimitsApp {
                         hstack(vec![
                             text_field(self.dark_field.clone()).key("dfield").width(220.0),
                             hstack(vec![
-                                text("嵌套 .dark(false)：" ).font_size(12.0),
+                                text("嵌套 .dark(false)：" ).font_size(15.0),
                                 button("浅色按钮").key("nested-btn"),
                             ])
                             .spacing(8.0)
@@ -385,13 +385,13 @@ impl LimitsApp {
     fn toast_body(&self) -> Element {
         let note = self.toast_note.get();
         page(
-            panel(
+            card(
                 vstack(vec![
                     text("Toast 排队（最多 3 条可见）")
-                        .font_size(16.0)
+                        .font_size(22.0)
                         .font_weight(FontWeight::SemiBold),
                     text("一次触发 5 条 toast：同时只显示 3 条（默认上限，可用 Runtime::set_toast_max_visible 配置），其余 2 条按 FIFO 排队，在可见 toast 到期后依次滑入；toast 始终非模态，不抢焦点、不阻挡点击。")
-                        .font_size(12.0)
+                        .font_size(15.0)
                         .fg(MUTED)
                         .wrap(true),
                     hstack(vec![
@@ -416,7 +416,7 @@ impl LimitsApp {
                         } else {
                             note.clone()
                         })
-                        .font_size(12.0)
+                        .font_size(15.0)
                         .fg(MUTED),
                     ])
                     .spacing(12.0)

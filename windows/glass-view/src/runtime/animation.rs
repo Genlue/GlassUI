@@ -341,12 +341,26 @@ impl Runtime {
                 }
                 WidgetState::Slider(s) => s.snap(),
                 WidgetState::Segmented(s) => s.snap(),
-                WidgetState::Button(p) | WidgetState::IconButton(p) => p.snap_rest(),
+                // A held press (pointer still down, e.g. a scripted `--press`) settles at
+                // its full swell; only a released press snaps back to rest.
+                WidgetState::Button(p) | WidgetState::IconButton(p) => {
+                    if p.down {
+                        p.snap_pressed();
+                    } else {
+                        p.snap_rest();
+                    }
+                }
                 WidgetState::Checkbox(s) => {
                     let target = s.target;
                     s.snap(target);
                 }
-                WidgetState::Stepper(p) => p.snap_rest(),
+                WidgetState::Stepper(p) => {
+                    if p.down {
+                        p.snap_pressed();
+                    } else {
+                        p.snap_rest();
+                    }
+                }
                 WidgetState::Progress { spring, .. } => {
                     let target = spring.target;
                     spring.snap(target);

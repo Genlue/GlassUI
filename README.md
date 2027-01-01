@@ -65,6 +65,8 @@ cargo build --release
 
 ## v2.0.0 Highlights
 
+- **材质克制（2027-01-01，Windows 端）**：嵌入页面内容流的面板一律**纯色**（亮 `#FFFFFF` / 暗 `#1B1C20` + hairline 边框），玻璃只做**悬浮修饰**（顶栏 / 工具栏 / tab bar / popover / 菜单 / sheet / alert / toast / tooltip / 交互控件）；Windows 声明式层 `card(..)` = 内容卡片、`glass_panel(..)` = 悬浮玻璃（旧 `panel(..)` 删除），示例应用整页不再出现「大片灰」。
+- **SwiftUI 27 设计语言（Windows 端）**：**大图标**（工具栏 23 / 列表行 25 / 大图标 30 dp）、**大文字**（大标题 34、分节 20、正文 16、控件标签 15 dp）、**粗文字**（Bold / SemiBold 为主）、**顶栏文字居中**（`glass_view::top_bar(..)`，56 dp 高）；刻度集中在 `windows/glass-core/src/type_scale.rs`。
 - **唯一光学来源**：`AppleGlass-17`（高斯模糊替代汽化，所有非 `Identity` 玻璃强制叠加高光与两侧黑线）。
 - **唯一圆角与色彩来源**：Windows `windows/` 源码（`glass-core/src/tokens.rs` → `tools/sync_glass_tokens.py` 自动生成 Android token，无圆角/模糊虚假开关）。
 - **分层采样**：Android `GlassLayeredSurface` 确保弹窗上层玻璃采样经过下层处理，避免未模糊背景穿透。

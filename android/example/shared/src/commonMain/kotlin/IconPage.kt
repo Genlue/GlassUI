@@ -70,7 +70,9 @@ import top.yukonga.glassui.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.glassui.kmp.glass.GlassSectionHeader
 import top.yukonga.glassui.kmp.glass.GlassSlider
 import top.yukonga.glassui.kmp.glass.GlassSymbols
-import top.yukonga.glassui.kmp.glass.GlassTopBlurBar
+import top.yukonga.glassui.kmp.glass.GlassIconSize
+import top.yukonga.glassui.kmp.glass.GlassTopBar
+import top.yukonga.glassui.kmp.glass.GlassType
 import top.yukonga.glassui.kmp.glass.LocalGlassChromeBackdrop
 import top.yukonga.glassui.kmp.glass.isGlassDarkTheme
 import top.yukonga.glassui.kmp.icon.GlassIcons
@@ -214,7 +216,7 @@ fun IconsPage(padding: PaddingValues) {
                 ) {
                     item(key = "large_title") {
                         Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-                            Text("图标", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = ink)
+                            Text("图标", style = GlassType.LargeTitle, color = ink)
                             Text("共 ${iconNames.size} 个可变字重图标，长按复制名称", fontSize = 13.sp, color = muted)
                         }
                     }
@@ -307,37 +309,32 @@ fun IconsPage(padding: PaddingValues) {
             }
         },
         overlayContent = {
-            GlassTopBlurBar(
-                backdrop = backdrop,
+            GlassTopBar(
+                title = "图标",
                 modifier = Modifier.align(Alignment.TopCenter),
+                backdrop = backdrop,
                 blurRadius = 22f,
                 showDivider = scrolled,
-            ) {
-                val chromeBackdrop = LocalGlassChromeBackdrop.current ?: backdrop
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = padding.calculateTopPadding() + 8.dp, bottom = 10.dp, start = 16.dp, end = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = if (scrolledPastTitle) "图标" else "",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ink,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
+                titleAlpha = { if (scrolledPastTitle) 1f else 0f },
+                applyDefaultInsets = false,
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = padding.calculateTopPadding() + 6.dp,
+                    bottom = 8.dp,
+                ),
+                trailing = {
+                    val chromeBackdrop = LocalGlassChromeBackdrop.current ?: backdrop
                     GlassIconButton(
                         onClick = { searchExpanded = true },
                         backdrop = chromeBackdrop,
                         contentDescription = "搜索图标",
-                        size = 44.dp,
+                        size = GlassIconSize.TouchTarget,
                     ) {
-                        GlassSymbols.Search(color = ink, size = 18.dp)
+                        GlassSymbols.Search(color = ink, size = GlassIconSize.Toolbar)
                     }
-                }
-            }
+                },
+            )
 
             AnimatedVisibility(
                 visible = toastMessage != null,

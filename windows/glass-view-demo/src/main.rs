@@ -200,7 +200,7 @@ impl App for DemoApp {
                 let done = task.done.get();
                 let title_color = if done { Some(MUTED) } else { None };
                 let mut title = text(task.title.clone())
-                    .font_size(13.0)
+                    .font_size(16.0)
                     .flex(1.0)
                     .truncate(true);
                 if let Some(c) = title_color {
@@ -211,7 +211,7 @@ impl App for DemoApp {
                     toggle(task.done.clone()).key(format!("done-{id}")),
                     title,
                     icon_button(Icon::Close)
-                        .icon_size(11.0)
+                        .icon_size(16.0)
                         .radius(13.0)
                         .key(format!("remove-{id}"))
                         .on_click(move || {
@@ -229,8 +229,8 @@ impl App for DemoApp {
             visible.is_empty(),
             || {
                 vstack(vec![
-                    icon(Icon::Search).icon_size(20.0).fg(MUTED),
-                    text("没有匹配的任务").font_size(12.5).fg(MUTED),
+                    icon(Icon::Search).icon_size(24.0).fg(MUTED),
+                    text("没有匹配的任务").font_size(15.0).fg(MUTED),
                 ])
                 .padding(12.0)
                 .spacing(6.0)
@@ -246,12 +246,12 @@ impl App for DemoApp {
         let chrome_inset = if cx.sidebar_collapsed() { 124.0 } else { 0.0 };
         let titlebar = hstack(vec![
             rectangle().width(6.0 + chrome_inset).height(1.0), // 16dp inset (shapes are not interactive)
-            text("任务").font_size(16.0).font_weight(FontWeight::SemiBold),
+            text("任务").font_size(22.0).font_weight(FontWeight::SemiBold),
             text("· state → Element → 自动布局 / 命中 / 动画 / 渲染")
-                .font_size(11.5)
+                .font_size(14.0)
                 .fg(MUTED),
             spacer(),
-            text(format!("{done_count}/{total} 完成")).font_size(11.5).fg(MUTED),
+            text(format!("{done_count}/{total} 完成")).font_size(14.0).fg(MUTED),
         ])
         .height(52.0)
         .padding(10.0)
@@ -265,7 +265,7 @@ impl App for DemoApp {
                     .placeholder("搜索任务…")
                     .key("search"),
                 hstack(vec![
-                    text("仅显示未完成").font_size(12.5),
+                    text("仅显示未完成").font_size(15.0),
                     spacer(),
                     toggle(self.only_open.clone()).key("only_open"),
                 ])
@@ -274,7 +274,7 @@ impl App for DemoApp {
                     .label("新任务优先级")
                     .key("priority"),
                 segmented(&["全部", "进行中", "已完成"], self.filter.clone()).key("filter"),
-                text("新任务").font_size(11.5).fg(MUTED),
+                text("新任务").font_size(14.0).fg(MUTED),
                 hstack(vec![
                     text_field(self.draft.clone())
                         .placeholder("输入标题，点击 + 添加…")
@@ -288,7 +288,7 @@ impl App for DemoApp {
                 .align(Align::Center)
                 .spacing(8.0),
                 text(format!("任务列表 · {} 项", visible.len()))
-                    .font_size(11.5)
+                    .font_size(14.0)
                     .fg(MUTED),
                 // The task list lives in a scroll view: it fills the remaining column height,
                 // clips rows to the viewport and shows an overlay thumb once they overflow.
@@ -319,10 +319,10 @@ impl App for DemoApp {
         let stat = |label: &str, value: usize, color: ColorF| {
             vstack(vec![
                 text(value.to_string())
-                    .font_size(26.0)
+                    .font_size(32.0)
                     .font_weight(FontWeight::Bold)
                     .fg(color),
-                text(label).font_size(11.5).fg(MUTED),
+                text(label).font_size(14.0).fg(MUTED),
             ])
             .spacing(2.0)
         };
@@ -331,10 +331,10 @@ impl App for DemoApp {
             vstack(vec![
                 hstack(vec![
                     text("今日概览")
-                        .font_size(15.0)
+                        .font_size(20.0)
                         .font_weight(FontWeight::SemiBold),
                     spacer(),
-                    text(format!("完成率 {pct:.0}%")).font_size(12.0).fg(MUTED),
+                    text(format!("完成率 {pct:.0}%")).font_size(15.0).fg(MUTED),
                 ])
                 .align(Align::Center),
                 hstack(vec![
@@ -352,13 +352,13 @@ impl App for DemoApp {
         let hint_card = card(
             vstack(vec![
                 hstack(vec![
-                    icon(Icon::Sparkle).icon_size(16.0).fg(ACCENT),
+                    icon(Icon::Sparkle).icon_size(22.0).fg(ACCENT),
                     text("悬停这块卡片")
-                        .font_size(14.0)
+                        .font_size(17.0)
                         .font_weight(FontWeight::Medium),
                     spacer(),
                     text(if hovered { "弹簧激活" } else { "静止" })
-                        .font_size(11.5)
+                        .font_size(14.0)
                         .fg(if hovered { ACCENT } else { MUTED }),
                 ])
                 .align(Align::Center)
@@ -368,7 +368,7 @@ impl App for DemoApp {
                 } else {
                     "把鼠标移上来：opacity / scale 由 .animation(SpringSpec) 弹簧驱动"
                 })
-                .font_size(12.0)
+                .font_size(15.0)
                 .fg(MUTED)
                 .wrap(true),
             ])
@@ -388,7 +388,7 @@ impl App for DemoApp {
             vstack(vec![
                 hstack(vec![
                     text("输入与条件视图")
-                        .font_size(15.0)
+                        .font_size(20.0)
                         .font_weight(FontWeight::SemiBold),
                     spacer(),
                     icon_button(Icon::Star)
@@ -406,15 +406,15 @@ impl App for DemoApp {
                     draft_text.is_empty(),
                     || {
                         text("在左侧「新任务」输入框打字（支持 IME 与粘贴），这里会实时出现草稿")
-                            .font_size(12.0)
+                            .font_size(15.0)
                             .fg(MUTED)
                             .wrap(true)
                     },
                     || {
                         hstack(vec![
-                            text("草稿：").font_size(12.0).fg(MUTED),
+                            text("草稿：").font_size(15.0).fg(MUTED),
                             text(draft_text.clone())
-                                .font_size(12.0)
+                                .font_size(15.0)
                                 .font_weight(FontWeight::Medium)
                                 .fg(ACCENT)
                                 .flex(1.0)
@@ -424,7 +424,7 @@ impl App for DemoApp {
                     },
                 ),
                 text("Tab / Shift+Tab 切换焦点 · 点击文本或搜索框自动聚焦 · 全部控件由运行时命中")
-                    .font_size(11.5)
+                    .font_size(14.0)
                     .fg(MUTED)
                     .wrap(true),
             ])

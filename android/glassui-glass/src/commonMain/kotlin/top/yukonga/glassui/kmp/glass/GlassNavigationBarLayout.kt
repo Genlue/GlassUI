@@ -24,16 +24,19 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 
 /**
- * Lays out a glass navigation capsule and an independent trailing action.
+ * Lays out a glass navigation capsule and optional trailing content.
  *
- * The action's measured width and [spacing] are reserved before measuring [content], so both fit
- * within the same constraints and are centered as a group. A null [trailingAction] reserves no
- * space after its exit animation completes. Width, spacing, scale and opacity animate together.
+ * The capsule is **start-aligned** (left in LTR, right in RTL) at the row's leading edge; the
+ * trailing content (search capsule and/or circular action) is anchored to the trailing edge, so
+ * any leftover width stays empty on the trailing side instead of being stretched into the
+ * capsule or inserted between tabs. The action's measured width and [spacing] are reserved before
+ * measuring [content], so both fit within the same constraints. A null [trailingAction] reserves
+ * no space after its exit animation completes. Width, spacing, scale and opacity animate together.
  * Placement follows the current layout direction.
  *
  * @param modifier Modifier applied to the combined layout.
- * @param spacing Space between the capsule and the action.
- * @param trailingAction Optional independent action, such as an icon button.
+ * @param spacing Space between the capsule and the trailing content.
+ * @param trailingAction Optional trailing content: a glass search capsule, a circular action, or both.
  * @param content Navigation capsule, excluding outer margins and system bar insets.
  */
 @Composable
@@ -90,7 +93,9 @@ internal fun GlassNavigationBarLayout(
         }
         val bar = measurables[0].measure(
             constraints.copy(
-                minWidth = (constraints.minWidth - actionWidth - gap).coerceAtLeast(0),
+                // The row is usually measured with fillMaxWidth (minWidth == budget); the capsule
+                // must still be allowed to hug its natural width instead of being stretched.
+                minWidth = 0,
                 maxWidth = if (constraints.hasBoundedWidth) {
                     (constraints.maxWidth - actionWidth - gap).coerceAtLeast(0)
                 } else {
@@ -102,9 +107,12 @@ internal fun GlassNavigationBarLayout(
         val width = constraints.constrainWidth(groupWidth)
         val height = constraints.constrainHeight(maxOf(bar.height, action?.height ?: 0))
         layout(width, height) {
-            val start = (width - groupWidth) / 2
-            bar.placeRelative(start, (height - bar.height) / 2)
-            action?.placeRelative(start + bar.width + gap + (actionWidth - action.width) / 2, (height - action.height) / 2)
+            // Capsule hugs the leading edge; trailing content hugs the trailing edge.
+            bar.placeRelative(0, (height - bar.height) / 2)
+            action?.placeRelative(
+                width - actionWidth + (actionWidth - action.width) / 2,
+                (height - action.height) / 2,
+            )
         }
     }
 }

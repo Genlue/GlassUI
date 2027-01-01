@@ -56,11 +56,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -105,10 +108,9 @@ fun GlassGroupBox(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(LiquidGlassTokens.inputFill(isDark))
+            .glassBackgroundFill(shape, LiquidGlassTokens.cardBackground(isDark))
             .border(0.6.dp, LiquidGlassTokens.cardBorder(isDark), shape)
-            .padding(14.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -118,7 +120,7 @@ fun GlassGroupBox(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (icon != null) icon(GlassTheme.colorScheme.primary)
-                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                Text(label, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ink)
             }
             trailing?.invoke()
         }
@@ -166,12 +168,13 @@ fun GlassToolbarOverflowMenu(
     menuBackdrop: Backdrop? = backdrop,
     actions: List<GlassContextMenuItem> = emptyList(),
     pinnedTailCount: Int = 0,
-    actionSize: Dp = 44.dp,
+    actionSize: Dp = GlassIconSize.TouchTarget,
     actionSpacing: Dp = 6.dp,
     trigger: (@Composable (open: () -> Unit) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    var triggerBounds by remember { mutableStateOf<Rect?>(null) }
+    val isDark = isGlassDarkTheme()
     val ink = LiquidGlassTokens.primaryInk(isDark)
     BoxWithConstraints(modifier = modifier) {
         val gapPx = with(LocalDensity.current) { actionSpacing.toPx() }
@@ -233,25 +236,29 @@ fun GlassToolbarOverflowMenu(
                         imageVector = item.icon ?: GlassIcons.Symbol.More.toImageVector(),
                         contentDescription = null,
                         tint = if (item.enabled) ink else ink.copy(alpha = 0.38f),
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(GlassIconSize.Toolbar),
                     )
                 }
             }
             if (showOverflow) {
-                if (trigger != null) {
-                    Box(modifier = Modifier.size(actionSize), contentAlignment = Alignment.Center) {
-                        trigger { expanded = true }
-                    }
-                } else {
-                    // Use the same GlassIconButton as every other chrome action so the overflow trigger
-                    // shares its press spring, edge, refraction and accessible click node.
-                    GlassIconButton(
-                        onClick = { expanded = !expanded },
-                        backdrop = backdrop,
-                        contentDescription = "More",
-                        size = actionSize,
-                    ) {
-                        GlassSymbols.More(color = ink, size = 18.dp)
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        if (coords.isAttached) triggerBounds = coords.boundsInWindow()
+                    },
+                ) {
+                    if (trigger != null) {
+                        Box(modifier = Modifier.size(actionSize), contentAlignment = Alignment.Center) {
+                            trigger { expanded = true }
+                        }
+                    } else {
+                        GlassIconButton(
+                            onClick = { expanded = !expanded },
+                            backdrop = backdrop,
+                            contentDescription = "More",
+                            size = actionSize,
+                        ) {
+                            GlassSymbols.More(color = ink, size = GlassIconSize.Toolbar)
+                        }
                     }
                 }
             }
@@ -261,6 +268,7 @@ fun GlassToolbarOverflowMenu(
             items = overflowItems,
             onDismissRequest = { expanded = false },
             backdrop = menuBackdrop,
+            anchorBoundsInWindow = triggerBounds,
         )
     }
 }
@@ -320,7 +328,7 @@ fun GlassScatterChart(
     color: Color = GlassTheme.colorScheme.primary,
     height: Dp = 100.dp,
 ) {
-    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = isGlassDarkTheme()
     Canvas(modifier = modifier.fillMaxWidth().height(height)) {
         val grid = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
         listOf(0.25f, 0.5f, 0.75f).forEach { f ->
@@ -340,9 +348,9 @@ fun GlassScatterChart(
  */
 @Composable
 fun GlassScrollEdgeBar(
-    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    blurRadius: Float = 20f,
+    backdrop: Backdrop? = LocalGlassSceneBackdrop.current,
+    blurRadius: Float = 28f,
     content: @Composable () -> Unit,
 ) {
     val isDark = isGlassDarkTheme()

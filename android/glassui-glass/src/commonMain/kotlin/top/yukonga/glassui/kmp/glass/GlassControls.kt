@@ -619,7 +619,7 @@ fun GlassSegmentedPicker(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
-    height: Dp = 36.dp,
+    height: Dp = 40.dp,
     accentColor: Color = GlassTheme.colorScheme.primary,
 ) {
     if (options.isEmpty()) return
@@ -638,8 +638,7 @@ fun GlassSegmentedPicker(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(CircleShape)
-            .background(LiquidGlassTokens.segmentedTrack(isDark))
+            .glassBackgroundFill(CircleShape, LiquidGlassTokens.segmentedTrack(isDark))
             .padding(inset)
             .pointerInput(options.size) {
                 awaitEachGesture {
@@ -695,6 +694,9 @@ fun GlassSegmentedPicker(
         Row(Modifier.matchParentSize()) {
             options.forEachIndexed { idx, label ->
                 val selected = idx == safeIndex
+                val segInteraction = remember { MutableInteractionSource() }
+                val segPress by rememberGlassPressProgress(segInteraction)
+                val segScale = 1f + 0.04f * segPress
                 val textColor by animateColorAsState(
                     targetValue = when {
                         selected -> LiquidGlassTokens.primaryInk(isDark)
@@ -707,9 +709,13 @@ fun GlassSegmentedPicker(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = segScale
+                            scaleY = segScale
+                        }
                         .clip(CircleShape)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = segInteraction,
                             indication = null,
                             onClick = { onSelect(idx) },
                         ),
@@ -717,8 +723,8 @@ fun GlassSegmentedPicker(
                 ) {
                     Text(
                         text = label,
-                        fontSize = 13.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontSize = 15.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = textColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -763,14 +769,15 @@ fun GlassLabel(
         Column {
             Text(
                 text = title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = LiquidGlassTokens.primaryInk(isDark),
             )
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
                     color = LiquidGlassTokens.secondaryInk(isDark),
                 )
             }
@@ -788,34 +795,46 @@ fun GlassLabeledContent(
     value: String? = null,
     content: (@Composable () -> Unit)? = null,
 ) {
-    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = isGlassDarkTheme()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             text = label,
-            fontSize = 14.sp,
-            color = if (isDark) Color(0xFFF2F2F7) else Color(0xFF1C1C1E),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Medium,
+            color = LiquidGlassTokens.primaryInk(isDark),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
         if (content != null) {
-            content()
+            Box(contentAlignment = Alignment.CenterEnd) {
+                content()
+            }
         } else if (value != null) {
             Text(
                 text = value,
-                fontSize = 14.sp,
-                color = if (isDark) Color.White.copy(alpha = 0.58f) else Color.Black.copy(alpha = 0.52f),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = LiquidGlassTokens.secondaryInk(isDark),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
 /**
- * Solid readable grouped section card mirroring iOS `Form { Section { ... } }`
- * (follows Apple HIG: content stays solid/readable beneath liquid glass chrome).
+ * Solid readable grouped section card mirroring iOS `Form { Section { ... } }`.
+ *
+ * Design language (SwiftUI 27): embedded content panels stay **solid** — opaque card background
+ * (`#FFFFFF` / `#1B1C20`) plus a hairline outline — and never sample the backdrop. Glass is
+ * reserved for floating chrome (top bar, navigation) and overlays.
  */
 @Composable
 fun GlassFormSection(
@@ -825,7 +844,7 @@ fun GlassFormSection(
     cornerRadius: Dp = LiquidGlassTokens.CardCornerRadius,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = isGlassDarkTheme()
     val shape = remember(cornerRadius) {
         LiquidSquircleShape(CornerSize(cornerRadius), LiquidGlassTokens.CornerSmoothing)
     }
@@ -833,26 +852,27 @@ fun GlassFormSection(
         if (!title.isNullOrEmpty()) {
             Text(
                 text = title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = LiquidGlassTokens.secondaryInk(isDark),
-                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
+                style = GlassType.SectionHeader,
+                color = LiquidGlassTokens.primaryInk(isDark),
+                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
             )
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(LiquidGlassTokens.cardBackground(isDark))
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                // Background-only rounding: children (list rows, buttons, toggles) keep their
+                // press swell, lens refraction and shadows even at the card's edges.
+                .glassBackgroundFill(shape, LiquidGlassTokens.cardBackground(isDark))
+                .border(0.6.dp, LiquidGlassTokens.cardBorder(isDark), shape)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             content = content,
         )
         if (!footer.isNullOrEmpty()) {
             Text(
                 text = footer,
-                fontSize = 12.sp,
+                style = GlassType.Footnote,
                 color = LiquidGlassTokens.secondaryInk(isDark),
-                modifier = Modifier.padding(start = 16.dp, top = 6.dp),
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp),
             )
         }
     }

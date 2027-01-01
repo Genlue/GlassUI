@@ -19,7 +19,7 @@
 //! uses the `GlassSurfaceRole::Sidebar` material (drawn with [`glass_ui::GlassSidebar`] on
 //! the page layer: opaque macOS sidebar surface, or a high-concentration veil over the
 //! live-liquid lens when the host drives [`glass_ui::SidebarLiquid`]). It has no corner
-//! radius, no outer margin and no floating shadow — unlike `panel(..).role(Sidebar)`, which
+//! radius, no outer margin and no floating shadow — unlike `glass_panel(..).role(Sidebar)`, which
 //! remains the right tool for floating cards / popovers.
 //!
 //! All geometry helpers in this module are pure functions (no GPU) so hosts, tests and the

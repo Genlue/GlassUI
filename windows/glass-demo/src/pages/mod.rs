@@ -65,33 +65,14 @@ pub fn tone_color(tone: u8) -> ColorF {
     }
 }
 
-/// detail 标题栏的前导缩进：侧栏折叠后交通灯 + 切换胶囊移到窗口左上角（x ≤ 124dp），
-/// 标题要让开它们。`Cx::sidebar_collapsed()` 在切换时自动重跑 `body`。
-pub fn chrome_inset(cx: &Cx) -> f32 {
-    if cx.sidebar_collapsed() {
-        124.0
-    } else {
-        0.0
-    }
-}
-
 // =====================================================================================
 // 共享布局助手
 // =====================================================================================
 
-/// 每页顶部的 52dp 标题栏（与侧栏顶部交通灯 / 切换胶囊同一条中心线）。
-/// `right` 里的元素靠右排布。
-pub fn titlebar(cx: &Cx, title: &str, right: Vec<Element>) -> Element {
-    let mut kids = vec![
-        // 6dp + hstack padding 10dp = 与内容区一致的 16dp 左内边距；折叠时让开窗口左上角 chrome。
-        rectangle().width(6.0 + chrome_inset(cx)).height(1.0),
-        text(title.to_string()).font_size(16.0).font_weight(FontWeight::SemiBold),
-    ];
-    if !right.is_empty() {
-        kids.push(spacer());
-        kids.extend(right);
-    }
-    hstack(kids).height(52.0).padding(10.0).align(Align::Center).spacing(8.0)
+/// 每页顶部的 56dp SwiftUI 27 顶栏：**大号粗体标题水平居中**，左右为对称槽位。
+/// `right` 里的元素靠右排布；标题居中在 detail 区域（不随右侧控件宽度漂移）。
+pub fn titlebar(_cx: &Cx, title: &str, right: Vec<Element>) -> Element {
+    top_bar(title, vec![], right)
 }
 
 /// 可滚动 detail：标题栏 + 占满剩余高度的 `scroll_view`（内容超出一屏时出现右侧可拖 thumb）。
@@ -100,33 +81,47 @@ pub fn page_scroll(titlebar: Element, key: &str, content: Element) -> Element {
     vstack(vec![titlebar, body]).spacing(0.0).flex(1.0)
 }
 
-/// 页面大标题 + 副标题（`show_subtitle == false` 时隐藏副标题）+ 右侧徽标 / 按钮。
+/// 页面大标题（34dp Bold，SwiftUI 27 large title）+ 副标题（17dp Medium）+ 右侧徽标 / 按钮。
 pub fn page_header(dark: bool, show_subtitle: bool, title: &str, subtitle: &str, right: Vec<Element>) -> Element {
-    let mut left = vec![text(title.to_string()).font_size(22.0).font_weight(FontWeight::Bold)];
+    let mut left = vec![text(title.to_string()).font_size(TypeScale::LARGE_TITLE_DP).font_weight(FontWeight::Bold)];
     if show_subtitle {
-        left.push(text(subtitle.to_string()).font_size(11.5).fg(muted(dark)).wrap(true));
+        left.push(text(subtitle.to_string()).font_size(TypeScale::SUBHEADLINE_DP).font_weight(FontWeight::Medium).fg(muted(dark)).wrap(true));
     }
     let mut kids = vec![vstack(left).spacing(2.0).flex(1.0)];
     kids.extend(right);
     hstack(kids).spacing(12.0).align(Align::Center)
 }
 
-/// 组件库 / 材质页的分节玻璃面板：编号 + 标题 + 说明 + 分隔线 + 子控件。
+/// 组件库 / 材质页的分节**纯色**卡片：编号 + 20dp Bold 标题 + 说明 + 分隔线 + 子控件。
 pub fn section_panel(dark: bool, code: &str, title: &str, desc: &str, radius: f32, children: Vec<Element>) -> Element {
     let mut col = vec![
-        hstack(vec![text(code.to_string()).font_size(10.5).font_weight(FontWeight::Bold).fg(ACCENT), text(title.to_string()).font_size(14.5).font_weight(FontWeight::SemiBold), spacer()])
+        hstack(vec![
+            text(code.to_string()).font_size(TypeScale::CAPTION_DP).font_weight(FontWeight::Black).fg(ACCENT),
+            text(title.to_string()).font_size(TypeScale::HEADLINE_DP).font_weight(FontWeight::Bold),
+            spacer(),
+        ])
             .spacing(8.0)
             .align(Align::Center),
-        text(desc.to_string()).font_size(10.8).fg(muted(dark)).wrap(true),
+        text(desc.to_string()).font_size(TypeScale::CAPTION_DP + 1.0).font_weight(FontWeight::Medium).fg(muted(dark)).wrap(true),
         divider(),
     ];
     col.extend(children);
-    panel(vstack(col).spacing(10.0)).key(format!("section-{code}")).radius(radius).padding(15.0)
+    card(vstack(col).spacing(10.0)).key(format!("section-{code}")).radius(radius).padding(15.0)
 }
 
 /// 左侧「标题 + 说明」两行、右侧任意控件的设置行。
 pub fn labeled_row(dark: bool, title: &str, hint: &str, control: Element) -> Element {
-    hstack(vec![vstack(vec![text(title.to_string()).font_size(12.5), text(hint.to_string()).font_size(10.5).fg(muted(dark)).wrap(true)]).spacing(1.0).flex(1.0), control]).spacing(12.0).align(Align::Center)
+    hstack(vec![
+        vstack(vec![
+            text(title.to_string()).font_size(TypeScale::SUBHEADLINE_DP).font_weight(FontWeight::SemiBold),
+            text(hint.to_string()).font_size(TypeScale::CAPTION_DP).font_weight(FontWeight::Medium).fg(muted(dark)).wrap(true),
+        ])
+        .spacing(2.0)
+        .flex(1.0),
+        control,
+    ])
+    .spacing(12.0)
+    .align(Align::Center)
 }
 
 // =====================================================================================
@@ -206,8 +201,8 @@ pub fn with_overlays(root: Element, app: &DemoApp, dark: bool) -> Element {
             let validity = data::validate_invite(&name_text, &email_text);
             let can_send = validity.is_ok();
             let hint = match validity {
-                Ok(()) => text("✓ 校验通过：名称与邮箱都有效，可以发送邀请").font_size(11.0).fg(GREEN),
-                Err(reason) => text(format!("• {reason}（输入有效前「发送邀请」保持禁用）")).font_size(11.0).fg(AMBER),
+                Ok(()) => text("✓ 校验通过：名称与邮箱都有效，可以发送邀请").font_size(13.0).fg(GREEN),
+                Err(reason) => text(format!("• {reason}（输入有效前「发送邀请」保持禁用）")).font_size(13.0).fg(AMBER),
             };
             let cancel = button("取消").key("sheet-cancel").on_click({
                 let open = open.clone();
@@ -234,26 +229,26 @@ pub fn with_overlays(root: Element, app: &DemoApp, dark: bool) -> Element {
                     cx.toast_with(format!("已向 {e} 发送邀请"), ToastOptions::new().kind(ToastKind::Success));
                 }
             });
-            panel(
+            glass_panel(
                 vstack(vec![
                     hstack(vec![
-                        icon(Icon::Mail).icon_size(18.0).fg(ACCENT),
-                        text("新建邀请").font_size(16.0).font_weight(FontWeight::SemiBold),
+                        icon(Icon::Mail).icon_size(24.0).fg(ACCENT),
+                        text("新建邀请").font_size(22.0).font_weight(FontWeight::SemiBold),
                         spacer(),
-                        icon_button(Icon::Close).icon_size(11.0).radius(12.0).key("sheet-x").on_click({
+                        icon_button(Icon::Close).icon_size(16.0).radius(12.0).key("sheet-x").on_click({
                             let open = open.clone();
                             move || open.set(false)
                         }),
                     ])
                     .spacing(8.0)
                     .align(Align::Center),
-                    text("Sheet 模态表单：全视口 scrim 阻断底层、Esc 关闭、Tab 只在表单内循环；确认后会在「概览 → 最近活动」顶部新增一条记录。").font_size(11.0).fg(muted_c).wrap(true),
-                    text("名称").font_size(11.0).font_weight(FontWeight::Medium).fg(muted_c),
+                    text("Sheet 模态表单：全视口 scrim 阻断底层、Esc 关闭、Tab 只在表单内循环；确认后会在「概览 → 最近活动」顶部新增一条记录。").font_size(13.0).fg(muted_c).wrap(true),
+                    text("名称").font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c),
                     text_field(name.clone()).key("sheet-name").placeholder("例如：林小满").focused(true),
-                    text("邮箱").font_size(11.0).font_weight(FontWeight::Medium).fg(muted_c),
+                    text("邮箱").font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c),
                     text_field(email.clone()).key("sheet-email").placeholder("name@example.com"),
                     hint,
-                    hstack(vec![text("Enter 提交 · Esc 关闭").font_size(10.5).fg(muted_c), spacer(), cancel, send]).spacing(8.0).align(Align::Center),
+                    hstack(vec![text("Enter 提交 · Esc 关闭").font_size(13.0).fg(muted_c), spacer(), cancel, send]).spacing(8.0).align(Align::Center),
                 ])
                 .spacing(10.0),
             )

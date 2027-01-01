@@ -90,13 +90,13 @@ fun GlassBadge(
         modifier = modifier
             .clip(CircleShape)
             .background(LiquidGlassTokens.badgeBackground(color, isDark))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 9.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
             color = color,
         )
     }
@@ -113,14 +113,13 @@ fun GlassSectionHeader(
     Column(modifier = modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Text(
             text = title,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = GlassType.SectionHeader,
             color = LiquidGlassTokens.primaryInk(isDark),
         )
         if (!subtitle.isNullOrEmpty()) {
             Text(
                 text = subtitle,
-                fontSize = 12.sp,
+                style = GlassType.Footnote,
                 color = LiquidGlassTokens.secondaryInk(isDark),
             )
         }
@@ -145,15 +144,14 @@ fun GlassEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(LiquidGlassTokens.cardBackground(isDark))
+            .glassBackgroundFill(shape, LiquidGlassTokens.cardBackground(isDark))
             .border(0.8.dp, LiquidGlassTokens.cardBorder(isDark), shape)
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        Text(description, fontSize = 13.sp, color = LiquidGlassTokens.secondaryInk(isDark), textAlign = TextAlign.Center)
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(description, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = LiquidGlassTokens.secondaryInk(isDark), textAlign = TextAlign.Center)
         if (actionText != null && onAction != null) {
             Spacer(Modifier.height(14.dp))
             GlassButton(text = actionText, onClick = onAction, style = GlassButtonStyle.GlassProminent, backdrop = backdrop)
@@ -195,7 +193,7 @@ fun GlassBarChart(
     ruleMarkValue: Float? = null,
 ) {
     val maxV = (values.maxOrNull() ?: 1f).coerceAtLeast(ruleMarkValue ?: 0f).coerceAtLeast(1e-4f)
-    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = isGlassDarkTheme()
     var selectedIdx by remember { mutableIntStateOf(-1) }
     Column(modifier = modifier.fillMaxWidth()) {
         if (selectedIdx in values.indices) {
@@ -345,7 +343,7 @@ fun GlassDonutChart(
     centerLabel: String = "",
 ) {
     val total = segments.sumOf { it.first.toDouble() }.toFloat().coerceAtLeast(1e-4f)
-    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = isGlassDarkTheme()
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size - 10.dp)) {
             val sw = 12.dp.toPx()
@@ -401,7 +399,7 @@ fun GlassSwipeRow(
                     }
                     .padding(horizontal = 20.dp, vertical = 14.dp),
             ) {
-                Text(leadingActionLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = leadingInk)
+                Text(leadingActionLabel, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = leadingInk)
             }
         }
         val trailingInk = if (actionColor.luminance() > 0.58f) Color(0xFF111111) else Color.White
@@ -415,14 +413,13 @@ fun GlassSwipeRow(
                 }
                 .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
-            Text(actionLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = trailingInk)
+            Text(actionLabel, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = trailingInk)
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(animX.roundToInt(), 0) }
-                .clip(shape)
-                .background(LiquidGlassTokens.cardBackground(isDark))
+                .glassBackgroundFill(shape, LiquidGlassTokens.cardBackground(isDark))
                 .border(0.6.dp, LiquidGlassTokens.cardBorder(isDark), shape)
                 .semantics { stateDescription = if (offsetX != 0f) "Revealed" else "Hidden" }
                 .pointerInput(hasLeading) {
@@ -443,9 +440,9 @@ fun GlassSwipeRow(
                 }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = LiquidGlassTokens.primaryInk(isDark))
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = LiquidGlassTokens.primaryInk(isDark))
             if (!subtitle.isNullOrEmpty()) {
-                Text(subtitle, fontSize = 12.sp, color = LiquidGlassTokens.secondaryInk(isDark))
+                Text(subtitle, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = LiquidGlassTokens.secondaryInk(isDark))
             }
         }
     }
@@ -460,7 +457,7 @@ fun GlassReorderList(
     onMove: (from: Int, to: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = isGlassDarkTheme()
     val ink = if (isDark) Color(0xFFF5F5F7) else Color(0xFF141414)
     val shape = LiquidSquircleShape(CornerSize(14.dp), LiquidGlassTokens.CornerSmoothing)
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -468,8 +465,7 @@ fun GlassReorderList(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(shape)
-                    .background(LiquidGlassTokens.cardBackground(isDark))
+                    .glassBackgroundFill(shape, LiquidGlassTokens.cardBackground(isDark))
                 .border(0.6.dp, LiquidGlassTokens.cardBorder(isDark), shape)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -478,12 +474,12 @@ fun GlassReorderList(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     GlassSymbols.DragHandle(color = ink.copy(alpha = 0.42f))
                     Spacer(Modifier.width(10.dp))
-                    Text(label, fontSize = 14.sp, color = ink)
+                    Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = ink)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .semantics { contentDescription = "Move up" }
                             .clickable(enabled = idx > 0) { onMove(idx, idx - 1) },
@@ -495,7 +491,7 @@ fun GlassReorderList(
                     }
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .semantics { contentDescription = "Move down" }
                             .clickable(enabled = idx < items.lastIndex) { onMove(idx, idx + 1) },
@@ -520,7 +516,7 @@ fun GlassDropZone(
     highlighted: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
-    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = isGlassDarkTheme()
     val accent = GlassTheme.colorScheme.primary
     val borderColor = if (highlighted) {
         accent
@@ -546,8 +542,8 @@ fun GlassDropZone(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = if (highlighted) {
                     accent
                 } else if (isDark) {
@@ -556,7 +552,7 @@ fun GlassDropZone(
                     Color(0xFF141414)
                 },
             )
-            Text(subtitle, fontSize = 11.sp, color = if (isDark) Color.White.copy(alpha = 0.52f) else Color.Black.copy(alpha = 0.48f))
+            Text(subtitle, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (isDark) Color.White.copy(alpha = 0.52f) else Color.Black.copy(alpha = 0.48f))
         }
     }
 }

@@ -130,7 +130,7 @@ private val SearchModeEasing: Easing = run {
 /** Default values for [GlassSearchOverlay]. */
 object GlassSearchOverlayDefaults {
     val BarHeight = 44.dp
-    val HorizontalPadding = GlassTopAppBarDefaults.HorizontalPadding
+    val HorizontalPadding = GlassChromeDefaults.HorizontalPadding
     val VerticalPadding = 4.dp
     val ProgressiveBlurOverhang = 24.dp
 

@@ -366,7 +366,7 @@ cbuffer GlassLensCB : register(b0) {{
     float4 appleEdge0;  // density, edge_alpha, key_threshold, is_dark
     float4 appleEdge1;  // highlight_scale, ring_scale, color_bias (-0.3 * edge_bias_scale), clear_fraction
     float4 appleEdge2;  // rim_scale, highlight_angle, enabled, use_smooth_optics
-    float4 opacity;     // overall_opacity (0..1), pad, pad, pad
+    float4 opacity;     // overall_opacity (0..1), force_circle (0/1), pad, pad
 }};
 {SDF_HELPERS}
 {NATIVE_GLASS_FIELD_HLSL}{SMOOTH_OPTICS_HELPERS}
@@ -381,10 +381,13 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
     float2 centeredCoord = (px - rect.xy) - halfSize;
     float radius = min(radiusAt(centeredCoord, cornerRadii), min(halfSize.x, halfSize.y));
 
-    bool useApple = appleEdge2.z > 0.5;
-    float3 field = useApple
-        ? nativeGlassRoundedField(centeredCoord, halfSize, float2(radius, radius), 0.0)
-        : float3(sdLiquidSquircle(centeredCoord, halfSize, radius, -1.0), gradSdRoundedRect(centeredCoord, halfSize, radius));
+    bool forceCircle = opacity.y > 0.5;
+    bool useApple = appleEdge2.z > 0.5 && !forceCircle;
+    float3 field = forceCircle
+        ? float3(sdRoundedRect(centeredCoord, halfSize, radius), gradSdRoundedRect(centeredCoord, halfSize, radius))
+        : (useApple
+            ? nativeGlassRoundedField(centeredCoord, halfSize, float2(radius, radius), 0.0)
+            : float3(sdLiquidSquircle(centeredCoord, halfSize, radius, -1.0), gradSdRoundedRect(centeredCoord, halfSize, radius)));
     float sd = field.x;
     float mask = useApple
         ? nativeGlassShapeCoverage(field, 1.0)

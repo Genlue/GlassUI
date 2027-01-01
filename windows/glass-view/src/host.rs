@@ -7,7 +7,9 @@
 //! glass_view::host::launch::<MyApp>(Default::default());
 //! ```
 //! CLI: `--shot <png>`, `--dark`, `--size WxH` (dp), and scripted input steps replayed in
-//! command-line order: `--click x,y` (dp), `--type <text>`, `--key <combo>` (`Esc`, `Tab`,
+//! command-line order: `--click x,y` (dp), `--press x,y` (dp, pointer held down — pins the
+//! press swell of the control under the point for the capture), `--dblclick x,y`,
+//! `--drag x1,y1,x2,y2`, `--type <text>`, `--key <combo>` (`Esc`, `Tab`,
 //! `Shift+Tab`, `Enter`, `Ctrl+Enter`, `Ctrl+A`, `Backspace`, ...), `--wheel x,y,delta`.
 //! Springs are settled before and after every step, so a step can target a node that a
 //! previous step just revealed (e.g. open a menu, then click an item). `GLASS_VIEW_DUMP=1`
@@ -88,11 +90,16 @@ impl Default for AppOptions {
     }
 }
 
-/// One scripted input step (`--click / --type / --key / --wheel`), replayed in CLI order
-/// with the springs settled between steps before the final `--shot` capture.
+/// One scripted input step (`--click / --press / --type / --key / --wheel`), replayed in CLI
+/// order with the springs settled between steps before the final `--shot` capture.
 #[derive(Debug, Clone)]
 enum ScriptStep {
     Click(f32, f32),
+    /// Pointer-down without release at `(x, y)` (`--press x,y`): holds the press feedback
+    /// (scale-up swell + tint) of the control under the point so a `--shot` captures the
+    /// pressed state. Used to verify that press swell and shadows are not clipped at
+    /// container edges (see `glass-view-clip`).
+    Press(f32, f32),
     /// Double-click at `(x, y)` (`--dblclick x,y`).
     DblClick(f32, f32),
     /// Press at `(x1, y1)`, drag through `(x2, y2)` in steps, release (`--drag x1,y1,x2,y2`).
@@ -182,6 +189,14 @@ fn parse_cli(args: &[String]) -> Cli {
                 if let Some((x, y)) = args[i + 1].split_once(',') {
                     if let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) {
                         cli.steps.push(ScriptStep::Click(x, y));
+                    }
+                }
+                i += 1;
+            }
+            "--press" if i + 1 < args.len() => {
+                if let Some((x, y)) = args[i + 1].split_once(',') {
+                    if let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) {
+                        cli.steps.push(ScriptStep::Press(x, y));
                     }
                 }
                 i += 1;
@@ -373,6 +388,13 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
                 h.runtime.use_engine_measure(&h.engine);
                 match step {
                     ScriptStep::Click(x, y) => h.runtime.click(*x, *y),
+                    ScriptStep::Press(x, y) => {
+                        let Host {
+                            engine, runtime, ..
+                        } = h;
+                        runtime.pointer_move_with_engine(engine, *x, *y);
+                        runtime.pointer_down_with_engine(engine, *x, *y);
+                    }
                     ScriptStep::DblClick(x, y) => {
                         h.runtime.click(*x, *y);
                         h.runtime.double_click(*x, *y);

@@ -30,10 +30,24 @@ internal fun BackdropEffectScope.liquidLensEffect(
     refractionAmountPx: Float,
     depthEffect: Boolean = false,
     chromaticAberration: Float = 0f,
+    blurRadiusPx: Float = 8f,
 ) {
     if (!isRuntimeShaderSupported() || refractionHeightPx <= 0f || refractionAmountPx <= 0f) return
     if (size.width <= 0f || size.height <= 0f) return
-    if (padding < refractionAmountPx) padding = refractionAmountPx
+    if (top.yukonga.glassui.kmp.blur.GlassDebug.on("nolens") || top.yukonga.glassui.kmp.blur.GlassDebug.on("noshader")) return
+    if (top.yukonga.glassui.kmp.blur.GlassDebug.on("log")) {
+        println("GlassUI-DBG lens size=$size density=$density pad=${padding} downscale=$downscaleFactor refrH=$refractionHeightPx refrA=$refractionAmountPx origin=$backdropTextureOrigin")
+    }
+    // Prevent low-clarity / low-blur surfaces from violently displacing sharp underlying text into slices.
+    val opticalCap = if (depthEffect && chromaticAberration > 0.01f) {
+        refractionAmountPx
+    } else {
+        val blurFactor = (blurRadiusPx / (6f * density)).coerceIn(0f, 1f)
+        val maxClearPx = (3.5f + 6.5f * blurFactor) * density
+        minOf(refractionAmountPx, maxClearPx)
+    }
+    if (opticalCap <= 0.1f) return
+    if (padding < opticalCap) padding = opticalCap
     val cornerShape = shape as? CornerBasedShape ?: return
     val maxRadius = size.minDimension * 0.5f
     val isLtr = layoutDirection == LayoutDirection.Ltr
@@ -55,7 +69,7 @@ internal fun BackdropEffectScope.liquidLensEffect(
         setFloatUniform("offset", -origin.x, -origin.y)
         setFloatUniform("cornerRadii", FloatArray(4) { radii[it].fastCoerceAtMost(maxRadius) / sf })
         setFloatUniform("refractionHeight", refractionHeightPx / sf)
-        setFloatUniform("refractionAmount", -refractionAmountPx / sf)
+        setFloatUniform("refractionAmount", -opticalCap / sf)
         setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
         if (dispersion) {
             setFloatUniform("chromaticAberration", chromaticAberration)
@@ -71,10 +85,11 @@ internal fun BackdropEffectScope.appleGlassEdgeEffect(
     isDark: Boolean,
     edgeAlpha: Float = 1f,
     clarity: Float = 0.5f,
-    useAppleFace: Boolean = false,
+    tintColor: Color = Color.Unspecified,
 ) {
     if (!isRuntimeShaderSupported() || edgeAlpha <= 0.001f) return
     if (size.width <= 0f || size.height <= 0f) return
+    if (top.yukonga.glassui.kmp.blur.GlassDebug.on("noedge") || top.yukonga.glassui.kmp.blur.GlassDebug.on("noshader")) return
     val cornerShape = shape as? CornerBasedShape
     val maxRadius = size.minDimension * 0.5f
     val isLtr = layoutDirection == LayoutDirection.Ltr
@@ -102,21 +117,10 @@ internal fun BackdropEffectScope.appleGlassEdgeEffect(
         setFloatUniform("edgeAlpha", edgeAlpha.coerceIn(0f, 1f))
         setFloatUniform("isDarkMode", if (isDark) 1f else 0f)
         setFloatUniform("clarity", clarity.coerceIn(0f, 1f))
-        setFloatUniform("useAppleFace", if (useAppleFace) 1f else 0f)
-    }
-}
-
-/**
- * Sources a translucent tint veil over the processed backdrop inside the effect chain
- * (premultiplied `SrcOver`), so the veil stays beneath the composable's content.
- */
-internal fun BackdropEffectScope.liquidTintEffect(color: Color) {
-    if (!isRuntimeShaderSupported() || color.alpha <= 0.001f) return
-    runtimeShaderEffect(
-        key = LiquidTabShaders.TINT_OVERLAY_SHADER_KEY,
-        shaderString = LiquidTabShaders.TINT_OVERLAY_SHADER,
-        uniformShaderName = "content",
-    ) {
-        setFloatUniform("tintColor", color.red, color.green, color.blue, color.alpha.coerceIn(0f, 1f))
+        if (tintColor != Color.Unspecified) {
+            setFloatUniform("tintColor", tintColor.red, tintColor.green, tintColor.blue, tintColor.alpha.coerceIn(0f, 1f))
+        } else {
+            setFloatUniform("tintColor", 0f, 0f, 0f, 0f)
+        }
     }
 }

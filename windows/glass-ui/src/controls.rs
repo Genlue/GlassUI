@@ -6,7 +6,8 @@
 use glass_core::{ColorF, Rect};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+    DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+    DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
     DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING,
 };
 
@@ -334,11 +335,11 @@ impl GlassSegmentedPicker {
                 engine,
                 label,
                 sr,
-                11.5,
+                glass_core::TypeScale::CALLOUT_DP,
                 if sel {
-                    DWRITE_FONT_WEIGHT_SEMI_BOLD
+                    DWRITE_FONT_WEIGHT_BOLD
                 } else {
-                    DWRITE_FONT_WEIGHT_MEDIUM
+                    DWRITE_FONT_WEIGHT_SEMI_BOLD
                 },
                 if sel {
                     ctx.txt_primary()

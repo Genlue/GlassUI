@@ -11,7 +11,7 @@
 - `RuntimeShader` / `RenderEffect`：Android AGSL 与 Skiko SkSL 的 expect/actual 抽象。
 - `RuntimeShaderCache` / `LocalRuntimeShaderCache` / `DefaultRuntimeShaderCache`：编译一次缓存，图形资源重置时自动失效。
 - `MaterialAgsl`：共享 AGSL 片段。
-- `LiquidTabShaders`：内部 AppleGlass 着色器源码（vibrancy blur、SDF lens、7 频段色散、AppleGlass-17 边缘、金属融合、tint overlay、auto contrast）。
+- `LiquidTabShaders`：内部 AppleGlass 着色器源码（vibrancy blur、SDF lens、7 频段色散、AppleGlass-17 面色与边缘、金属融合、auto contrast）。所有玻璃表面都走唯一的 `agGlassFaceToneTinted` 面色：角色 tint（rgb + alpha）并入由 clarity 驱动的 AppleGlass veil，不再有独立的 tint overlay 通道。
 
 ## 光学定义
 

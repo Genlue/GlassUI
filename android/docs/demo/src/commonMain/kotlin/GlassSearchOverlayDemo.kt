@@ -39,7 +39,7 @@ import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.glass.GlassIconButton
 import top.yukonga.glassui.kmp.glass.GlassSearchOverlay
 import top.yukonga.glassui.kmp.glass.GlassSearchOverlayDefaults
-import top.yukonga.glassui.kmp.glass.GlassTopAppBar
+import top.yukonga.glassui.kmp.glass.GlassTopBar
 import top.yukonga.glassui.kmp.glass.glassSearchBarTransition
 import top.yukonga.glassui.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.glassui.kmp.icon.GlassIcons
@@ -108,19 +108,18 @@ fun GlassSearchOverlayDemo() {
                         containerColor = GlassTheme.colorScheme.surface,
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
                         topBar = {
-                            GlassTopAppBar(
+                            GlassTopBar(
                                 title = "GlassSearchOverlay",
-                                contentModifier = Modifier
+                                modifier = Modifier
                                     .glassSearchBarTransition(expanded) { 1f }
                                     .windowInsetsPadding(topInsets),
-                                defaultWindowInsetsPadding = false,
-                                isContentScrolled = pageListState.canScrollBackward,
                                 backdrop = backdrop,
-                                scrollBehavior = scrollBehavior,
-                                progressiveBlur = true,
-                                actions = {
+                                showDivider = pageListState.canScrollBackward,
+                                applyDefaultInsets = false,
+                                trailing = {
                                     GlassIconButton(
                                         onClick = { expanded = true },
+                                        backdrop = backdrop,
                                         contentDescription = "Search",
                                     ) {
                                         Icon(

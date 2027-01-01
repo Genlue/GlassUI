@@ -37,12 +37,11 @@ fun GlassTextFieldDemo() {
         ) {
             GlassTextField(
                 state = usernameState,
-                label = "Username",
+                placeholder = "Username",
             )
             GlassTextField(
                 state = placeholderState,
-                label = "Input something...",
-                useLabelAsPlaceholder = true,
+                placeholder = "Input something...",
             )
         }
     }

@@ -75,55 +75,11 @@ data class GlassMenuItem(
     val leadingIcon: (@Composable () -> Unit)? = null,
 )
 
-/** A titled group of items rendered by [GlassDropdownField] / [GlassIconMenu]. */
+/** A titled group of items rendered by [GlassIconMenu]. */
 data class GlassMenuSection(
     val items: List<GlassMenuItem>,
     val title: String? = null,
 )
-
-/**
- * SwiftUI-style `Picker`/`Menu` row: a solid settings field that opens one floating AppleGlass
- * menu. The menu samples [backdrop] through [LiquidGlass.Overlay] + `ContextMenu` role.
- */
-@Deprecated(
-    message = "Overlaps with SwiftUI 27 menu-style picker. Prefer GlassPicker.",
-)
-@Composable
-fun GlassDropdownField(
-    title: String,
-    items: List<String>,
-    selectedIndex: Int,
-    onSelectedIndexChange: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
-    enabled: Boolean = true,
-    summary: String? = null,
-    leadingIcon: (@Composable () -> Unit)? = null,
-) {
-    val sections = remember(items) {
-        listOf(
-            GlassMenuSection(
-                items = items.mapIndexed { index, label ->
-                    GlassMenuItem(
-                        label = label,
-                        selected = index == selectedIndex,
-                        onClick = { onSelectedIndexChange(index) },
-                    )
-                },
-            ),
-        )
-    }
-    GlassDropdownRow(
-        title = title,
-        summary = summary,
-        value = items.getOrNull(selectedIndex).orEmpty(),
-        sections = sections,
-        modifier = modifier,
-        backdrop = backdrop,
-        enabled = enabled && items.isNotEmpty(),
-        leadingIcon = leadingIcon,
-    )
-}
 
 /** An icon-triggered floating glass menu (the mobile counterpart of SwiftUI `Menu`). */
 @Composable
@@ -143,65 +99,6 @@ fun GlassIconMenu(
         },
     ) {
         content(open)
-        GlassMenuPopup(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            sections = sections,
-            backdrop = backdrop,
-            onItemClick = { expanded = false },
-        )
-    }
-}
-
-@Composable
-private fun GlassDropdownRow(
-    title: String,
-    summary: String?,
-    value: String,
-    sections: List<GlassMenuSection>,
-    modifier: Modifier = Modifier,
-    backdrop: Backdrop?,
-    enabled: Boolean,
-    leadingIcon: (@Composable () -> Unit)?,
-) {
-    val isDark = isGlassDarkTheme()
-    val ink = LiquidGlassTokens.primaryInk(isDark)
-    val muted = LiquidGlassTokens.secondaryInk(isDark)
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics(mergeDescendants = true) {}
-                .clickable(enabled = enabled, role = Role.Button) { expanded = !expanded }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (leadingIcon != null) leadingIcon()
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontSize = 16.sp, color = if (enabled) ink else muted.copy(alpha = 0.55f))
-                if (!summary.isNullOrBlank()) {
-                    Text(summary, fontSize = 12.sp, color = muted, lineHeight = 16.sp)
-                }
-            }
-            if (value.isNotBlank()) {
-                Text(value, fontSize = 15.sp, color = muted, maxLines = 1)
-            }
-            val chevronRotation by animateFloatAsState(
-                targetValue = if (expanded) 180f else 0f,
-                animationSpec = GlassMotion.smooth(0.22f),
-                label = "glassDropdownChevron",
-            )
-            Icon(
-                painter = rememberSymbolPainter(GlassIcons.Symbol.ExpandMore1),
-                contentDescription = null,
-                tint = muted,
-                modifier = Modifier
-                    .size(18.dp)
-                    .graphicsLayer { rotationZ = chevronRotation },
-            )
-        }
         GlassMenuPopup(
             expanded = expanded,
             onDismissRequest = { expanded = false },
@@ -287,7 +184,7 @@ private fun GlassMenuPopup(
                     if (!section.title.isNullOrBlank()) {
                         Text(
                             text = section.title,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = LiquidGlassTokens.secondaryInk(isDark),
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                         )
@@ -321,7 +218,7 @@ private fun GlassMenuPopup(
                                 if (!item.supportingText.isNullOrBlank()) {
                                     Text(
                                         text = item.supportingText,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = LiquidGlassTokens.secondaryInk(isDark),
                                     )
                                 }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.glass.GlassChromeDefaults
 import top.yukonga.glassui.kmp.material.GlassShadow
 import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
@@ -27,6 +28,11 @@ internal data class GlassHeaderContext(
     val fill: Color,
     val shadow: GlassShadow?,
     val onButtonBackdropConsumerChange: ((Int) -> Unit)? = null,
+    /**
+     * Minimum blur floor inherited by every [GlassIconButton] / chrome control inside this header,
+     * so `clarity = 0` never drops the floating chrome to a razor-sharp unblurred lens.
+     */
+    val minBlurRadius: Dp = GlassChromeDefaults.MinLegibilityBlur,
 )
 
 internal val LocalGlassHeaderContext = compositionLocalOf<GlassHeaderContext?> { null }

@@ -7,6 +7,7 @@ use std::path::Path;
 use glass_core::{
     AppleGlassEdgeParams, AutoContrastCB, BloomStrokeCB, BlurCB, ColorF, GlassLensCB, GlassUnionCB,
     LiquidGlass, LiquidGlassTokens, Rect, ShadowCB, TopPyramidCB,
+    corner_radius_for_shape, corner_smoothing_for, is_square,
 };
 use windows::core::{Interface, Result, HSTRING};
 use windows::Win32::Foundation::HWND;
@@ -1606,17 +1607,16 @@ impl GlassEngine {
         }
         let s = self.dpi_scale;
         let r_px = rect_dp.scale(s);
-        let rad = (radius_dp * s).min(r_px.w.min(r_px.h) * 0.5);
+        // R8: a square shape is a perfect circle (radius = half side, no squircle smoothing),
+        // so its ambient shadow is a circular halo, never a rounded-square one.
+        let rad = corner_radius_for_shape(rect_dp, radius_dp) * s;
+        let rad = rad.min(r_px.w.min(r_px.h) * 0.5);
+        let smoothing = corner_smoothing_for(rect_dp);
         let cb = ShadowCB {
             rect: r_px.to_array(),
             corner_radii: [rad; 4],
             shadow: [blur_dp * s, 0.0, offset_y_dp * s, alpha.clamp(0.0, 1.0)],
-            viewport: [
-                self.width as f32,
-                self.height as f32,
-                LiquidGlassTokens::CORNER_SMOOTHING,
-                0.0,
-            ],
+            viewport: [self.width as f32, self.height as f32, smoothing, 0.0],
         };
         upload_cb(&self.d3d_ctx, &self.cb_shadow, &cb);
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
@@ -1683,8 +1683,15 @@ impl GlassEngine {
         for (i, (r, rad)) in shapes_dp.iter().take(4).enumerate() {
             let rp = r.scale(s);
             rects[i] = rp.to_array();
-            radii[i] = (rad * s).min(rp.w.min(rp.h) * 0.5).max(0.0);
+            // R8: square shapes resolve to a perfect circle; others clamp as before.
+            radii[i] = corner_radius_for_shape(*r, *rad) * s;
+            radii[i] = radii[i].min(rp.w.min(rp.h) * 0.5).max(0.0);
         }
+        // A fused group of one square shape is a circle: drop the continuous squircle there.
+        let union_smoothing = match shapes_dp.first() {
+            Some((r, _)) if count == 1 => corner_smoothing_for(*r),
+            _ => LiquidGlassTokens::CORNER_SMOOTHING,
+        };
 
         let highlight_alpha = if appears_active {
             op
@@ -1741,7 +1748,7 @@ impl GlassEngine {
             shadow_params: [
                 LiquidGlassTokens::SHADOW_BLUR_RADIUS_DP * s,
                 1.5 * s,
-                LiquidGlassTokens::CORNER_SMOOTHING,
+                union_smoothing,
                 (liq.dispersion / 100.0) * 0.65,
             ],
             apple_edge0: [
@@ -1854,6 +1861,12 @@ impl GlassEngine {
         let s = self.dpi_scale;
         let r_px = rect_dp.scale(s);
         let max_r = r_px.w.min(r_px.h) * 0.5;
+        // R8 shape rule: a square glass surface is a perfect circle — radius forced to half
+        // the side and the continuous squircle smoothing switched off, so the lens, tint,
+        // specular bloom stroke and shadow all follow an exact circular arc.
+        let circle = is_square(rect_dp);
+        let radius_dp = corner_radius_for_shape(rect_dp, radius_dp);
+        let smoothing = corner_smoothing_for(rect_dp);
         let rad = (radius_dp * s).min(max_r);
 
         let highlight_alpha = if appears_active {
@@ -1922,7 +1935,9 @@ impl GlassEngine {
                 if ae.enabled { 1.0 } else { 0.0 },
                 if self.use_smooth_optics { 1.0 } else { 0.0 },
             ],
-            opacity: [op, 0.0, 0.0, 0.0],
+            // `opacity.y` = 1.0 tells the lens pass to evaluate the exact circular SDF
+            // (square shapes) instead of the Apple continuous-corner / squircle field.
+            opacity: [op, if circle { 1.0 } else { 0.0 }, 0.0, 0.0],
         };
         upload_cb(&self.d3d_ctx, &self.cb_lens, &lens_cb);
 
@@ -1950,6 +1965,7 @@ impl GlassEngine {
                 glass.stroke_rotation_deg,
                 gravity,
                 (self.width as f32, self.height as f32),
+                smoothing,
             );
             upload_cb(&self.d3d_ctx, &self.cb_stroke, &stroke_cb);
             self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_additive);

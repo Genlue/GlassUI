@@ -148,20 +148,20 @@ fun GlassStepper(
     val canInc = value + step <= valueRange.last
     val anyPressed = (minusPressed && canDec) || (plusPressed && canInc)
 
-    // Matches Windows selectors.rs: capsule subtly compresses on press, active side shows
-    // pressVeil and its glyph micro-shrinks, and the counter rolls directionally.
+    // SwiftUI 27 press swell: capsule expands slightly on press, active glyph swells,
+    // and the counter rolls directionally before springing back to 1.0.
     val capsuleScale by animateFloatAsState(
-        targetValue = if (anyPressed) 0.955f else 1f,
+        targetValue = if (anyPressed) 1.045f else 1f,
         animationSpec = if (anyPressed) GlassMotion.controlPressDown() else GlassMotion.controlPressUp(),
         label = "stepperScale",
     )
     val minusIconScale by animateFloatAsState(
-        targetValue = if (minusPressed && canDec) 0.84f else 1f,
+        targetValue = if (minusPressed && canDec) 1.16f else 1f,
         animationSpec = if (minusPressed) GlassMotion.controlPressDown() else GlassMotion.controlPressUp(),
         label = "stepperMinusScale",
     )
     val plusIconScale by animateFloatAsState(
-        targetValue = if (plusPressed && canInc) 0.84f else 1f,
+        targetValue = if (plusPressed && canInc) 1.16f else 1f,
         animationSpec = if (plusPressed) GlassMotion.controlPressDown() else GlassMotion.controlPressUp(),
         label = "stepperPlusScale",
     )
@@ -222,7 +222,7 @@ fun GlassStepper(
         ) { v ->
             Text(
                 text = v.toString(),
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = ink,
                 textAlign = TextAlign.Center,
@@ -277,7 +277,7 @@ fun GlassPicker(
     val triggerInteraction = remember { MutableInteractionSource() }
     val triggerPressed by triggerInteraction.collectIsPressedAsState()
     val triggerScale by animateFloatAsState(
-        targetValue = if (triggerPressed) 0.955f else 1f,
+        targetValue = if (triggerPressed) 1.045f else 1f,
         animationSpec = if (triggerPressed) GlassMotion.controlPressDown() else GlassMotion.controlPressUp(),
         label = "pickerTriggerScale",
     )
@@ -332,7 +332,7 @@ fun GlassPicker(
                 transitionSpec = { fadeIn(GlassMotion.contentFadeIn()) togetherWith fadeOut(GlassMotion.contentFadeOut()) },
                 label = "pickerLabel",
             ) { label ->
-                Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = ink)
+                Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = ink)
             }
             Canvas(Modifier.size(11.dp).graphicsLayer { rotationZ = chevronRot * 0.1f }) {
                 val stroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -420,8 +420,7 @@ fun GlassPicker(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(rowHeightDp)
-                                        .clip(rowShape)
-                                        .background(rowBg)
+                                        .glassBackgroundFill(rowShape, rowBg)
                                         .clickable(
                                             interactionSource = rowInteraction,
                                             indication = null,
@@ -436,7 +435,7 @@ fun GlassPicker(
                                 ) {
                                     Text(
                                         text = opt,
-                                        fontSize = 14.sp,
+                                        fontSize = 16.sp,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                         color = rowFg,
                                     )
@@ -515,7 +514,7 @@ private fun GlassWheelColumn(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (label != null) {
-            Text(label, fontSize = 10.sp, color = muted, modifier = Modifier.padding(bottom = 2.dp))
+            Text(label, fontSize = 12.sp, color = muted, modifier = Modifier.padding(bottom = 2.dp))
         }
         Box(
             modifier = Modifier
@@ -669,7 +668,6 @@ fun GlassColorPicker(
         Color(0xFF8E8E93),
     ),
     labels: GlassColorPickerLabels = GlassColorPickerLabels(),
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var eyedropperMode by remember { mutableStateOf(false) }
@@ -728,32 +726,31 @@ fun GlassColorPicker(
                     .background(selectedColor)
                     .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape),
             )
-            Text(text = labels.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink)
-            Text(text = selectedColor.toGlassHex(), fontSize = 12.sp, color = muted, modifier = Modifier.weight(1f))
+            Text(text = labels.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1)
+            Text(text = selectedColor.toGlassHex(), fontSize = 13.sp, color = muted, maxLines = 1)
             val chevronRotation by animateFloatAsState(
                 targetValue = if (expanded) 180f else 0f,
                 animationSpec = GlassMotion.smooth(0.22f),
                 label = "colorPickerChevron",
             )
-            Icon(
-                painter = rememberSymbolPainter(GlassIcons.Symbol.ExpandMore1),
-                contentDescription = null,
-                tint = muted,
-                modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = chevronRotation },
-            )
+            Box(Modifier.graphicsLayer { rotationZ = chevronRotation }) {
+                GlassSymbols.ChevronDown(color = muted, size = 14.dp)
+            }
         }
         AnimatedVisibility(
             visible = expanded,
             enter = fadeIn(GlassMotion.contentFadeIn()) + scaleIn(GlassMotion.menuEnter(), initialScale = 0.94f),
             exit = fadeOut(GlassMotion.contentFadeOut()) + scaleOut(GlassMotion.menuExit(), targetScale = 0.96f),
         ) {
-            val panelShape = remember { LiquidSquircleShape(CornerSize(GlassSurfaceRole.Popover.cornerRadiusDp.dp), LiquidGlassTokens.CornerSmoothing) }
-            GlassLayeredSurface(
-                backdrop = backdrop,
-                shape = panelShape,
-                glass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Popover),
-                modifier = Modifier.padding(top = 8.dp).width(292.dp),
-                contentModifier = Modifier.padding(14.dp),
+            // Inline expanding panel: embedded in the content flow, so it stays solid (SwiftUI 27).
+            val panelShape = remember { LiquidSquircleShape(CornerSize(22.dp), LiquidGlassTokens.CornerSmoothing) }
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .width(292.dp)
+                    .glassBackgroundFill(panelShape, LiquidGlassTokens.cardBackground(isDark))
+                    .border(0.6.dp, LiquidGlassTokens.cardBorder(isDark), panelShape)
+                    .padding(16.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -761,7 +758,7 @@ fun GlassColorPicker(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(labels.presets, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                    Text(labels.presets, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink)
                     Box(
                         modifier = Modifier
                             .size(32.dp)
@@ -822,7 +819,7 @@ fun GlassColorPicker(
                     }
                 }
                 if (eyedropperMode) {
-                    Text(labels.eyedropperHint, fontSize = 11.sp, color = accent)
+                    Text(labels.eyedropperHint, fontSize = 12.sp, color = accent)
                 }
                 val hueColor = glassColorFromHsv(hue, 1f, 1f, 1f)
                 Box(
@@ -866,7 +863,7 @@ fun GlassColorPicker(
                         drawCircle(Color.Black.copy(alpha = 0.35f), radius = 9.5.dp.toPx(), center = center, style = Stroke(1.dp.toPx()))
                     }
                 }
-                Text(labels.hue, fontSize = 11.sp, color = muted)
+                Text(labels.hue, fontSize = 12.sp, color = muted)
                 GlassGradientSlider(
                     value = hue / 360f,
                     stops = listOf(
@@ -884,7 +881,7 @@ fun GlassColorPicker(
                         emit()
                     },
                 )
-                Text(labels.alpha, fontSize = 11.sp, color = muted)
+                Text(labels.alpha, fontSize = 12.sp, color = muted)
                 GlassGradientSlider(
                     value = alpha,
                     stops = listOf(
@@ -920,7 +917,7 @@ fun GlassColorPicker(
                                 replace(0, length, filtered)
                             }
                         },
-                        textStyle = TextStyle(color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                        textStyle = TextStyle(color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         cursorBrush = SolidColor(accent),
                         modifier = Modifier
                             .weight(1f)
@@ -931,9 +928,9 @@ fun GlassColorPicker(
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("R ${glassChannel(selectedColor.red)}", fontSize = 10.sp, color = muted)
-                        Text("G ${glassChannel(selectedColor.green)}", fontSize = 10.sp, color = muted)
-                        Text("B ${glassChannel(selectedColor.blue)}", fontSize = 10.sp, color = muted)
+                        Text("R ${glassChannel(selectedColor.red)}", fontSize = 12.sp, color = muted)
+                        Text("G ${glassChannel(selectedColor.green)}", fontSize = 12.sp, color = muted)
+                        Text("B ${glassChannel(selectedColor.blue)}", fontSize = 12.sp, color = muted)
                     }
                 }
                 }
@@ -1049,25 +1046,25 @@ fun GlassDatePicker(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(LiquidGlassTokens.cardBackground(isDark))
-            .padding(14.dp),
+            .glassBackgroundFill(shape, LiquidGlassTokens.cardBackground(isDark))
+            .border(0.6.dp, LiquidGlassTokens.cardBorder(isDark), shape)
+            .padding(16.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp, start = 4.dp, end = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp, start = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = monthTitle(curYear, curMonth),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
                 color = ink,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(36.dp)
                         .clip(controlShape)
                         .background(LiquidGlassTokens.inputFill(isDark))
                         .clickable {
@@ -1080,10 +1077,10 @@ fun GlassDatePicker(
                         }
                         .semantics { contentDescription = previousMonthLabel },
                     contentAlignment = Alignment.Center,
-                ) { GlassSymbols.ChevronLeft(color = accentColor, size = 13.dp) }
+                ) { GlassSymbols.ChevronLeft(color = accentColor, size = 18.dp) }
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(36.dp)
                         .clip(controlShape)
                         .background(LiquidGlassTokens.inputFill(isDark))
                         .clickable {
@@ -1096,15 +1093,16 @@ fun GlassDatePicker(
                         }
                         .semantics { contentDescription = nextMonthLabel },
                     contentAlignment = Alignment.Center,
-                ) { GlassSymbols.ChevronRight(color = accentColor, size = 13.dp) }
+                ) { GlassSymbols.ChevronRight(color = accentColor, size = 18.dp) }
             }
         }
         Row(Modifier.fillMaxWidth()) {
             weekdays.forEach { wd ->
                 Text(
                     text = wd,
-                    fontSize = 11.sp,
-                    color = ink.copy(alpha = 0.50f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ink.copy(alpha = 0.56f),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
@@ -1144,8 +1142,8 @@ fun GlassDatePicker(
                                 ) {
                                     Text(
                                         text = day.toString(),
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                        fontSize = 15.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isSel) (if (accentColor.luminance() > 0.58f) Color(0xFF111111) else Color.White) else ink,
                                     )
                                 }
@@ -1186,24 +1184,25 @@ fun GlassMultiDatePicker(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(LiquidGlassTokens.cardBackground(isDark))
-            .padding(14.dp),
+            .glassBackgroundFill(shape, LiquidGlassTokens.cardBackground(isDark))
+            .border(0.6.dp, LiquidGlassTokens.cardBorder(isDark), shape)
+            .padding(16.dp),
     ) {
         Text(
             text = headerText(year, month, selectedDays.size),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
             color = ink,
-            modifier = Modifier.padding(bottom = 8.dp),
+            modifier = Modifier.padding(bottom = 10.dp),
         )
         if (weekdayLabels.size == 7) {
             Row(Modifier.fillMaxWidth()) {
                 weekdayLabels.forEach { label ->
                     Text(
                         text = label,
-                        fontSize = 11.sp,
-                        color = ink.copy(alpha = 0.50f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ink.copy(alpha = 0.56f),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f),
                     )
@@ -1234,9 +1233,9 @@ fun GlassMultiDatePicker(
                         ) {
                             Text(
                                 text = day.toString(),
-                                fontSize = 12.sp,
+                                fontSize = 15.sp,
                                 color = if (isSel) (if (accentColor.luminance() > 0.58f) Color(0xFF111111) else Color.White) else ink,
-                                fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                             )
                         }
                     } else {
@@ -1356,6 +1355,13 @@ fun GlassProgressView(
 
 /**
  * Mirrors SwiftUI 27 `Gauge` open-arc dial with animated needle sweep.
+ *
+ * @param value Current numeric value within [valueRange].
+ * @param label Optional caption shown as a small subtitle beneath the value (e.g. `"进度"` or a
+ *   unit). It is **not** the value text; if it happens to equal the formatted value it is hidden
+ *   so the same string never renders twice.
+ * @param valueFormatter Formats the primary center value text. Defaults to the truncated integer
+ *   (`{ it.toInt().toString() }`); pass `{ "${it.toInt()}%" }` for percentage gauges.
  */
 @Composable
 fun GlassGauge(
@@ -1363,6 +1369,7 @@ fun GlassGauge(
     modifier: Modifier = Modifier,
     valueRange: ClosedFloatingPointRange<Float> = 0f..100f,
     label: String = "",
+    valueFormatter: (Float) -> String = { it.toInt().toString() },
     size: Dp = 84.dp,
     backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     accentColor: Color = GlassTheme.colorScheme.primary,
@@ -1370,11 +1377,11 @@ fun GlassGauge(
     val isDark = isGlassDarkTheme()
     val frac = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-6f)).coerceIn(0f, 1f)
     val anim by animateFloatAsState(frac, GlassMotion.smooth(0.36f), label = "gaugeFrac")
+    val valueText = valueFormatter(value)
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .background(LiquidGlassTokens.cardBackground(isDark)),
+            .glassBackgroundFill(CircleShape, LiquidGlassTokens.cardBackground(isDark)),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(size - 16.dp)) {
@@ -1391,15 +1398,15 @@ fun GlassGauge(
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "${(value).toInt()}",
+                text = valueText,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = LiquidGlassTokens.primaryInk(isDark),
             )
-            if (label.isNotEmpty()) {
+            if (label.isNotEmpty() && label != valueText) {
                 Text(
                     text = label,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     color = LiquidGlassTokens.secondaryInk(isDark),
                 )
             }
@@ -1426,7 +1433,7 @@ fun GlassInlinePicker(
             val rowInteraction = remember { MutableInteractionSource() }
             val pressed by rowInteraction.collectIsPressedAsState()
             val rowScale by animateFloatAsState(
-                targetValue = if (pressed) 0.975f else 1f,
+                targetValue = if (pressed) 1.025f else 1f,
                 animationSpec = if (pressed) GlassMotion.controlPressDown() else GlassMotion.controlPressUp(),
                 label = "inlinePickerScale$idx",
             )
@@ -1439,8 +1446,7 @@ fun GlassInlinePicker(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer { scaleX = rowScale; scaleY = rowScale }
-                    .clip(LiquidSquircleShape(CornerSize(12.dp), LiquidGlassTokens.CornerSmoothing))
-                    .background(rowBg)
+                    .glassBackgroundFill(LiquidSquircleShape(CornerSize(12.dp), LiquidGlassTokens.CornerSmoothing), rowBg)
                     .clickable(interactionSource = rowInteraction, indication = null) { onSelect(idx) }
                     .padding(horizontal = 4.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1502,8 +1508,8 @@ fun GlassLinearGauge(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label.isNotEmpty()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, fontSize = 12.sp, color = ink.copy(alpha = 0.68f))
-                Text("${(animated * 100f).toInt()}%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                Text(label, fontSize = 13.sp, color = ink.copy(alpha = 0.68f))
+                Text("${(animated * 100f).toInt()}%", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink)
             }
         }
         Box(

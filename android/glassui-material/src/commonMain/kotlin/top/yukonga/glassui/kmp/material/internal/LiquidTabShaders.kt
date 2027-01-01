@@ -17,7 +17,6 @@ object LiquidTabShaders {
     const val META_FUSION_SHADER_KEY = "LiquidTabMetaFusion"
     const val APPLE_GLASS_EDGE_SHADER_KEY = "AppleGlass17Edge"
     const val APPLE_GLASS_EDGE_OVERLAY_SHADER_KEY = "AppleGlass17EdgeOverlay"
-    const val TINT_OVERLAY_SHADER_KEY = "LiquidTabTint"
 
     /**
      * Verbatim AGSL/SkSL port of `AppleGlass-17/webroot/glass-preview.js` rounded field,
@@ -138,17 +137,18 @@ float agCasdfHighlightCoverage(float signedDistance, float2 gradient,
 float4 agGlassBackgroundCompletion(float4 coveredFace, float3 original, float3 originalFace,
     float keyFill, float faceOpacity, float colorBias) {
     if (keyFill <= 0.000001) return coveredFace;
-    float alpha = coveredFace.a;
-    float3 color = coveredFace.rgb;
+    float alpha = clamp(coveredFace.a, 0.0, 1.0);
+    float3 color = clamp(coveredFace.rgb, float3(0.0), float3(1.0));
     if (alpha < 1.0) {
         float3 corrected = colorBias < 0.0 ? min(originalFace, original) : max(originalFace, original);
-        float3 completion = mix(original, corrected, faceOpacity * keyFill);
+        float3 completion = mix(original, corrected, clamp(faceOpacity * keyFill, 0.0, 1.0));
         color += (1.0 - alpha) * completion;
     }
-    color *= 1.0 + colorBias * keyFill * (3.0 - 2.0 * color);
-    float extendedAlpha = alpha + (1.0 - alpha) * keyFill;
+    float3 safeColor = clamp(color, float3(0.0), float3(1.0));
+    color *= clamp(1.0 + colorBias * keyFill * (3.0 - 2.0 * safeColor), 0.0, 1.5);
+    float extendedAlpha = clamp(alpha + (1.0 - alpha) * clamp(keyFill, 0.0, 1.0), 0.0, 1.0);
     if (alpha < 1.0) color -= (1.0 - extendedAlpha) * original;
-    return float4(color, extendedAlpha);
+    return float4(clamp(color, float3(0.0), float3(1.0)), extendedAlpha);
 }
 
 float4 agVibrantColorMatrix(float4 mask, float4 sampledBackdrop) {
@@ -159,7 +159,9 @@ float4 agVibrantColorMatrix(float4 mask, float4 sampledBackdrop) {
     float4 bias = float4(0.1471000016, 0.1471000016, 0.1471000016, 0.0);
     float2 vClamp = float2(1.2, 0.0);
 
-    float4 inputColor = float4(sampledBackdrop.rgb / max(sampledBackdrop.a, 0.000001), sampledBackdrop.a);
+    float safeA = clamp(sampledBackdrop.a, 0.0, 1.0);
+    float3 safeRgb = clamp(sampledBackdrop.rgb / max(safeA, 0.000001), float3(0.0), float3(1.0));
+    float4 inputColor = float4(safeRgb, safeA);
     float4 transformed = float4(
         dot(row0, inputColor),
         dot(row1, inputColor),
@@ -167,50 +169,49 @@ float4 agVibrantColorMatrix(float4 mask, float4 sampledBackdrop) {
         dot(row3, inputColor)
     ) + bias;
     float matrixAlpha = clamp(transformed.a, 0.0, 1.0);
-    float4 result = float4(transformed.rgb * matrixAlpha, matrixAlpha) * mask.a;
+    float maskA = clamp(mask.a, 0.0, 1.0);
+    float4 result = float4(clamp(transformed.rgb, float3(0.0), float3(1.2)) * matrixAlpha, matrixAlpha) * maskA;
     if (vClamp.x > 0.0) {
         float3 straight = result.rgb / max(result.a, 0.000001);
         if (vClamp.y > 0.0) {
             float maximum = max(max(straight.r, straight.g), straight.b);
             if (maximum > vClamp.x) straight *= vClamp.x / maximum;
         } else {
-            straight = clamp(straight, float3(-0.75, -0.75, -0.75), float3(vClamp.x, vClamp.x, vClamp.x));
+            straight = clamp(straight, float3(0.0), float3(1.0));
         }
         result.rgb = straight * result.a;
     }
     return result;
 }
 
-// Verbatim AppleGlass-17 `endpointNavigationMaterialFaceRaw` + `makeDemoMaterialUniforms`.
-// Replaces flat opaque tint slabs (e.g. chalky dark-mode gray) with AppleGlass-17's true
-// luminance-aware glass face while crisp Gaussian blur replaces mip-atlas vaporization.
+// Luminance-aware optical glass face tone calibrated so neither light-mode dark regions turn into
+// muddy #858585 gray nor dark-mode vivid gradients wash out to bright #AAAAAA slabs.
 float3 agGlassFaceTone(float3 rgb, float clarity, float isDarkMode) {
-    float adj = (clamp(clarity, 0.0, 1.0) - 0.5) / 0.5;
-    float sat = mix(1.2, 1.3, isDarkMode);
-    float lo = mix(0.4, 0.125, isDarkMode);
-    float hi = mix(1.03, 1.125, isDarkMode);
-    float lumRoll = mix(0.0, 0.4, isDarkMode);
-    float3 fillRgb = (isDarkMode > 0.5 && adj > 0.0)
-        ? float3(0.125, 0.125, 0.125)
-        : float3(1.0, 1.0, 1.0);
-    float fillA = mix(0.2, 0.0, isDarkMode);
-    if (adj < 0.0) {
-        fillA *= 1.0 - min(-adj, 1.0);
-    } else if (adj > 0.0) {
-        float tinted = min(adj, 1.0);
-        fillA = mix(0.2 + 0.3 * tinted, 0.5 * tinted, isDarkMode);
-    }
-
-    float3 color = rgb;
+    float c = clamp(clarity, 0.0, 1.0);
+    float3 color = clamp(rgb, float3(0.0), float3(1.0));
     float lum = dot(color, float3(0.2126, 0.7152, 0.0722));
-    if (lumRoll > 0.0) {
-        float gain = clamp(1.0 - lum * lumRoll, 0.0, 1.0);
-        color = mix(float3(lum * gain), color * gain, 1.0 + 0.3 * (1.0 - gain));
-        lum = dot(color, float3(0.2126, 0.7152, 0.0722));
-    }
-    color = (lum * (hi - lo) + lo) + (color - lum) * sat;
-    color = mix(color, fillRgb, fillA);
-    return clamp(color, float3(0.0), float3(1.0));
+    float sat = mix(1.16, 1.24, isDarkMode);
+    color = mix(float3(lum), color, sat);
+    float3 veilRgb = (isDarkMode > 0.5) ? float3(0.11, 0.11, 0.13) : float3(1.0, 1.0, 1.0);
+    float veilA = (isDarkMode > 0.5)
+        ? mix(0.32, 0.78, c)
+        : mix(0.24, 0.76, c);
+    return clamp(mix(color, veilRgb, veilA), float3(0.0), float3(1.0));
+}
+
+// Role-aware AppleGlass-17 face: starts from the canonical agGlassFaceTone (saturation +
+// clarity-driven veil) and then covers it with the semantic role tint weighted by the role's
+// token alpha, so role color/occlusion compose with clarity / dark mode on top of the
+// AppleGlass face instead of a flat slab over the raw blur. tint.a == 0 reproduces
+// agGlassFaceTone exactly (bare LiquidGlass.Regular default).
+float3 agGlassFaceToneTinted(float3 rgb, float clarity, float isDarkMode, float4 tint) {
+    float3 apple = agGlassFaceTone(rgb, clarity, isDarkMode);
+    float tA = clamp(tint.a, 0.0, 1.0);
+    if (tA <= 0.0001) return apple;
+    float3 roleVeil = clamp(tint.rgb, float3(0.0), float3(1.0));
+    // The role tint covers the already AppleGlass-toned face weighted by its token alpha, so
+    // the neutral grey floating family stays opaque and legible over vivid backdrops.
+    return clamp(mix(apple, roleVeil, tA), float3(0.0), float3(1.0));
 }
 """
 
@@ -223,8 +224,10 @@ float radiusAt(float2 centered, float4 radii) {
     }
 }
 float circleMap(float x) {
-    float clamped = clamp(x, 0.0, 1.0);
-    return 1.0 - sqrt(max(1.0 - clamped * clamped, 0.0));
+    // Smooth bounded meniscus profile avoiding the infinite slope of 1-sqrt(1-x^2) near x=1
+    // that shreds high-contrast text into horizontal slices at low blur / low clarity.
+    float c = clamp(x, 0.0, 1.0);
+    return c * c * (2.0 - c);
 }
 """
 
@@ -249,7 +252,8 @@ half4 main(float2 coord) {
     float sd = cornerField.x;
     if (-sd >= refractionHeight) return content.eval(coord);
     sd = min(sd, 0.0);
-    float d = circleMap(1.0 - -sd / max(refractionHeight, 0.001)) * refractionAmount;
+    float maxDisp = max(refractionHeight, 1.0);
+    float d = clamp(circleMap(1.0 - -sd / maxDisp) * refractionAmount, -maxDisp, maxDisp);
     float2 baseGrad = cornerField.yz;
     float cLen = length(centeredCoord);
     float2 centerDir = (cLen > 0.001) ? (centeredCoord / cLen) : float2(0.0);
@@ -282,7 +286,8 @@ half4 main(float2 coord) {
     float sd = cornerField.x;
     if (-sd >= refractionHeight) return content.eval(coord);
     sd = min(sd, 0.0);
-    float d = circleMap(1.0 - -sd / max(refractionHeight, 0.001)) * refractionAmount;
+    float maxDisp = max(refractionHeight, 1.0);
+    float d = clamp(circleMap(1.0 - -sd / maxDisp) * refractionAmount, -maxDisp, maxDisp);
     float2 baseGrad = cornerField.yz;
     float cLen = length(centeredCoord);
     float2 centerDir = (cLen > 0.001) ? (centeredCoord / cLen) : float2(0.0);
@@ -290,7 +295,7 @@ half4 main(float2 coord) {
     float gLen = length(combinedGrad);
     float2 grad = (gLen > 0.001) ? (combinedGrad / gLen) : float2(0.0);
     float2 refractedCoord = coord + d * grad;
-    float dispersionIntensity = chromaticAberration *
+    float dispersionIntensity = clamp(chromaticAberration, 0.0, 1.5) *
         ((centeredCoord.x * centeredCoord.y) / max(halfSize.x * halfSize.y, 1.0));
     float2 dispersedCoord = d * grad * dispersionIntensity;
     half4 color = half4(0.0);
@@ -396,7 +401,6 @@ uniform float smoothK;
 uniform float count;
 uniform float density;
 uniform float clarity;
-uniform float useAppleFace;
 uniform float4 rect0;
 uniform float4 rect1;
 uniform float4 rect2;
@@ -469,12 +473,7 @@ half4 main(float2 coord) {
     float bgA = float(bg.a);
     float3 bgRgb = (bgA > 0.001) ? (float3(bg.rgb) / bgA) : float3(0.0);
 
-    float3 faceRgb = (useAppleFace > 0.5)
-        ? agGlassFaceTone(bgRgb, clarity, isDarkMode)
-        : bgRgb;
-    float3 tinted = (useAppleFace > 0.5)
-        ? faceRgb
-        : mix(faceRgb, tintColor.rgb, clamp(tintColor.a, 0.0, 1.0));
+    float3 faceRgb = agGlassFaceToneTinted(bgRgb, clarity, isDarkMode, tintColor);
 
     // Verbatim AppleGlass-17 highlight (高光) + side black lines (侧边黑线) + ring shadow.
     float dens = max(density, 1.0);
@@ -493,7 +492,7 @@ half4 main(float2 coord) {
         ? agCasdfHighlightCoverage(d, n, dens, 0.0, 0.75) * edgeAlpha
         : 0.0;
 
-    float4 covered = float4(tinted, 1.0);
+    float4 covered = float4(faceRgb, 1.0);
     covered.rgb *= (1.0 - ring);
     covered.a = covered.a * (1.0 - ring) + ring;
     float4 completed = agGlassBackgroundCompletion(covered, bgRgb, bgRgb, key, 1.0, -0.3);
@@ -522,7 +521,7 @@ uniform float density;
 uniform float edgeAlpha;
 uniform float isDarkMode;
 uniform float clarity;
-uniform float useAppleFace;
+uniform float4 tintColor;
 $APPLE_GLASS_EDGE_HELPERS
 float radiusAt(float2 p) {
     return (p.y < size.y * 0.5)
@@ -536,15 +535,15 @@ half4 main(float2 coord) {
     float3 field = agRoundedField(p - halfExtent, halfExtent, float2(r), 0.0);
 
     half4 src = content.eval(coord);
-    float srcA = float(src.a);
+    if (edgeAlpha <= 0.001) return src;
+    float srcA = clamp(float(src.a), 0.0, 1.0);
     float3 fallbackBg = mix(float3(0.9608, 0.9608, 0.9686), float3(0.0667, 0.0667, 0.0784), isDarkMode);
-    float3 original = (srcA > 0.0001) ? (float3(src.rgb) / srcA) : fallbackBg;
-    float baseA = (useAppleFace > 0.5) ? 1.0 : srcA;
-    float3 face = (useAppleFace > 0.5)
-        ? agGlassFaceTone(original, clarity, isDarkMode)
-        : original;
+    float3 clampedRgb = clamp(float3(src.rgb), float3(0.0), float3(srcA));
+    float3 original = (srcA > 0.0001) ? clamp(clampedRgb / srcA, float3(0.0), float3(1.0)) : fallbackBg;
+    // Single AppleGlass-17 face: tone-mapped backdrop + clarity/role veil (tint folded in).
+    float3 face = agGlassFaceToneTinted(original, clarity, isDarkMode, tintColor);
+    float baseA = 1.0;
 
-    if (edgeAlpha <= 0.001) return half4(half3(face * baseA), half(baseA));
     float dens = max(density, 1.0);
     float angle = mix(1.8500490071139892, 1.3089969389957472, isDarkMode);
     float keyThreshold = cos(angle);
@@ -621,21 +620,6 @@ half4 main(float2 coord) {
     float outA = clamp(lightA + darkA * (1.0 - lightA), 0.0, 1.0);
     float3 outRgb = (outA > 0.0001) ? float3(lightA / outA) : float3(0.0);
     return half4(half3(outRgb * outA), half(outA));
-}
-"""
-
-    /**
-     * Sources a translucent tint veil over the processed backdrop (premultiplied `SrcOver`).
-     */
-    val TINT_OVERLAY_SHADER: String = """
-uniform shader content;
-uniform float4 tintColor;
-half4 main(float2 coord) {
-    half4 src = content.eval(coord);
-    float a = clamp(tintColor.a, 0.0, 1.0);
-    float outA = a + float(src.a) * (1.0 - a);
-    float3 outRgb = tintColor.rgb * a + float3(src.rgb) * (1.0 - a);
-    return half4(half3(outRgb), half(outA));
 }
 """
 }

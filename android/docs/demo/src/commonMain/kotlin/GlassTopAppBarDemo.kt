@@ -22,32 +22,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.basic.Card
-import top.yukonga.glassui.kmp.basic.GlassScrollBehavior
-import top.yukonga.glassui.kmp.basic.Icon
 import top.yukonga.glassui.kmp.basic.Scaffold
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.blur.layerBackdrop
 import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.glass.GlassIconButton
-import top.yukonga.glassui.kmp.glass.GlassTopAppBar
-import top.yukonga.glassui.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.glassui.kmp.icon.GlassIcons
-import top.yukonga.glassui.kmp.icon.symbol.ChevronBackward
-import top.yukonga.glassui.kmp.icon.symbol.More
-import top.yukonga.glassui.kmp.symbol.toImageVector
+import top.yukonga.glassui.kmp.glass.GlassIconSize
+import top.yukonga.glassui.kmp.glass.GlassSymbols
+import top.yukonga.glassui.kmp.glass.GlassTopBar
+import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.theme.GlassTheme
 
+/**
+ * SwiftUI 27 top bar demo: a large bold title **centered** in the glass bar between symmetric
+ * leading / trailing icon slots, with solid cards underneath.
+ */
 @Composable
 fun GlassTopAppBarDemo() {
     val backdrop = rememberLayerBackdrop()
-    val scrollBehavior = GlassScrollBehavior()
     val listState = rememberLazyListState()
     var showAlbums by remember { mutableStateOf(false) }
     var moreCount by remember { mutableIntStateOf(0) }
     val pageTitle = if (showAlbums) "Albums" else "Library"
+    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val ink = LiquidGlassTokens.primaryInk(isDark)
 
     Box(
         modifier = Modifier
@@ -72,30 +73,25 @@ fun GlassTopAppBarDemo() {
                     containerColor = GlassTheme.colorScheme.surface,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     topBar = {
-                        GlassTopAppBar(
+                        GlassTopBar(
                             title = pageTitle,
-                            largeTitle = "Your $pageTitle",
-                            subtitle = "More pressed: $moreCount",
                             backdrop = backdrop,
-                            isContentScrolled = listState.canScrollBackward,
-                            scrollBehavior = scrollBehavior,
-                            bandBrush = GlassTopAppBarDefaults.bandBrush(GlassTheme.colorScheme.surface),
-                            navigationIcon = {
-                                GlassIconButton(onClick = { showAlbums = !showAlbums }, contentDescription = "Switch library view") {
-                                    Icon(
-                                        imageVector = GlassIcons.Symbol.ChevronBackward.toImageVector(),
-                                        contentDescription = null,
-                                        tint = GlassTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            },
-                            actions = {
-                                GlassIconButton(onClick = { moreCount++ }, contentDescription = "More actions") {
-                                    Icon(
-                                        imageVector = GlassIcons.Symbol.More.toImageVector(),
-                                        contentDescription = null,
-                                        tint = GlassTheme.colorScheme.onSurface,
-                                    )
+                            showDivider = listState.canScrollBackward,
+                            titleColor = ink,
+                            titleAlpha = { 1f },
+                            applyDefaultInsets = false,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            // Leading slot = navigation chrome: a back button on secondary pages,
+                            // never a theme switch (theme mode lives in the Settings page content).
+                            onBack = { showAlbums = !showAlbums },
+                            trailing = {
+                                GlassIconButton(
+                                    onClick = { moreCount++ },
+                                    backdrop = backdrop,
+                                    contentDescription = "More actions",
+                                    size = GlassIconSize.TouchTarget,
+                                ) {
+                                    GlassSymbols.More(color = ink, size = GlassIconSize.Toolbar)
                                 }
                             },
                         )
@@ -108,7 +104,7 @@ fun GlassTopAppBarDemo() {
                             .background(GlassTheme.colorScheme.surface),
                     ) {
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                            modifier = Modifier.fillMaxSize(),
                             state = listState,
                             contentPadding = PaddingValues(
                                 start = 16.dp,
@@ -120,7 +116,7 @@ fun GlassTopAppBarDemo() {
                         ) {
                             item {
                                 Text(
-                                    text = "Scroll to collapse the title. Use the arrows to switch views.",
+                                    text = "Centered bold title · More pressed: $moreCount",
                                     color = GlassTheme.colorScheme.onSurface,
                                 )
                             }
@@ -132,7 +128,7 @@ fun GlassTopAppBarDemo() {
                                     ) {
                                         Text(
                                             text = "$pageTitle item ${index + 1}",
-                                            style = GlassTheme.textStyles.title3,
+                                            style = GlassTheme.textStyles.title4,
                                         )
                                         Text(
                                             text = if (showAlbums) "A collection of favorite moments" else "Photos from your recent days",

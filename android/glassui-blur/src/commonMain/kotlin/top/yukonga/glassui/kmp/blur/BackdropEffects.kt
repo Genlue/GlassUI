@@ -68,7 +68,7 @@ private fun BackdropEffectScope.blur(radiusX: Float, radiusY: Float, fitFullBack
     // 1/4-octave grid: a step is ~19% in scale (a fifth of the old 2× jump), while size and
     // sampling phase hold between steps — a per-radius level resampled every frame.
     val sigma = maxOf(sigmaX, sigmaY)
-    val blurScale = quantizedLevelScale(sigma * sigma)
+    val blurScale = if (GlassDebug.on("agblur1")) 1f else quantizedLevelScale(sigma * sigma)
     // Full-resolution blur is tiled when oversized. A downscaled input, or one that must stay
     // whole, has to fit one texture together with the kernel padding.
     val scale = if (fitFullBackdrop || blurScale > 1f) {

@@ -36,11 +36,11 @@ pub use shell::{
 
 pub use element::{
     area_chart, badge, bar_chart, button, card, checkbox, disclosure, divider, donut_chart,
-    for_each, gauge, hstack, icon, icon_button, if_else, optional, panel, picker, progress,
+    for_each, gauge, glass_panel, hstack, icon, icon_button, if_else, optional, picker, progress,
     progress_ring, radio_group, rectangle, scroll_view, search_field, secure_field, segmented,
-    slider, slider_range, sparkline, spacer, stepper, text, text_editor, text_field, toggle,
-    vstack, zstack, ActionSheetOptions, AlertButton, AlertButtonStyle, AlertOptions, DragPhase,
-    Element, KeyEvent, MenuItem, PopoverPlacement, SpringSpec, TextAlign,
+    slider, slider_range, sparkline, spacer, stepper, text, text_editor, text_field, top_bar,
+    toggle, vstack, zstack, ActionSheetOptions, AlertButton, AlertButtonStyle, AlertOptions,
+    DragPhase, Element, KeyEvent, MenuItem, PopoverPlacement, SpringSpec, TextAlign,
 };
 pub use layout::{
     layout_elements, Align, ApproxTextMeasure, ElementLayout, EngineTextMeasure, FakeTextMeasure,
@@ -54,7 +54,7 @@ pub use runtime::{
 pub use state::{AppCx, Binding, State};
 
 // Re-export the value types declarative apps need (no `glass-ui` imports required).
-pub use glass_core::{ColorF, GlassSurfaceRole, Rect};
+pub use glass_core::{ColorF, GlassSurfaceRole, IconScale, Rect, TypeScale};
 pub use glass_ui::{FontWeight, GlassButtonStyle, Icon};
 
 /// Convenience imports: `use glass_view::prelude::*;`.
@@ -68,6 +68,6 @@ pub mod prelude {
         ActionCx, App, Cx, Runtime, RuntimeOptions, ToastKind, ToastOptions, WindowAction,
     };
     pub use crate::state::{AppCx, Binding, State};
-    pub use glass_core::{ColorF, GlassSurfaceRole, Rect};
+    pub use glass_core::{ColorF, GlassSurfaceRole, IconScale, Rect, TypeScale};
     pub use glass_ui::{FontWeight, GlassButtonStyle, Icon};
 }

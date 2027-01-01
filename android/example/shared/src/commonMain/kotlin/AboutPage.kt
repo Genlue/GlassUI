@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import component.BackNavigationIcon
 import component.effect.BgEffectBackground
 import component.liquid.rememberCombinedBackdrop
 import misc.VersionInfo
@@ -68,7 +67,8 @@ import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.blur.textureBlur
 import top.yukonga.glassui.kmp.glass.GlassBottomSheet
 import top.yukonga.glassui.kmp.glass.GlassCard
-import top.yukonga.glassui.kmp.glass.GlassDropdownField
+import top.yukonga.glassui.kmp.glass.GlassLabeledContent
+import top.yukonga.glassui.kmp.glass.GlassPicker
 import top.yukonga.glassui.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.nav.transition.NavTransitionCorners
@@ -142,17 +142,10 @@ fun AboutPage(
                     AdaptiveTopAppBar(
                         title = "关于",
                         showTopAppBar = true,
-                        isWideScreen = LocalIsWideScreen.current,
-                        expandable = false,
                         scrollBehavior = topAppBarScrollBehavior,
                         isContentScrolled = contentUnderTopBar,
-                        color = barColor,
                         titleColor = titleColor,
-                        navigationIcon = {
-                            BackNavigationIcon(
-                                onClick = { navigator.pop() },
-                            )
-                        },
+                        onBack = { navigator.pop() },
                     )
                 }
             }
@@ -449,13 +442,14 @@ private fun AboutContent(
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     val effectVariantOptions = listOf("OS2", "OS3")
-                    GlassDropdownField(
-                        backdrop = overlayBackdrop,
-                        title = "效果样式",
-                        items = effectVariantOptions,
-                        selectedIndex = if (isOs3Effect) 1 else 0,
-                        onSelectedIndexChange = { isOs3Effect = (it == 1) },
-                    )
+                    GlassLabeledContent(label = "效果样式", modifier = Modifier.padding(horizontal = 16.dp)) {
+                        GlassPicker(
+                            options = effectVariantOptions,
+                            selectedIndex = if (isOs3Effect) 1 else 0,
+                            onSelect = { isOs3Effect = (it == 1) },
+                            backdrop = overlayBackdrop,
+                        )
+                    }
 
                     SwitchPreference(
                         title = "动态背景",

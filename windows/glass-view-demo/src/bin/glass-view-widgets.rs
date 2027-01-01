@@ -72,9 +72,9 @@ impl App for WidgetsApp {
 
         let header = hstack(vec![
             vstack(vec![
-                text("声明式控件集").font_size(20.0).font_weight(FontWeight::Bold),
+                text("声明式控件集").font_size(26.0).font_weight(FontWeight::Bold),
                 text("Picker · Checkbox · RadioGroup · Stepper · Progress · Gauge · Charts · Disclosure —— 运行时拥有布局 / 命中 / 焦点 / 绑定，glass-ui 叶子组件负责绘制")
-                    .font_size(11.5)
+                    .font_size(14.0)
                     .fg(MUTED)
                     .wrap(true),
             ])
@@ -87,20 +87,20 @@ impl App for WidgetsApp {
         .spacing(12.0);
 
         // ------------------------------------------------------------ left: form controls
-        let left = panel(
+        let left = card(
             vstack(vec![
-                text("表单控件").font_size(15.0).font_weight(FontWeight::SemiBold),
+                text("表单控件").font_size(20.0).font_weight(FontWeight::SemiBold),
                 text("点击 Picker 打开选项弹层（选中行 ✓ / 点击外部或 Esc 关闭）；Checkbox 整行可点；Stepper 到边界自动禁用一侧。")
-                    .font_size(11.0)
+                    .font_size(13.0)
                     .fg(MUTED)
                     .wrap(true),
-                text("地图样式").font_size(11.0).font_weight(FontWeight::Medium).fg(MUTED),
+                text("地图样式").font_size(13.0).font_weight(FontWeight::Medium).fg(MUTED),
                 picker(self.map_style.clone(), &MAP_STYLES).key("map-picker"),
                 checkbox(self.traffic.clone(), "显示实时路况").key("traffic"),
                 checkbox(self.offline.clone(), "离线模式（禁用示例）")
                     .key("offline")
                     .enabled(false),
-                text("路线偏好").font_size(11.0).font_weight(FontWeight::Medium).fg(MUTED),
+                text("路线偏好").font_size(13.0).font_weight(FontWeight::Medium).fg(MUTED),
                 radio_group(self.route.clone(), &ROUTE_PREFS).key("route"),
                 divider(),
                 stepper(self.zoom.clone(), 0.0..=20.0, 1.0)
@@ -123,7 +123,7 @@ impl App for WidgetsApp {
                 .key("advanced"),
                 spacer(),
                 text("提示：Picker 弹层由运行时绘制，可用 --click 点击触发器后 --shot 查看选中行 ✓ / 悬停高亮。")
-                    .font_size(10.5)
+                    .font_size(13.0)
                     .fg(MUTED)
                     .wrap(true),
             ])
@@ -136,14 +136,14 @@ impl App for WidgetsApp {
         // ------------------------------------------------------------ right: progress / gauge
         let meters = hstack(vec![
             vstack(vec![
-                text("进度与仪表").font_size(15.0).font_weight(FontWeight::SemiBold),
+                text("进度与仪表").font_size(20.0).font_weight(FontWeight::SemiBold),
                 progress(download)
                     .key("download-progress")
                     .label("下载进度")
                     .animation(SpringSpec::snappy(0.4)),
                 progress(upload).key("upload-progress"),
                 text("progress / progress_ring 带 .animation 时数值变化走弹簧")
-                    .font_size(10.5)
+                    .font_size(13.0)
                     .fg(MUTED),
             ])
             .spacing(10.0)
@@ -158,14 +158,14 @@ impl App for WidgetsApp {
         .spacing(18.0)
         .align(Align::Center);
 
-        let meters_panel = panel(
+        let meters_panel = card(
             vstack(vec![
                 meters,
                 divider(),
                 hstack(vec![
-                    text("环形进度 52dp").font_size(10.5).fg(MUTED),
+                    text("环形进度 52dp").font_size(13.0).fg(MUTED),
                     spacer(),
-                    text("Gauge 270° 弧 + 中心百分比读数").font_size(10.5).fg(MUTED),
+                    text("Gauge 270° 弧 + 中心百分比读数").font_size(13.0).fg(MUTED),
                 ])
                 .align(Align::Center),
             ])
@@ -178,7 +178,7 @@ impl App for WidgetsApp {
         // ------------------------------------------------------------ right: charts
         let bar = vstack(vec![
             text("柱状图 BarChart（带正负基线）")
-                .font_size(10.5)
+                .font_size(13.0)
                 .font_weight(FontWeight::Medium)
                 .fg(MUTED),
             bar_chart(&[4.0, 7.0, 3.0, 9.0, 6.0, 11.0, 5.0])
@@ -190,7 +190,7 @@ impl App for WidgetsApp {
 
         let area = vstack(vec![
             text("面积图 AreaChart")
-                .font_size(10.5)
+                .font_size(13.0)
                 .font_weight(FontWeight::Medium)
                 .fg(MUTED),
             area_chart(&[2.0, 5.0, 4.0, 8.0, 6.0, 9.0, 7.0, 11.0])
@@ -203,7 +203,7 @@ impl App for WidgetsApp {
 
         let donut = vstack(vec![
             text("环形图 DonutChart")
-                .font_size(10.5)
+                .font_size(13.0)
                 .font_weight(FontWeight::Medium)
                 .fg(MUTED),
             donut_chart(&[38.0, 26.0, 18.0, 12.0, 6.0])
@@ -215,7 +215,7 @@ impl App for WidgetsApp {
 
         let sparks = vstack(vec![
             text("迷你趋势 Sparkline")
-                .font_size(10.5)
+                .font_size(13.0)
                 .font_weight(FontWeight::Medium)
                 .fg(MUTED),
             sparkline(&[3.0, 5.0, 4.0, 7.0, 6.0, 9.0, 8.0, 12.0, 10.0, 13.0])
@@ -228,7 +228,7 @@ impl App for WidgetsApp {
                 .height(32.0)
                 .fg(AMBER),
             text("图表族统一接受 &[f32]：空 / 单值 / 负数 / 全零 / NaN 不 panic（内部归一化）")
-                .font_size(10.5)
+                .font_size(13.0)
                 .fg(MUTED)
                 .wrap(true),
         ])
@@ -236,10 +236,10 @@ impl App for WidgetsApp {
         .align(Align::Start)
         .flex(1.0);
 
-        let charts_panel = panel(
+        let charts_panel = card(
             vstack(vec![
                 text("图表（Swift Charts 风格）")
-                    .font_size(15.0)
+                    .font_size(20.0)
                     .font_weight(FontWeight::SemiBold),
                 hstack(vec![bar, area]).spacing(16.0).align(Align::Center),
                 divider(),

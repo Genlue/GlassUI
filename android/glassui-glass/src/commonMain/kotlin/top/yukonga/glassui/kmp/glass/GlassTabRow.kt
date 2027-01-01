@@ -165,7 +165,7 @@ object GlassTabRowDefaults {
         selectedContainerColor: Color = GlassTheme.colorScheme.primary,
         containerColor: Color = Color.Transparent,
     ): GlassTabColors {
-        val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+        val isDark = isGlassDarkTheme()
         val primary = GlassTheme.colorScheme.primary
         val surface = GlassTheme.colorScheme.surface
         val onPrimary = GlassTheme.colorScheme.onPrimary
@@ -216,7 +216,7 @@ object GlassTabRowDefaults {
      */
     @Composable
     fun neutralColors(): GlassTabColors {
-        val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+        val isDark = isGlassDarkTheme()
         val page = GlassTheme.colorScheme.surface
         val onSurface = GlassTheme.colorScheme.onSurface
         return remember(isDark, page, onSurface) {
@@ -250,7 +250,7 @@ object GlassTabRowDefaults {
  * @param tabs The tab labels, in order. Every tab takes an equal share of the row.
  * @param selectedIndex The index of the current tab.
  * @param onSelect Called with the index of a tapped tab.
- * @param backdrop The [Backdrop] supplying the material. Inside [GlassTopAppBar] the bar's own
+ * @param backdrop The [Backdrop] supplying the material. Inside [GlassTopBlurBar] the bar's own
  *   backdrop and effective blur take precedence. `null` outside a bar uses the resting fills.
  * @param modifier The modifier applied to the row.
  * @param style Blur style used only when [material] is null.
@@ -341,7 +341,7 @@ fun GlassTabRow(
                         .clip(shape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val isDarkMode = GlassTheme.colorScheme.background.luminance() < 0.5f
+                    val isDarkMode = isGlassDarkTheme()
                     val useAutoContrast = !selected && showGlass && resolvedBackdrop != null
                     val tabSurfaceBackdrop = if (useAutoContrast) rememberLayerBackdrop() else null
                     var labelCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -468,7 +468,7 @@ private val EmptyDrawWithContent = Modifier.drawWithContent {}
  * @param tabs The tab labels, in order.
  * @param selectedIndex The index of the current tab.
  * @param onSelect Called with the index of a tapped tab.
- * @param backdrop The [Backdrop] supplying the material. Inside [GlassTopAppBar] the bar's own
+ * @param backdrop The [Backdrop] supplying the material. Inside [GlassTopBlurBar] the bar's own
  *   backdrop and effective blur take precedence. `null` outside a bar uses the resting fills.
  * @param modifier The modifier applied to the row.
  * @param contentPadding Padding around the scrollable tab list inside the scroll container.
@@ -715,7 +715,7 @@ object GlassSegmentedTabRowDefaults {
     @Composable
     @ReadOnlyComposable
     fun restingTrackColor(): Color {
-        val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+        val isDark = isGlassDarkTheme()
         return if (isDark) {
             Color.White.copy(alpha = IndicatorAlpha).compositeOver(GlassTheme.colorScheme.surface)
         } else {
@@ -727,19 +727,19 @@ object GlassSegmentedTabRowDefaults {
     @Composable
     @ReadOnlyComposable
     fun indicatorColor(): Color = indicatorTint().copy(
-        alpha = if (GlassTheme.colorScheme.background.luminance() < 0.5f) IndicatorAlpha else 0.06f,
+        alpha = if (isGlassDarkTheme()) IndicatorAlpha else 0.06f,
     )
 
     /** Pressed indicator fill, using a higher opacity for touch feedback. */
     @Composable
     @ReadOnlyComposable
     fun indicatorPressedColor(): Color = indicatorTint().copy(
-        alpha = if (GlassTheme.colorScheme.background.luminance() < 0.5f) PressedIndicatorAlpha else 0.14f,
+        alpha = if (isGlassDarkTheme()) PressedIndicatorAlpha else 0.14f,
     )
 
     @Composable
     @ReadOnlyComposable
-    private fun indicatorTint(): Color = if (GlassTheme.colorScheme.background.luminance() < 0.5f) Color.White else Color.Black
+    private fun indicatorTint(): Color = if (isGlassDarkTheme()) Color.White else Color.Black
 
     /**
      * How much of the opposite tone one layer of the track carries, on a dark page: a byte alpha of
@@ -756,7 +756,7 @@ object GlassSegmentedTabRowDefaults {
  * @param tabs The tab labels, in order. Every tab takes an equal share of the track.
  * @param selectedIndex The index of the current tab.
  * @param onSelect Called with the index of a tapped tab.
- * @param backdrop The [Backdrop] supplying the material. Inside [GlassTopAppBar] the bar's own
+ * @param backdrop The [Backdrop] supplying the material. Inside [GlassTopBlurBar] the bar's own
  *   backdrop and effective blur take precedence.
  * @param modifier The modifier applied to the track.
  * @param style Blur style used only when [material] is null.
@@ -776,8 +776,8 @@ fun GlassSegmentedTabRow(
     tabs: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     alpha: Float = 1f,
     surfaceAlpha: Float = 1f,
     shadow: GlassShadow? = GlassShadows.Float,
@@ -874,8 +874,9 @@ fun GlassSegmentedTabRow(
         modifier = modifier
             .height(height)
             .glassShadow(trackShape, shadow) { alpha * if (resolvedBackdrop != null) rampState.value else 1f }
-            .clip(trackShape)
-            .drawBehind { drawRect(trackColor) },
+            // Background-only rounding: the pressed indicator may swell past the track without
+            // being sliced flat by a container clip.
+            .glassBackgroundFill(trackShape, trackColor),
     ) {
         if (resolvedBackdrop != null) {
             val materialSurface = Modifier.glass(

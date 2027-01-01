@@ -28,8 +28,8 @@ pub fn components_page(app: &DemoApp, cx: &mut Cx) -> Element {
         cx,
         Page::Components.title(),
         vec![
-            text("实时搜索 · 分组展示 · 浮层与反馈").font_size(11.0).fg(muted_c),
-            text(format!("演示 {}/{}", demos_done, data::DEMO_GOAL)).font_size(11.5).fg(muted_c),
+            text("实时搜索 · 分组展示 · 浮层与反馈").font_size(13.0).fg(muted_c),
+            text(format!("演示 {}/{}", demos_done, data::DEMO_GOAL)).font_size(14.0).fg(muted_c),
             button("记录一次演示").icon(Icon::Check).leading(true).style(GlassButtonStyle::Bordered).key("comp-record-demo").on_click_cx({
                 let d = app.demos_done.clone();
                 move |cx: &mut ActionCx| {
@@ -52,10 +52,10 @@ pub fn components_page(app: &DemoApp, cx: &mut Cx) -> Element {
             let dot = data::group_color(e.group_id);
             hstack(vec![
                 rectangle().frame(6.0, 6.0).radius(3.0).fg(dot),
-                icon(e.icon).icon_size(13.0).fg(muted_c),
-                text(e.name).font_size(12.0).font_weight(FontWeight::Medium),
-                text(e.group).font_size(10.5).fg(muted_c),
-                text(e.hint).font_size(10.5).fg(muted_c).flex(1.0).truncate(true).text_align(TextAlign::End),
+                icon(e.icon).icon_size(18.0).fg(muted_c),
+                text(e.name).font_size(15.0).font_weight(FontWeight::Medium),
+                text(e.group).font_size(13.0).fg(muted_c),
+                text(e.hint).font_size(13.0).fg(muted_c).flex(1.0).truncate(true).text_align(TextAlign::End),
             ])
             .height(row_h)
             .padding(6.0)
@@ -69,8 +69,8 @@ pub fn components_page(app: &DemoApp, cx: &mut Cx) -> Element {
         entries.is_empty(),
         || {
             vstack(vec![
-                icon(Icon::Search).icon_size(18.0).fg(muted_c),
-                text(format!("没有匹配「{}」的组件条目 —— 清空搜索即可恢复全部 {} 条", query.trim(), total)).font_size(11.5).fg(muted_c).wrap(true).text_align(TextAlign::Center),
+                icon(Icon::Search).icon_size(24.0).fg(muted_c),
+                text(format!("没有匹配「{}」的组件条目 —— 清空搜索即可恢复全部 {} 条", query.trim(), total)).font_size(14.0).fg(muted_c).wrap(true).text_align(TextAlign::Center),
             ])
             .spacing(4.0)
             .align(Align::Center)
@@ -80,13 +80,13 @@ pub fn components_page(app: &DemoApp, cx: &mut Cx) -> Element {
         || scroll_view(vstack(vec![index_rows]).spacing(4.0).key("comp-index-list")).key("comp-index-scroll").height(96.0),
     );
 
-    let index_panel = panel(
+    let index_panel = card(
         vstack(vec![
             hstack(vec![
-                icon(Icon::Filter).icon_size(14.0).fg(ACCENT),
-                text("组件索引").font_size(14.0).font_weight(FontWeight::SemiBold),
+                icon(Icon::Filter).icon_size(18.0).fg(ACCENT),
+                text("组件索引").font_size(17.0).font_weight(FontWeight::SemiBold),
                 search_field(app.comp_query.clone()).key("comp-search").placeholder("过滤组件条目：picker / 图表 / 按钮 …").flex(1.0),
-                text(format!("{} / {} 条", entries.len(), total)).font_size(11.0).fg(muted_c),
+                text(format!("{} / {} 条", entries.len(), total)).font_size(13.0).fg(muted_c),
             ])
             .spacing(10.0)
             .align(Align::Center),
@@ -100,11 +100,11 @@ pub fn components_page(app: &DemoApp, cx: &mut Cx) -> Element {
 
     // ---- 分组分节：按查询词决定每个分节是否挂载（空查询显示全部 6 个） ----
     let q = query.as_str();
-    let empty_card = panel(
+    let empty_card = card(
         vstack(vec![
-            icon(Icon::Search).icon_size(28.0).fg(muted_c),
-            text("没有找到匹配的组件").font_size(15.0).font_weight(FontWeight::SemiBold),
-            text(format!("查询「{}」没有命中任何分组条目；清空搜索即可恢复全部控件。", query.trim())).font_size(11.5).fg(muted_c).wrap(true).text_align(TextAlign::Center),
+            icon(Icon::Search).icon_size(30.0).fg(muted_c),
+            text("没有找到匹配的组件").font_size(20.0).font_weight(FontWeight::SemiBold),
+            text(format!("查询「{}」没有命中任何分组条目；清空搜索即可恢复全部控件。", query.trim())).font_size(14.0).fg(muted_c).wrap(true).text_align(TextAlign::Center),
             button("清空搜索").style(GlassButtonStyle::Prominent).key("comp-clear-empty").on_click({
                 let q = app.comp_query.clone();
                 move || q.set(String::new())
@@ -150,7 +150,7 @@ fn buttons_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
     let n = app.counter.get();
 
     let kids = vec![
-        text("三种 GlassButtonStyle + leading 图标").font_size(11.0).font_weight(FontWeight::Medium).fg(muted_c),
+        text("三种 GlassButtonStyle + leading 图标").font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c),
         hstack(vec![
             button("Glass 默认").icon(Icon::Star).leading(true).key("comp-btn-glass").on_click({
                 let c = app.counter.clone();
@@ -180,8 +180,8 @@ fn buttons_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
         .align(Align::Center),
         divider(),
         hstack(vec![
-            text("计数器").font_size(11.5).font_weight(FontWeight::Medium).fg(muted_c),
-            text(n.to_string()).font_size(20.0).font_weight(FontWeight::Bold).fg(ACCENT).key("comp-counter-value"),
+            text("计数器").font_size(14.0).font_weight(FontWeight::Medium).fg(muted_c),
+            text(n.to_string()).font_size(26.0).font_weight(FontWeight::Bold).fg(ACCENT).key("comp-counter-value"),
             spacer(),
             button("−1").key("comp-counter-dec").on_click({
                 let c = app.counter.clone();
@@ -199,12 +199,12 @@ fn buttons_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
         .spacing(8.0)
         .align(Align::Center),
         divider(),
-        text("icon_button：prominent / radius(9) / radius(8) / icon_size(12)").font_size(11.0).font_weight(FontWeight::Medium).fg(muted_c),
+        text("icon_button：prominent / radius(9) / radius(8) / icon_size(16.0)").font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c),
         hstack(vec![
             icon_button(Icon::Star).prominent(true).key("comp-ic-star").tooltip("prominent(true)").on_click_cx(|cx: &mut ActionCx| cx.toast_with("已收藏（icon_button）", ToastOptions::new().kind(ToastKind::Success))),
             icon_button(Icon::Heart).radius(9.0).key("comp-ic-heart").tooltip("radius(9)"),
             icon_button(Icon::Share).radius(8.0).key("comp-ic-share").tooltip("radius(8)"),
-            icon_button(Icon::Refresh).icon_size(12.0).key("comp-ic-refresh").tooltip("icon_size(12)"),
+            icon_button(Icon::Refresh).icon_size(16.0).key("comp-ic-refresh").tooltip("icon_size(16.0)"),
             icon_button(Icon::Trash).key("comp-ic-trash").tooltip("默认圆形（Chrome 角色圆角）"),
             spacer(),
         ])
@@ -254,7 +254,7 @@ fn selection_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
 
     let kids = vec![
         hstack(vec![
-            vstack(vec![text("Toggle 开关").font_size(12.5), text("双向绑定 State<bool>，由运行时驱动弹簧动画").font_size(10.5).fg(muted_c)]).spacing(1.0).flex(1.0),
+            vstack(vec![text("Toggle 开关").font_size(15.0), text("双向绑定 State<bool>，由运行时驱动弹簧动画").font_size(13.0).fg(muted_c)]).spacing(1.0).flex(1.0),
             toggle(app.notify.clone()).key("comp-notify"),
         ])
         .spacing(10.0)
@@ -267,23 +267,23 @@ fn selection_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
             .align(Align::Center),
         checkbox(app.agree.clone(), "接收更新通知（整行可点）").key("comp-agree"),
         checkbox(app.offline.clone(), "离线模式（禁用示例）").key("comp-offline").enabled(false),
-        text("路线偏好 · radio_group(...).horizontal(true)").font_size(11.0).font_weight(FontWeight::Medium).fg(muted_c),
+        text("路线偏好 · radio_group(...).horizontal(true)").font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c),
         radio_group(app.quality.clone(), &["性能优先", "均衡", "画质优先"]).horizontal(true).key("comp-quality"),
-        hstack(vec![stepper(app.zoom.clone(), 0.0..=20.0, 1.0).label("缩放").key("comp-zoom").width(210.0), text(format!("当前 ×{:.0}", zoom)).font_size(11.0).fg(muted_c), spacer()]).spacing(8.0).align(Align::Center),
+        hstack(vec![stepper(app.zoom.clone(), 0.0..=20.0, 1.0).label("缩放").key("comp-zoom").width(210.0), text(format!("当前 ×{:.0}", zoom)).font_size(13.0).fg(muted_c), spacer()]).spacing(8.0).align(Align::Center),
         // disclosure：折叠头可点 / 可聚焦（Space / Enter），展开内容带淡入 + 上浮过渡
         disclosure("高级选项（Disclosure 折叠）", app.advanced_open.clone(), move || {
             vstack(vec![
                 checkbox(adv_experimental.clone(), "启用实验性渲染管线").key("comp-advanced-experimental"),
-                hstack(vec![text("缓存策略").font_size(11.0).font_weight(FontWeight::Medium).fg(adv_muted), picker(adv_cache.clone(), &["自动缓存", "始终缓存", "从不缓存"]).key("comp-cache").width(150.0)])
+                hstack(vec![text("缓存策略").font_size(13.0).font_weight(FontWeight::Medium).fg(adv_muted), picker(adv_cache.clone(), &["自动缓存", "始终缓存", "从不缓存"]).key("comp-cache").width(150.0)])
                     .spacing(8.0)
                     .align(Align::Center),
-                text("这段内容只在折叠头展开时才挂载（if_else + transition）。").font_size(10.5).fg(adv_muted).wrap(true),
+                text("这段内容只在折叠头展开时才挂载（if_else + transition）。").font_size(13.0).fg(adv_muted).wrap(true),
             ])
             .spacing(8.0)
             .key("comp-advanced-content")
         })
         .key("comp-advanced"),
-        text(summary).font_size(10.5).fg(muted_c).wrap(true),
+        text(summary).font_size(13.0).fg(muted_c).wrap(true),
     ];
 
     section_panel(
@@ -311,17 +311,17 @@ fn input_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
     let stats_line = format!("{} 字 · {} 行", notes.chars().count(), notes.lines().count().max(1));
 
     let kids = vec![
-        text("单行输入：text_field / secure_field / search_field").font_size(11.0).font_weight(FontWeight::Medium).fg(muted_c),
+        text("单行输入：text_field / secure_field / search_field").font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c),
         text_field(app.name.clone()).key("comp-name").placeholder("输入名称，下方实时预览…"),
-        hstack(vec![icon(Icon::Sparkle).icon_size(13.0).fg(ACCENT), text(greeting).font_size(12.0).font_weight(FontWeight::Medium).fg(ACCENT).flex(1.0).truncate(true)]).spacing(6.0).align(Align::Center),
+        hstack(vec![icon(Icon::Sparkle).icon_size(18.0).fg(ACCENT), text(greeting).font_size(15.0).font_weight(FontWeight::Medium).fg(ACCENT).flex(1.0).truncate(true)]).spacing(6.0).align(Align::Center),
         secure_field(app.token.clone()).key("comp-token").placeholder("访问令牌（掩码显示 ••••••）"),
         search_field(app.demo_search.clone()).key("comp-demo-search").placeholder("搜索示例（独立 State，不影响顶部组件过滤）"),
-        text(format!("搜索框实时内容：{search_line}")).font_size(10.5).fg(muted_c).truncate(true),
+        text(format!("搜索框实时内容：{search_line}")).font_size(13.0).fg(muted_c).truncate(true),
         divider(),
         vstack(vec![
-            text("多行编辑：text_editor（.min_height / .max_height）").font_size(11.0).font_weight(FontWeight::Medium).fg(muted_c),
+            text("多行编辑：text_editor（.min_height / .max_height）").font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c),
             text_editor(app.notes.clone()).key("comp-notes").placeholder("写点备注…（Enter 换行，自动增高，超过 max_height 内部滚动）").min_height(84.0).max_height(132.0),
-            text(stats_line).font_size(10.5).fg(muted_c),
+            text(stats_line).font_size(13.0).fg(muted_c),
         ])
         .spacing(6.0),
     ];
@@ -347,13 +347,13 @@ fn charts_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
 
     let kids = vec![
         hstack(vec![
-            icon(Icon::Sliders).icon_size(13.0).fg(ACCENT),
-            text(format!("演示强度 {} · 范围 {} · 配色 {} → 驱动本区全部进度与图表", data::percent(level), mode_label, palette_name)).font_size(10.5).fg(muted_c).wrap(true).flex(1.0),
+            icon(Icon::Sliders).icon_size(18.0).fg(ACCENT),
+            text(format!("演示强度 {} · 范围 {} · 配色 {} → 驱动本区全部进度与图表", data::percent(level), mode_label, palette_name)).font_size(13.0).fg(muted_c).wrap(true).flex(1.0),
         ])
         .spacing(6.0)
         .align(Align::Center),
         hstack(vec![
-            vstack(vec![progress(level).key("comp-progress").label("下载进度").animation(SpringSpec::snappy(0.35)), text(format!("progress({level:.2}) · 带 .animation 时走弹簧")).font_size(10.5).fg(muted_c)])
+            vstack(vec![progress(level).key("comp-progress").label("下载进度").animation(SpringSpec::snappy(0.35)), text(format!("progress({level:.2}) · 带 .animation 时走弹簧")).font_size(13.0).fg(muted_c).wrap(true)])
                 .spacing(6.0)
                 .flex(1.0),
             progress_ring(level, 54.0).key("comp-ring").animation(SpringSpec::snappy(0.35)),
@@ -363,17 +363,17 @@ fn charts_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
         .align(Align::Center),
         divider(),
         hstack(vec![
-            vstack(vec![text(format!("柱状图 BarChart · {mode_label}")).font_size(10.5).font_weight(FontWeight::Medium).fg(muted_c), bar_chart(&bars).key("comp-bar").height(92.0).fg(palette_color)])
+            vstack(vec![text(format!("柱状图 BarChart · {mode_label}")).font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c), bar_chart(&bars).key("comp-bar").height(92.0).fg(palette_color)])
                 .spacing(5.0)
                 .flex(1.0),
-            vstack(vec![text("面积图 AreaChart").font_size(10.5).font_weight(FontWeight::Medium).fg(muted_c), area_chart(&areas).key("comp-area").height(92.0).fg(palette_color)]).spacing(5.0).flex(1.0),
+            vstack(vec![text("面积图 AreaChart").font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c), area_chart(&areas).key("comp-area").height(92.0).fg(palette_color)]).spacing(5.0).flex(1.0),
         ])
         .spacing(12.0),
         hstack(vec![
             donut_chart(&donut).key("comp-donut").frame(84.0, 86.0).fg(palette_color),
             vstack(vec![
-                text(format!("环形图 DonutChart · 首段 {:.0}", donut[0])).font_size(11.0).font_weight(FontWeight::Medium),
-                text("首段占比随「演示强度」增长；柱状图在「每月」范围含负值，展示共享 0 基线的有符号柱。").font_size(10.5).fg(muted_c).wrap(true),
+                text(format!("环形图 DonutChart · 首段 {:.0}", donut[0])).font_size(13.0).font_weight(FontWeight::Medium),
+                text("首段占比随「演示强度」增长；柱状图在「每月」范围含负值，展示共享 0 基线的有符号柱。").font_size(13.0).fg(muted_c).wrap(true),
                 hstack(vec![sparkline(&spark).key("comp-spark").flex(1.0).height(28.0).fg(palette_color)]).height(28.0).align(Align::Center),
             ])
             .spacing(4.0)
@@ -410,7 +410,7 @@ fn shapes_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
         |r| {
             let tone = tone_color(r.tone);
             let row_h = if compact { 26.0 } else { 32.0 };
-            hstack(vec![icon(r.icon).icon_size(13.0).fg(tone), text(format!("{:02} · {}", r.id, r.title)).font_size(11.5).flex(1.0).truncate(true), badge(format!("{}", r.id % 5 + 1)).tint(tone)])
+            hstack(vec![icon(r.icon).icon_size(18.0).fg(tone), text(format!("{:02} · {}", r.id, r.title)).font_size(14.0).flex(1.0).truncate(true), badge(format!("{}", r.id % 5 + 1)).tint(tone)])
                 .height(row_h)
                 .padding(6.0)
                 .spacing(8.0)
@@ -421,24 +421,24 @@ fn shapes_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
 
     let kids = vec![
         hstack(vec![
-            text("Badge").font_size(11.0).font_weight(FontWeight::Medium).fg(muted_c),
+            text("Badge").font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c),
             badge("3"),
             badge("12").tint(PURPLE),
             badge("128"),
             spacer(),
-            text("badge() 元素 · .badge(..) · .badge_dot()").font_size(10.5).fg(muted_c),
+            text("badge() 元素 · .badge(..) · .badge_dot()").font_size(13.0).fg(muted_c),
         ])
         .spacing(8.0)
         .align(Align::Center),
         hstack(vec![
             icon_button(Icon::Bell).key("comp-bell").badge("2").tooltip("右上角胶囊徽标 .badge(\"2\")"),
             icon_button(Icon::Mail).key("comp-mail").badge_dot().tooltip("右上角 8dp 圆点 .badge_dot()"),
-            text("徽标是叠加层：不参与布局 / 命中，画在节点右上角。").font_size(10.5).fg(muted_c).flex(1.0).truncate(true),
+            text("徽标是叠加层：不参与布局 / 命中，画在节点右上角。").font_size(13.0).fg(muted_c).flex(1.0).truncate(true),
         ])
         .spacing(8.0)
         .align(Align::Center),
         divider(),
-        text("Rectangle 色块 / 圆点 / 描边（.fg / .radius / .border）").font_size(11.0).font_weight(FontWeight::Medium).fg(muted_c),
+        text("Rectangle 色块 / 圆点 / 描边（.fg / .radius / .border）").font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c),
         hstack(vec![
             rectangle().frame(26.0, 26.0).radius(8.0).fg(ACCENT),
             rectangle().frame(26.0, 26.0).radius(8.0).fg(GREEN),
@@ -455,12 +455,12 @@ fn shapes_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
         .spacing(6.0)
         .align(Align::Center),
         vstack(vec![
-            hstack(vec![text("rectangle 自绘进度条（HStack + flex 按 level 分配宽度）").font_size(10.5).fg(muted_c), spacer(), text(data::percent(level)).font_size(10.5).fg(muted_c)]).align(Align::Center),
+            hstack(vec![text("rectangle 自绘进度条（HStack + flex 按 level 分配宽度）").font_size(13.0).fg(muted_c), spacer(), text(data::percent(level)).font_size(13.0).fg(muted_c)]).align(Align::Center),
             hstack(vec![rectangle().height(8.0).radius(4.0).fg(ACCENT).flex(level.max(0.02)), rectangle().height(8.0).radius(4.0).fg(inset(dark)).flex((1.0 - level).max(0.02))]).spacing(2.0).align(Align::Center),
         ])
         .spacing(5.0),
         divider(),
-        hstack(vec![text("ScrollView 长列表 · 14 条").font_size(11.0).font_weight(FontWeight::Medium).fg(muted_c), spacer(), text("高 122dp · 右侧 thumb 可拖 / 滚轮").font_size(10.5).fg(muted_c)]).align(Align::Center),
+        hstack(vec![text("ScrollView 长列表 · 14 条").font_size(13.0).font_weight(FontWeight::Medium).fg(muted_c), spacer(), text("高 122dp · 右侧 thumb 可拖 / 滚轮").font_size(13.0).fg(muted_c)]).align(Align::Center),
         scroll_view(vstack(vec![list_rows]).spacing(4.0).key("comp-long-list")).key("comp-list-scroll").height(122.0),
     ];
 
@@ -499,10 +499,10 @@ fn overlays_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
                 let open = app.popover_open.clone();
                 let muted_pop = muted_c;
                 move || {
-                    panel(
+                    glass_panel(
                         vstack(vec![
-                            text("Popover 筛选").font_size(13.0).font_weight(FontWeight::SemiBold),
-                            text("锚定在触发按钮下方；点击外部或 Esc 关闭，外部点击被吞掉不穿透；Tab 只在气泡内循环。").font_size(10.5).fg(muted_pop).wrap(true),
+                            text("Popover 筛选").font_size(16.0).font_weight(FontWeight::SemiBold),
+                            text("锚定在触发按钮下方；点击外部或 Esc 关闭，外部点击被吞掉不穿透；Tab 只在气泡内循环。").font_size(13.0).fg(muted_pop).wrap(true),
                             checkbox(only.clone(), "只显示未读").key("comp-pop-only"),
                             hstack(vec![
                                 spacer(),
@@ -557,7 +557,7 @@ fn overlays_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
         });
 
     let kids = vec![
-        text("运行时浮层：scrim 阻断、焦点陷阱、Esc 关闭、点击外部关闭、关闭后焦点还原，全部由 glass-view 拥有；应用只写 open State 与内容 Element。").font_size(10.8).fg(muted_c).wrap(true),
+        text("运行时浮层：scrim 阻断、焦点陷阱、Esc 关闭、点击外部关闭、关闭后焦点还原，全部由 glass-view 拥有；应用只写 open State 与内容 Element。").font_size(13.0).fg(muted_c).wrap(true),
         hstack(vec![
             button("Sheet 表单").icon(Icon::Pencil).leading(true).style(GlassButtonStyle::Prominent).key("comp-open-sheet").on_click({
                 let open = app.sheet_open.clone();
@@ -596,8 +596,8 @@ fn overlays_section(app: &DemoApp, dark: bool, radius: f32) -> Element {
         .align(Align::Center),
         // Tooltip：悬停约 500ms 出现；图标与按钮都可以挂
         hstack(vec![
-            hstack(vec![icon(Icon::Info).icon_size(15.0).fg(muted_c)]).padding(4.0).key("comp-tooltip-anchor").tooltip("Tooltip 由运行时计时（TOOLTIP_DELAY ≈ 0.5s），移开即隐藏"),
-            text("Tooltip：悬停左侧图标或右侧按钮约 0.5 秒").font_size(10.5).fg(muted_c),
+            hstack(vec![icon(Icon::Info).icon_size(20.0).fg(muted_c)]).padding(4.0).key("comp-tooltip-anchor").tooltip("Tooltip 由运行时计时（TOOLTIP_DELAY ≈ 0.5s），移开即隐藏"),
+            text("Tooltip：悬停左侧图标或右侧按钮约 0.5 秒").font_size(13.0).fg(muted_c),
             spacer(),
             button("悬停看提示").key("comp-tooltip-btn").tooltip("这是 .tooltip(\"...\")：超出底部会自动翻到上方"),
         ])

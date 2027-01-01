@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.material.GlassShadow
@@ -39,6 +40,7 @@ fun Modifier.glassPanel(
     alpha: Float = 1f,
     shadow: GlassShadow? = GlassShadows.Regular,
     shading: Boolean = true,
+    minBlurRadius: Dp = 0.dp,
     fallback: Modifier? = null,
 ): Modifier = composed {
     if (glass.isIdentity) return@composed this
@@ -63,9 +65,8 @@ fun Modifier.glassPanel(
             .graphicsLayer { this.alpha = alpha }
             .glassShadow(shape, if (resolved.isSolidFallback) null else shadow)
         result = if (resolved.isSolidFallback || fallback == null) {
-            result
-                .clip(shape)
-                .background(fill)
+            // Background-only fill: never clip the host's children (press swell, shadows).
+            result.glassBackgroundFill(shape, fill)
         } else {
             result.then(fallback)
         }
@@ -83,6 +84,7 @@ fun Modifier.glassPanel(
                 glass = glass,
                 alpha = alpha,
                 shading = shading,
+                minBlurRadius = minBlurRadius,
             )
     }
 }

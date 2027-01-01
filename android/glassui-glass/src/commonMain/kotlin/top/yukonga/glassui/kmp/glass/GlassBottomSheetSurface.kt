@@ -98,14 +98,19 @@ internal fun glassBottomSheetPanelSurface(
         glass = material,
         shadow = null,
         shading = false,
-        fallback = if (effectiveBackdrop == null) Modifier.clip(shape).background(containerColor) else null,
+        fallback = if (effectiveBackdrop == null) Modifier.glassBackgroundFill(shape, containerColor) else null,
     )
 }
 
+/**
+ * Foreground slot of a bottom sheet.
+ *
+ * Deliberately **does not clip** the sheet subtree: the rounded/AppleGlass silhouette is painted
+ * by [glassBottomSheetPanelSurface] on the background layer only. Clipping the whole foreground
+ * used to truncate press-swell controls, lenses and shadows of sheet content sitting near the
+ * sheet edges; content is now free to overflow while the panel background stays rounded.
+ */
 @Composable
 internal fun glassBottomSheetForegroundSurface(): @Composable BottomSheetSurfaceScope.() -> Modifier = {
-    val shape = remember(cornerRadius) {
-        LiquidSquircleShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
-    }
-    Modifier.clip(shape)
+    Modifier
 }

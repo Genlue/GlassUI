@@ -13,7 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -63,19 +65,21 @@ class GlassNavigationBlurTest {
                 }
             }
         }
-        val before = onNodeWithTag("bar").fetchSemanticsNode().boundsInRoot
-        val sampled = onNodeWithTag("bar").captureToImage().toPixelMap()
+        // The capsule hugs its two tabs on the leading edge; capture the capsule itself.
+        val capsule = SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)
+        val before = onNode(capsule).fetchSemanticsNode().boundsInRoot
+        val sampled = onNode(capsule).captureToImage().toPixelMap()
         val sampledCenter = sampled[sampled.width / 2, sampled.height / 2]
         assertTrue(sampledCenter.red > sampledCenter.blue + 0.05f, "Chrome glass must sample the red backdrop: $sampledCenter")
         runOnIdle { blurEnabled.value = false }
-        val solid = onNodeWithTag("bar").captureToImage().toPixelMap()
+        val solid = onNode(capsule).captureToImage().toPixelMap()
         assertColorNear(fallback, solid[solid.width / 2, solid.height / 2])
-        assertEquals(before, onNodeWithTag("bar").fetchSemanticsNode().boundsInRoot)
+        assertEquals(before, onNode(capsule).fetchSemanticsNode().boundsInRoot)
         onNodeWithContentDescription("Settings").performTouchInput { click() }
         onNodeWithContentDescription("Settings").assertIsSelected()
         runOnIdle { blurEnabled.value = true }
         onNodeWithContentDescription("Settings").assertIsSelected()
-        val restored = onNodeWithTag("bar").captureToImage().toPixelMap()
+        val restored = onNode(capsule).captureToImage().toPixelMap()
         val restoredCenter = restored[restored.width / 2, restored.height / 2]
         assertColorNear(sampledCenter, restoredCenter)
         assertEquals(1, selected.intValue)

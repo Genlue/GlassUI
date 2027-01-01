@@ -30,6 +30,7 @@ import top.yukonga.glassui.kmp.blur.layerBackdrop
 import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.glass.GlassBottomSheet
 import top.yukonga.glassui.kmp.glass.GlassCard
+import top.yukonga.glassui.kmp.glass.GlassSurfaceStyle
 import top.yukonga.glassui.kmp.glass.glass
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.preference.ArrowPreference
@@ -63,7 +64,7 @@ fun GlassCardDemo() {
                     .clickable { showSheet = true },
             ) {
                 Text(
-                    text = "Show GlassCards in a sheet",
+                    text = "Show solid / glass cards in a sheet",
                     style = GlassTheme.textStyles.button,
                     color = GlassTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -92,6 +93,7 @@ fun GlassCardDemo() {
                     ) {
                         Text("Choose from gallery", style = GlassTheme.textStyles.main)
                     }
+                    // Default: solid content card (opaque card surface + hairline outline)
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         ArrowPreference(title = "Recent wallpapers", onClick = {})
                         SwitchPreference(
@@ -99,6 +101,13 @@ fun GlassCardDemo() {
                             checked = previewsEnabled,
                             onCheckedChange = { previewsEnabled = it },
                         )
+                    }
+                    // Opt-in: translucent glass card
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        style = GlassSurfaceStyle.Glass,
+                    ) {
+                        Text("Opt-in glass card", style = GlassTheme.textStyles.main)
                     }
                 }
             }

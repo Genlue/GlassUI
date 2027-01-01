@@ -190,12 +190,15 @@ class GlassBottomSheetSurfaceTest {
         val dimmed = GlassBottomSheetDefaults.ScrimColor.compositeOver(Color(0xFF808080))
         val center = pixels[pixels.width / 2, pixels.height / 2]
         assertTrue(center.alpha > 0.8f, "Sheet material must be visible over the dimmed scene")
-        assertColorNear(center, pixels[8, pixels.height / 2], tolerance = 4f / 255f)
+        // Neutral grey AppleGlass face (#F2F2F7) shifts the blue lens fringe a few LSB vs. the old white veil.
+        assertColorNear(center, pixels[8, pixels.height / 2], tolerance = 8f / 255f)
         assertEquals(GlassBottomSheetDefaults.ScrimColor, scope?.scrimColor?.value)
         runOnIdle { dim.value = false }
         waitForIdle()
         val undimmed = onNodeWithTag("sheet").captureToImage().toPixelMap()
-        assertTrue(undimmed[undimmed.width / 2, undimmed.height / 2].red > center.red + 0.01f)
+        // AppleGlass face + role veil attenuate the scrim further than the old flat tint, yet the
+        // dimmer must still visibly darken the surface.
+        assertTrue(undimmed[undimmed.width / 2, undimmed.height / 2].red > center.red + 0.004f)
         assertEquals(Color.Transparent, scope?.scrimColor?.value)
     }
 

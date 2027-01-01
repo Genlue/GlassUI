@@ -55,6 +55,7 @@ impl BloomStrokeCB {
         rotation_deg: f32,
         gravity: (f32, f32),
         viewport: (f32, f32),
+        corner_smoothing: f32,
     ) -> Self {
         let eff_alpha = if is_dark {
             (highlight_alpha * dark_strength.clamp(0.0, 1.7)).clamp(0.0, 1.0)
@@ -74,7 +75,8 @@ impl BloomStrokeCB {
                 stroke_width_px.max(1.0),
                 eff_alpha,
                 LiquidGlassTokens::STROKE_BASE_ALPHA,
-                LiquidGlassTokens::CORNER_SMOOTHING,
+                // 0.0 for square shapes (perfect circle stroke), G2 squircle otherwise.
+                corner_smoothing,
             ],
             light_dir1: [dx1 / len1, dy1 / len1, dz1 / len1, 1.0],
             light_dir2: [dx2 / len2, dy2 / len2, dz2 / len2, 0.4],

@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -46,8 +47,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,7 +92,7 @@ enum class GlassButtonStyle {
 /**
  * iOS SwiftUI 27 Liquid Glass capsule button powered by LiquidTab's clear optical pipeline.
  *
- * Includes tactile press sink (`0.11s`) + elastic rebound (`0.34s`, bounce `0.42`), specular
+ * Includes SwiftUI 27 tactile press swell (`1.0 -> 1.055`) + elastic recovery back to `1.0`, specular
  * bloom stroke, optional auto-contrast ink for non-accent [GlassButtonStyle.Glass] buttons,
  * and automatic adherence to the app's in-app accent color (`GlassTheme.colorScheme.primary`).
  */
@@ -101,8 +105,8 @@ fun GlassButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     tint: Color = Color.Unspecified,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-    minHeight: Dp = 40.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
+    minHeight: Dp = GlassIconSize.TouchTarget,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -116,7 +120,7 @@ fun GlassButton(
         interactionSource = interactionSource,
         enabled = enabled && !loading,
     )
-    val pressScale = 1f - 0.06f * pressProgress
+    val pressScale = 1f + GlassMotion.PRESS_SCALE_DEPTH * pressProgress
     // Windows GlassButton uses the Chrome role radius (clamped to half the height) on every style.
     val surfaceShape = remember { LiquidSquircleShape(GlassSurfaceRole.Chrome.cornerRadiusDp.dp) }
 
@@ -147,14 +151,13 @@ fun GlassButton(
         GlassButtonStyle.Bordered -> {
             val baseBg = LiquidGlassTokens.inputFill(isDark)
             Modifier
-                .clip(surfaceShape)
-                .background(baseBg.copy(alpha = baseBg.alpha * if (appearsActive) 1f else 0.82f))
+                .glassBackgroundFill(surfaceShape, baseBg.copy(alpha = baseBg.alpha * if (appearsActive) 1f else 0.82f))
                 .border(
                     width = 0.75.dp,
                     color = LiquidGlassTokens.cardBorder(isDark),
                     shape = surfaceShape,
                 )
-                .then(if (pressed) Modifier.background(LiquidGlassTokens.pressVeil(isDark)) else Modifier)
+                .then(if (pressed) Modifier.background(LiquidGlassTokens.pressVeil(isDark), surfaceShape) else Modifier)
         }
 
         GlassButtonStyle.GlassProminent -> if (backdrop != null && !reduceTransparency) {
@@ -170,8 +173,7 @@ fun GlassButton(
                 .then(if (pressed) Modifier.background(Color.Black.copy(alpha = 0.10f), surfaceShape) else Modifier)
         } else {
             Modifier
-                .clip(surfaceShape)
-                .background(primary.copy(alpha = activeAlpha))
+                .glassBackgroundFill(surfaceShape, primary.copy(alpha = activeAlpha))
                 .then(
                     if (!reduceTransparency) {
                         Modifier.glassFallbackEdge(surfaceShape, isDark, activeAlpha)
@@ -179,7 +181,7 @@ fun GlassButton(
                         Modifier
                     },
                 )
-                .then(if (pressed) Modifier.background(Color.Black.copy(alpha = 0.08f)) else Modifier)
+                .then(if (pressed) Modifier.background(Color.Black.copy(alpha = 0.08f), surfaceShape) else Modifier)
         }
 
         GlassButtonStyle.Destructive -> if (backdrop != null && !reduceTransparency) {
@@ -195,8 +197,7 @@ fun GlassButton(
                 .then(if (pressed) Modifier.background(Color.Black.copy(alpha = 0.10f), surfaceShape) else Modifier)
         } else {
             Modifier
-                .clip(surfaceShape)
-                .background(destructiveRed.copy(alpha = activeAlpha))
+                .glassBackgroundFill(surfaceShape, destructiveRed.copy(alpha = activeAlpha))
                 .then(
                     if (!reduceTransparency) {
                         Modifier.glassFallbackEdge(surfaceShape, isDark, activeAlpha)
@@ -204,7 +205,7 @@ fun GlassButton(
                         Modifier
                     },
                 )
-                .then(if (pressed) Modifier.background(Color.Black.copy(alpha = 0.08f)) else Modifier)
+                .then(if (pressed) Modifier.background(Color.Black.copy(alpha = 0.08f), surfaceShape) else Modifier)
         }
 
         GlassButtonStyle.Tinted -> if (backdrop != null && !reduceTransparency) {
@@ -220,8 +221,7 @@ fun GlassButton(
                 .then(if (pressed) Modifier.background(primary.copy(alpha = 0.10f), surfaceShape) else Modifier)
         } else {
             Modifier
-                .clip(surfaceShape)
-                .background(primary.copy(alpha = (if (isDark) 0.22f else 0.12f) * activeAlpha))
+                .glassBackgroundFill(surfaceShape, primary.copy(alpha = (if (isDark) 0.22f else 0.12f) * activeAlpha))
                 .then(
                     if (!reduceTransparency) {
                         Modifier.glassFallbackEdge(surfaceShape, isDark, activeAlpha * 0.7f)
@@ -243,8 +243,7 @@ fun GlassButton(
             )
         } else {
             Modifier
-                .clip(surfaceShape)
-                .background(LiquidGlassTokens.solidFallback(isDark))
+                .glassBackgroundFill(surfaceShape, LiquidGlassTokens.solidFallback(isDark))
                 .then(
                     if (!reduceTransparency) {
                         Modifier.glassFallbackEdge(surfaceShape, isDark, if (appearsActive) 1f else LiquidGlassTokens.InactiveSpecularFactor)
@@ -252,7 +251,7 @@ fun GlassButton(
                         Modifier
                     },
                 )
-                .then(if (pressed) Modifier.background(LiquidGlassTokens.pressVeil(isDark)) else Modifier)
+                .then(if (pressed) Modifier.background(LiquidGlassTokens.pressVeil(isDark), surfaceShape) else Modifier)
         }
     }
 
@@ -307,7 +306,7 @@ fun GlassButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     tint: Color = Color.Unspecified,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
@@ -327,11 +326,12 @@ fun GlassButton(
         }
         Text(
             text = text,
-            fontSize = 14.sp,
-            fontWeight = if (style == GlassButtonStyle.GlassProminent) FontWeight.SemiBold else FontWeight.Medium,
+            fontSize = 16.sp,
+            fontWeight = if (style == GlassButtonStyle.GlassProminent) FontWeight.Bold else FontWeight.SemiBold,
             color = LocalContentColor.current,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
         if (trailingIcon != null) {
             Spacer(Modifier.width(6.dp))
@@ -353,10 +353,16 @@ fun GlassMenuButton(
     enabled: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
+    var triggerBounds by remember { mutableStateOf<Rect?>(null) }
+    Box(
+        modifier = modifier.onGloballyPositioned { coords ->
+            if (coords.isAttached) triggerBounds = coords.boundsInWindow()
+        },
+    ) {
         GlassButton(
             text = label,
             onClick = { expanded = !expanded },
+            style = style,
             backdrop = backdrop,
             enabled = enabled,
             trailingIcon = {
@@ -385,12 +391,13 @@ fun GlassMenuButton(
             onDismissRequest = { expanded = false },
             items = items,
             backdrop = backdrop,
+            anchorBoundsInWindow = triggerBounds,
         )
     }
 }
 
 /**
- * Mirrors SwiftUI 27's `Link` text control using the in-app accent color.
+ * Mirrors SwiftUI 27's `Link` text control using the in-app accent color with spring press swell.
  */
 @Composable
 fun GlassLink(
@@ -402,10 +409,15 @@ fun GlassLink(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val pressProgress by rememberGlassPressProgress(
+        interactionSource = interactionSource,
+        enabled = enabled,
+    )
+    val pressScale = 1f + GlassMotion.PRESS_SCALE_DEPTH * pressProgress
     val alpha by animateFloatAsState(
         targetValue = when {
             !enabled -> 0.4f
-            pressed -> 0.52f
+            pressed -> 0.68f
             else -> 1f
         },
         animationSpec = GlassMotion.smooth(0.14f),
@@ -413,6 +425,10 @@ fun GlassLink(
     )
     Row(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .alpha(alpha)
             .clickable(
                 interactionSource = interactionSource,
@@ -426,12 +442,12 @@ fun GlassLink(
     ) {
         Text(
             text = text,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
             color = color,
         )
         Spacer(Modifier.width(4.dp))
-        Canvas(Modifier.size(12.dp)) {
+        Canvas(Modifier.size(14.dp)) {
             val s = 1.4.dp.toPx()
             drawLine(color, Offset(size.width * 0.25f, size.height * 0.75f), Offset(size.width * 0.78f, size.height * 0.22f), s, StrokeCap.Round)
             drawLine(color, Offset(size.width * 0.42f, size.height * 0.22f), Offset(size.width * 0.78f, size.height * 0.22f), s, StrokeCap.Round)
@@ -441,8 +457,8 @@ fun GlassLink(
 }
 
 /**
- * Mirrors SwiftUI 27 `ControlGroup`: fused capsule toolbar of tightly related actions separated
- * by subtle hairlines, sharing unified tactile press feedback per segment.
+ * Mirrors SwiftUI 27 `ControlGroup`: fused capsule toolbar of equal-width tightly related actions
+ * separated by subtle hairlines, sharing unified tactile press feedback per segment.
  */
 @Composable
 fun GlassControlGroup(
@@ -458,29 +474,45 @@ fun GlassControlGroup(
         Modifier.glassEffect(LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome), groupShape, backdrop, showShadow = true)
     } else {
         Modifier
-            .clip(groupShape)
-            .background(LiquidGlassTokens.inputFill(isDark))
+            // Background-only fill: the fused segments keep their press scale past the group edge.
+            .glassBackgroundFill(groupShape, LiquidGlassTokens.inputFill(isDark))
             .border(0.6.dp, LiquidGlassTokens.hairline(isDark), groupShape)
             .glassFallbackEdge(groupShape, isDark, 1f)
     }
     Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 38.dp)
+            .defaultMinSize(minHeight = GlassIconSize.TouchTarget)
             .then(surfaceMod),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         actions.forEachIndexed { idx, (label, onClick) ->
             val interactionSource = remember { MutableInteractionSource() }
             val pressed by interactionSource.collectIsPressedAsState()
+            val segPress by rememberGlassPressProgress(interactionSource)
+            val segScale = 1f + 0.045f * segPress
             Box(
                 modifier = Modifier
-                    .clip(groupShape)
-                    .background(if (pressed) LiquidGlassTokens.pressVeil(isDark) else Color.Transparent)
+                    .weight(1f)
+                    .graphicsLayer {
+                        scaleX = segScale
+                        scaleY = segScale
+                    }
+                    // Pressed fill only: never clip the label so the segment's press swell is
+                    // complete even at the fused group's first/last edge.
+                    .glassBackgroundFill(groupShape, if (pressed) LiquidGlassTokens.pressVeil(isDark) else Color.Transparent)
                     .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1)
+                Text(
+                    text = label,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ink,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             if (idx < actions.lastIndex) {
                 Box(

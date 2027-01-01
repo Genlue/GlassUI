@@ -17,11 +17,11 @@ import top.yukonga.glassui.kmp.anim.folmeSpring
 /** Animation specifications for glass surfaces and components. */
 object GlassMotion {
 
-    /** Shared minimum press hold (matches Windows PressFeedback): brief taps still reach full compression. */
+    /** Shared minimum press hold (matches Windows PressFeedback): brief taps still reach full swell. */
     const val PRESS_MIN_HOLD_MS: Long = 105L
 
-    /** Default depression depth (1.0 -> 0.915), shared by buttons, capsules and toolbar actions. */
-    const val PRESS_SCALE_DEPTH: Float = 0.085f
+    /** Default SwiftUI 27 press swell depth (1.0 -> 1.055), shared by buttons, capsules and toolbar actions. */
+    const val PRESS_SCALE_DEPTH: Float = 0.055f
 
     /**
      * Converts a damping ratio and a response time into a Compose [SpringSpec].
@@ -357,11 +357,11 @@ object GlassMotion {
     /** The scale a popup shrinks back to. It leaves larger than it arrived. */
     const val POPUP_EXIT_SCALE: Float = 0.5f
 
-    /** The floor on the pressed scale, whatever the surface measures. */
-    const val PRESS_SCALE_MIN: Float = 0.9f
+    /** The ceiling on the pressed swell scale, whatever the surface measures. */
+    const val PRESS_SCALE_MAX: Float = 1.08f
 
-    /** How much a press takes off a surface, across the whole of its smaller side, in dp. */
-    const val PRESS_INSET_DP: Float = 10f
+    /** How much a press expands a surface, across the whole of its smaller side, in dp. */
+    const val PRESS_INSET_DP: Float = 6f
 
     /** The scale the bottom bar shrinks to as it leaves. */
     const val NAV_HIDE_SCALE: Float = 0.6f
@@ -406,13 +406,13 @@ object GlassMotion {
     @Stable
     fun <T> bouncy(duration: Float = 0.50f, visibilityThreshold: T? = null): SpringSpec<T> = swiftui(duration, 0.30f, visibilityThreshold)
 
-    /** Gentle yet responsive tactile sink on press down (`0.18s`, smooth). */
+    /** Decisive tactile swell on press down (`0.14s`, smooth — matches Windows `PRESS_DOWN`). */
     @Stable
-    fun <T> controlPressDown(): SpringSpec<T> = smooth(0.18f)
+    fun <T> controlPressDown(): SpringSpec<T> = smooth(0.14f)
 
-    /** Silky, natural elastic rebound on press release (`0.46s`, bounce `0.20`). */
+    /** Silky, natural elastic recovery back to `1.0` on press release (`0.38s`, bounce `0.28`). */
     @Stable
-    fun <T> controlPressUp(): SpringSpec<T> = swiftui(0.46f, 0.20f)
+    fun <T> controlPressUp(): SpringSpec<T> = swiftui(0.38f, 0.28f)
 
     /** Toggle switch thumb travel & morph (`0.38s`, bounce `0.12`). */
     @Stable

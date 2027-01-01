@@ -58,6 +58,8 @@ GlassToolbarOverflowMenu(
 | `GlassFullScreenCover` | `.fullScreenCover` |
 | `GlassDisclosureGroup` | `DisclosureGroup` |
 
+`GlassPopover` 会按内容固有宽度包裹（不再强制最小宽度），上限 `300 dp`，长文本自动换行；`GlassSheet` 的 `Large` 档位在矮屏上也会在顶部保留可点击的遮罩区域；`GlassSheet`、`GlassAlert` 与 `GlassConfirmationDialog` 共用 `GlassSurfaceRole.Modal` 的磨砂模糊/遮罩区间与 `LiquidGlassTokens.modalScrim`，底层页面文字会被充分压低。 所有悬浮类角色（`Modal`、`Popover`、`ContextMenu`、`Toast`、`Toolbar`、`Chrome`、`TabBar`、`ControlLens`）统一解析到同一中性灰 tint 族（亮 `#F2F2F7` / 暗 `#8E8E8E`）与唯一 AppleGlass-17 面色，弹窗、表单、气泡、菜单与 Toast 不再出现纯黑或纯白块。
+
 抽屉、警告框与对话框文案均为参数（`doneLabel`、`confirmText`、`cancelText`、`inputPlaceholder` 等），默认英文。
 
 ## 轻提示与应用层流程

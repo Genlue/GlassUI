@@ -46,7 +46,7 @@
 | :--- | :--- | :--- | :--- |
 | 任意视图加玻璃 | `.glassEffect(_:in:isEnabled:)` | `Modifier.glassEffect(glass, shape, backdrop, isEnabled)` | 同样要求绑定形状（默认胶囊 `CircleShape`） |
 | 玻璃分组协调容器 | `GlassEffectContainer(spacing:)` | `GlassEffectContainer(spacing, backdrop) { ... }` | 共享单一背景采样上下文与统一间距；页面场景用 `GlassScene(pageContent, overlayContent)` 分槽，overlay 不进入页面 backdrop |
-| 悬浮底栏 / Tab | `TabView`（Liquid Glass 胶囊） | `GlassNavigationBar` | `56 dp` 胶囊、宽 `items * 76 dp`（上限 `380 dp`）、`CombinedBackdrop` 按压折射放大胶囊 |
+| 悬浮底栏 / Tab | `TabView`（Liquid Glass 胶囊） | `GlassNavigationBar` | `56 dp` 胶囊、宽 `items * 76 dp`（上限 `380 dp`）、位于图标/标签之下的按压折射放大胶囊（采样页面 backdrop） |
 | 侧边导航栏 | `NavigationSplitView` Sidebar | `GlassNavigationRail` | 展开/收起过渡与失焦联动 |
 | 圆形玻璃按钮 | `Button { ... }.buttonStyle(.glass)` | `GlassIconButton` | 默认 44 dp、图标 20 dp、Chrome 角色、强制 AppleGlass-17 边缘与共享按压弹簧；非强调色图标自动反色，无障碍输出单个带标签可点击节点 |
 | 分段 / 药丸标签 | `Picker(.segmented)` / 胶囊 Tab | `GlassSegmentedTabRow` / `GlassTabRow` | 未选中标签自动反色，选中态保持强调色 |

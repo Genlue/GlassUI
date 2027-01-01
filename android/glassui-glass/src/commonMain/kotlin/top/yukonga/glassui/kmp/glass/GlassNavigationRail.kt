@@ -150,7 +150,7 @@ object GlassNavigationRailDefaults {
     val Margin: Dp = 12.dp
 
     /** Height of the collapsed capsule. */
-    val CollapsedHeight: Dp = GlassTopAppBarDefaults.ButtonSize
+    val CollapsedHeight: Dp = GlassChromeDefaults.ButtonSize
 
     /** Top offset of the collapsed capsule, centered on the collapsed top bar. */
     val CollapsedTop: Dp = (TopAppBarDefaults.CollapsedHeight - CollapsedHeight) / 2
@@ -535,14 +535,11 @@ private fun GlassNavigationRailPanel(
                 shadow = shadow,
                 shading = false,
                 fallback = if (backdrop == null || !isRuntimeShaderSupported()) {
-                    Modifier
-                        .clip(shape)
-                        .background(GlassTheme.colorScheme.surfaceContainer)
+                    Modifier.glassBackgroundFill(shape, GlassTheme.colorScheme.surfaceContainer)
                 } else {
                     null
                 },
-            )
-            .clip(shape),
+            ),
     ) {
         Box(
             Modifier
@@ -745,7 +742,7 @@ private fun RailToggle(
     val collapsedInteractionSource = remember { MutableInteractionSource() }
     val collapsedPressed by collapsedInteractionSource.collectIsPressedAsState()
     val collapsedContentAlpha = animateFloatAsState(
-        targetValue = if (collapsedPressed) GlassTopAppBarDefaults.PressedContentAlpha else 1f,
+        targetValue = if (collapsedPressed) GlassChromeDefaults.PressedContentAlpha else 1f,
         animationSpec = if (collapsedPressed) GlassMotion.pressDown() else GlassMotion.pressUp(),
         label = "railCollapsedToggleContentAlpha",
     )
@@ -1276,7 +1273,7 @@ private val RailCollapsedCornerRadius = GlassNavigationRailDefaults.CollapsedHei
 private val RailExpandedCornerRadius = 20.dp
 
 /** The toggle's box: the bar's leading slot while collapsed, the header corner while expanded. */
-private val RailToggleBoxSize = GlassTopAppBarDefaults.ButtonSize
+private val RailToggleBoxSize = GlassChromeDefaults.ButtonSize
 private val RailLeadingActionWidth = RailToggleBoxSize
 private val RailCollapsedToggleBoxStart = GlassNavigationBarDefaults.ContentPaddingHorizontal - 2.dp
 private val RailExpandedToggleStart = 16.dp

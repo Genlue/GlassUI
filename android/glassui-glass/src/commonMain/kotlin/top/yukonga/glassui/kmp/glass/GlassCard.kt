@@ -3,37 +3,62 @@
 
 package top.yukonga.glassui.kmp.glass
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import top.yukonga.glassui.kmp.basic.Card
 import top.yukonga.glassui.kmp.basic.CardColors
 import top.yukonga.glassui.kmp.basic.CardDefaults
+import top.yukonga.glassui.kmp.interfaces.HoldDownObserver
+import top.yukonga.glassui.kmp.material.LiquidGlassTokens
+import top.yukonga.glassui.kmp.squircle.squircleBorder
+import top.yukonga.glassui.kmp.squircle.squircleSurface
 import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.theme.LocalContentColor
 import top.yukonga.glassui.kmp.utils.PressFeedbackType
+import top.yukonga.glassui.kmp.utils.SinkFeedback
+import top.yukonga.glassui.kmp.utils.TiltFeedback
+import top.yukonga.glassui.kmp.utils.pressable
 
-internal val LocalGlassSheetOpaqueCards = compositionLocalOf { false }
+internal val LocalGlassSheetOpaqueCards = androidx.compose.runtime.compositionLocalOf { false }
 
 /**
- * A [Card] for content placed on a glass surface, such as a [GlassBottomSheet] or [GlassDialog].
+ * A solid content card placed in the page content flow or on a modal surface
+ * (e.g. a [GlassBottomSheet] or [GlassAlert]).
  *
- * The card does not sample or blur the backdrop itself. It draws a translucent light fill so the
- * glass material underneath stays visible while the card reads as a raised group.
+ * Defaults to [GlassSurfaceStyle.Solid]: an opaque theme card background
+ * (`#FFFFFF` light / `#1B1C20` dark) with a hairline outline — no backdrop sampling, blur,
+ * refraction, or highlight. Pass [GlassSurfaceStyle.Glass] only when the card itself is meant to
+ * float as glass (rare; chrome and overlays already own the glass budget).
+ *
+ * The rounded silhouette is applied **only to the background layer**. Content is never clipped
+ * to the card bounds, so press-swell buttons, glass lenses and drop shadows of children that sit
+ * near a card edge stay complete.
  *
  * This [GlassCard] does not handle input events.
  *
  * @param modifier The modifier to be applied to the [GlassCard].
  * @param cornerRadius The corner radius of the [GlassCard].
  * @param insideMargin The margin inside the [GlassCard].
+ * @param style [GlassSurfaceStyle.Solid] (default) or [GlassSurfaceStyle.Glass].
  * @param colors [CardColors] that will be used to resolve the color(s) used for the [GlassCard].
  * @param content The [Composable] content of the [GlassCard].
  */
@@ -43,29 +68,32 @@ fun GlassCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = GlassCardDefaults.CornerRadius,
     insideMargin: PaddingValues = GlassCardDefaults.InsideMargin,
-    colors: CardColors = GlassCardDefaults.colors(),
+    style: GlassSurfaceStyle = GlassSurfaceStyle.Solid,
+    colors: CardColors = GlassCardDefaults.colors(style),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
+    GlassCardSurface(
         modifier = modifier,
         cornerRadius = cornerRadius,
         insideMargin = insideMargin,
+        style = style,
         colors = colors,
         content = content,
     )
 }
 
 /**
- * A [Card] for content placed on a glass surface, such as a [GlassBottomSheet] or [GlassDialog].
+ * A solid content card placed in the page content flow or on a modal surface
+ * (e.g. a [GlassBottomSheet] or [GlassAlert]).
  *
- * The card does not sample or blur the backdrop itself. It draws a translucent light fill so the
- * glass material underneath stays visible while the card reads as a raised group.
- *
+ * Defaults to [GlassSurfaceStyle.Solid]: an opaque theme card background with a hairline outline.
+ * The rounded silhouette is applied only to the background layer; child content is never clipped.
  * This [GlassCard] handles input events.
  *
  * @param modifier The modifier to be applied to the [GlassCard].
  * @param cornerRadius The corner radius of the [GlassCard].
  * @param insideMargin The margin inside the [GlassCard].
+ * @param style [GlassSurfaceStyle.Solid] (default) or [GlassSurfaceStyle.Glass].
  * @param colors [CardColors] that will be used to resolve the color(s) used for the [GlassCard].
  * @param pressFeedbackType The press feedback type of the [GlassCard].
  * @param showIndication Whether to show indication of the [GlassCard].
@@ -80,7 +108,8 @@ fun GlassCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = GlassCardDefaults.CornerRadius,
     insideMargin: PaddingValues = GlassCardDefaults.InsideMargin,
-    colors: CardColors = GlassCardDefaults.colors(),
+    style: GlassSurfaceStyle = GlassSurfaceStyle.Solid,
+    colors: CardColors = GlassCardDefaults.colors(style),
     pressFeedbackType: PressFeedbackType = PressFeedbackType.None,
     showIndication: Boolean = false,
     holdDownState: Boolean = false,
@@ -88,17 +117,106 @@ fun GlassCard(
     onLongPress: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
-        modifier = modifier,
+    val hasOnClick = onClick != null
+    val hasLongPress = onLongPress != null
+    val isClickable = hasOnClick || hasLongPress
+    val needsInteractionSource = isClickable || pressFeedbackType != PressFeedbackType.None || holdDownState
+    val interactionSource = if (needsInteractionSource) remember { MutableInteractionSource() } else null
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+
+    if (interactionSource != null) {
+        HoldDownObserver(holdDownState, interactionSource)
+    }
+    val pressFeedback = remember(pressFeedbackType) {
+        when (pressFeedbackType) {
+            PressFeedbackType.None -> null
+            PressFeedbackType.Sink -> SinkFeedback()
+            PressFeedbackType.Tilt -> TiltFeedback()
+        }
+    }
+    val usedInteractionSource = if (pressFeedback != null) interactionSource else null
+    val indicationToUse = if (showIndication) LocalIndication.current else null
+    val clickableModifier = remember(isClickable, hasLongPress, interactionSource, indicationToUse) {
+        if (isClickable && interactionSource != null) {
+            Modifier.combinedClickable(
+                interactionSource = interactionSource,
+                indication = indicationToUse,
+                onClick = { currentOnClick?.invoke() },
+                onLongClick = if (hasLongPress) {
+                    { currentOnLongPress?.invoke() }
+                } else {
+                    null
+                },
+            )
+        } else {
+            Modifier
+        }
+    }
+
+    GlassCardSurface(
+        modifier = modifier.pressable(
+            interactionSource = usedInteractionSource,
+            indication = pressFeedback,
+            delay = null,
+        ),
         cornerRadius = cornerRadius,
         insideMargin = insideMargin,
+        style = style,
         colors = colors,
-        pressFeedbackType = pressFeedbackType,
-        showIndication = showIndication,
-        holdDownState = holdDownState,
-        onClick = onClick,
-        onLongPress = onLongPress,
+        contentModifier = clickableModifier,
         content = content,
+    )
+}
+
+/**
+ * Shared card body: **background layer clipped to the squircle, content layer unclipped**.
+ *
+ * `squircleSurface` masks its whole subtree with an offscreen DstIn mask, so applying it to the
+ * card container (as the basic `Card` does) clips every child press-scale / shadow at the card
+ * silhouette. Here only the empty `matchParentSize()` background layer is masked; the content
+ * `Column` is a sibling that can overflow visually while pressed.
+ */
+@Composable
+private fun GlassCardSurface(
+    modifier: Modifier,
+    cornerRadius: Dp,
+    insideMargin: PaddingValues,
+    style: GlassSurfaceStyle,
+    colors: CardColors,
+    contentModifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Box(
+        modifier = modifier.semantics(mergeDescendants = false) {
+            isTraversalGroup = true
+        },
+        propagateMinConstraints = true,
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .squircleSurface(color = colors.color, cornerRadius = cornerRadius)
+                .glassCardOutline(style, cornerRadius),
+        )
+        CompositionLocalProvider(LocalContentColor provides colors.contentColor) {
+            Column(
+                modifier = Modifier.then(contentModifier).padding(insideMargin),
+                content = content,
+            )
+        }
+    }
+}
+
+/** Solid cards carry a hairline outline; glass cards rely on their own specular rim. */
+@Composable
+private fun Modifier.glassCardOutline(style: GlassSurfaceStyle, cornerRadius: Dp): Modifier {
+    if (style != GlassSurfaceStyle.Solid) return this
+    val isDark = isGlassDarkTheme()
+    return squircleBorder(
+        width = GlassCardDefaults.BorderWidth,
+        color = LiquidGlassTokens.cardBorder(isDark),
+        cornerRadius = cornerRadius,
     )
 }
 
@@ -106,7 +224,10 @@ fun GlassCard(
 object GlassCardDefaults {
 
     /** The default corner radius of the [GlassCard]. */
-    val CornerRadius: Dp = 20.dp
+    val CornerRadius: Dp = LiquidGlassTokens.CardCornerRadius
+
+    /** Hairline outline width of a solid [GlassCard]. */
+    val BorderWidth: Dp = 0.6.dp
 
     /** The default margin inside the [GlassCard]. */
     val InsideMargin: PaddingValues = CardDefaults.InsideMargin
@@ -114,26 +235,43 @@ object GlassCardDefaults {
     private const val LIGHT_ALPHA: Float = 0x8C / 255f
     private const val DARK_ALPHA: Float = 0x14 / 255f
 
-    /** Translucent fill for the current theme. */
+    /**
+     * Fill for the current theme and [style].
+     *
+     * - [GlassSurfaceStyle.Solid]: opaque card background (`#FFFFFF` / `#1B1C20`), or the sheet
+     *   container color when nested in an opaque sheet card.
+     * - [GlassSurfaceStyle.Glass]: the legacy translucent veil so the glass underneath shows through.
+     */
     @Composable
     @ReadOnlyComposable
-    fun color(): Color {
+    fun color(style: GlassSurfaceStyle = GlassSurfaceStyle.Solid): Color {
         val scheme = GlassTheme.colorScheme
-        if (LocalGlassSheetOpaqueCards.current) return scheme.surfaceContainer
-
         val isDark = isGlassDarkTheme()
-        return if (isDark) {
-            scheme.onSurfaceContainer.copy(alpha = DARK_ALPHA)
-        } else {
-            scheme.surfaceContainer.copy(alpha = LIGHT_ALPHA)
+        if (style == GlassSurfaceStyle.Solid && LocalGlassSheetOpaqueCards.current) {
+            // Cards floating on a modal sheet keep an opaque solid surface: white in light mode,
+            // elevated matte (#2C2C2E) in dark mode so they read above the grey glass sheet.
+            return if (isDark) LiquidGlassTokens.solidFallback(true) else scheme.surfaceContainer
+        }
+        return when (style) {
+            GlassSurfaceStyle.Solid -> LiquidGlassTokens.cardBackground(isDark)
+            GlassSurfaceStyle.Glass -> if (isDark) {
+                scheme.onSurfaceContainer.copy(alpha = DARK_ALPHA)
+            } else {
+                scheme.surfaceContainer.copy(alpha = LIGHT_ALPHA)
+            }
         }
     }
 
     /** The default colors of the [GlassCard]. */
     @Composable
     fun colors(
-        color: Color = color(),
-        contentColor: Color = GlassTheme.colorScheme.onSurfaceContainer,
+        style: GlassSurfaceStyle = GlassSurfaceStyle.Solid,
+        color: Color = color(style),
+        contentColor: Color = if (style == GlassSurfaceStyle.Solid) {
+            LiquidGlassTokens.primaryInk(isGlassDarkTheme())
+        } else {
+            GlassTheme.colorScheme.onSurfaceContainer
+        },
     ): CardColors = CardDefaults.defaultColors(
         color = color,
         contentColor = contentColor,

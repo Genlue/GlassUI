@@ -185,9 +185,10 @@ object LiquidGlassTokens {
     fun rowSelectedFill(accent: Color, isDark: Boolean): Color =
         accent.copy(alpha = if (isDark) 0.22f else 0.11f)
 
+    /** Modal presentation dimmer; strong enough to separate sheets / dialogs from busy content. */
     @Stable
     fun modalScrim(isDark: Boolean): Color =
-        Color.Black.copy(alpha = if (isDark) 0.42f else 0.18f)
+        Color.Black.copy(alpha = if (isDark) 0.50f else 0.28f)
 
     @Stable
     fun hoverFill(isDark: Boolean): Color =
@@ -287,9 +288,10 @@ object LiquidGlassTokens {
 /**
  * SwiftUI 27-aligned Liquid Glass material descriptor (`Glass.regular`, `Glass.clear`, `Glass.identity`).
  *
- * Rendered via LiquidTab's clear optical pipeline:
+ * Rendered via the single AppleGlass-17 optical pipeline:
  * vibrancy (1.5x saturation) → crisp Gaussian blur → SDF rim refraction / 7-band dispersion →
- * clean translucent tint → dual-peak gravity-rotated specular bloom stroke.
+ * AppleGlass-17 tone-mapped face (role tint folded into the clarity-driven veil) + verbatim
+ * highlight / side-darkening edge.
  *
  * Fluent modifiers mirror SwiftUI 27:
  * ```kotlin

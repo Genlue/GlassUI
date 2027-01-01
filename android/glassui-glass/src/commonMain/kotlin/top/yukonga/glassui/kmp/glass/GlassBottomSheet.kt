@@ -129,9 +129,9 @@ fun GlassBottomSheet(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val blurActive = backdrop != null && isRuntimeShaderSupported()
-    val useOpaqueCards = !blurActive && GlassTheme.colorScheme.background.luminance() >= 0.5f
     val sheetContent: @Composable (PaddingValues) -> Unit = { padding ->
-        CompositionLocalProvider(LocalGlassSheetOpaqueCards provides useOpaqueCards) {
+        // SwiftUI 27 design language: cards embedded on a sheet are always solid, never glass.
+        CompositionLocalProvider(LocalGlassSheetOpaqueCards provides true) {
             content(padding)
         }
     }

@@ -172,10 +172,9 @@ impl<'a> GlassContext<'a> {
     /// Resolved corner radius for `role`, clamped to half the element's smaller side.
     #[inline]
     pub fn corner_radius(&self, role: GlassSurfaceRole, rect: Rect) -> f32 {
-        self.theme
-            .corner_radius_for(role)
-            .min(rect.w.min(rect.h) * 0.5)
-            .max(0.0)
+        // Role radius clamped to half the shorter side — and a square rect is always a
+        // perfect circle (`glass_core::corner_radius_for_shape`, R8 shape rule).
+        glass_core::corner_radius_for_shape(rect, self.theme.corner_radius_for(role).max(0.0))
     }
 
     /// Global selected-row block style shared by menus, pickers and the command palette:
@@ -211,7 +210,11 @@ pub fn d2d_rect(r: Rect) -> D2D_RECT_F {
 
 #[inline]
 pub fn d2d_rrect(r: Rect, radius: f32) -> D2D1_ROUNDED_RECT {
-    let rad = radius.min(r.w.min(r.h) * 0.5).max(0.0);
+    // Shape rule (`glass_core::corner_radius_for_shape`): a square rect is a perfect circle
+    // (radius = half the side) whatever radius was requested; any other rect clamps to
+    // `0..=min(w, h) / 2`. Every D2D rounded rect (fills, strokes, clip masks) goes through
+    // here, so D2D shapes always match the circular glass surface drawn by the engine.
+    let rad = glass_core::corner_radius_for_shape(r, radius);
     D2D1_ROUNDED_RECT {
         rect: d2d_rect(r),
         radiusX: rad,
@@ -413,17 +416,16 @@ pub fn stroke_rrect(engine: &GlassEngine, r: Rect, radius: f32, color: ColorF, w
 }
 
 /// Clamps a rounded-clip corner radius to what fits inside `rect`:
-/// `0.0..=min(rect.w, rect.h) / 2`.
+/// `0.0..=min(rect.w, rect.h) / 2`; **a square `rect` always resolves to a perfect circle**
+/// (`min(w, h) / 2`, see `glass_core::corner_radius_for_shape`).
 ///
 /// Empty (non-positive width or height) rects, non-positive radii and NaN all resolve to
 /// `0.0`; infinite radii clamp to half the shorter side. Pure so it can be unit-tested
 /// without a GPU.
 #[inline]
 pub fn rounded_clip_radius(rect: Rect, radius: f32) -> f32 {
-    if !(rect.w > 0.0) || !(rect.h > 0.0) || radius.is_nan() {
-        return 0.0;
-    }
-    radius.clamp(0.0, rect.w.min(rect.h) * 0.5)
+    // Same shape rule as `d2d_rrect`: square clip rects become circular masks.
+    glass_core::corner_radius_for_shape(rect, radius)
 }
 
 /// Pops the Direct2D layer pushed by [`rounded_clip`] when the closure returns **or unwinds**.
@@ -591,7 +593,15 @@ impl PartialEq for IconPath {
 
 impl Eq for IconPath {}
 
-/// Crisp SF-Symbols-inspired vector icon set drawn natively via Direct2D paths.
+/// Built-in vector icon set: the **Lucide** open-source icon library
+/// (<https://lucide.dev>, ISC licence — see `windows/glass-ui/icons/LICENSE-LUCIDE.txt`).
+///
+/// Every variant maps to one Lucide glyph (`windows/glass-ui/src/icons/lucide_data.rs`,
+/// generated from lucide-static; see `icons/gen_lucide.py`). Glyphs are rendered as
+/// Direct2D stroked path geometry with Lucide's round-cap / round-join outline contract and
+/// optically normalised to their ink bounding box, so any box size (12–32 dp) yields a
+/// crisp glyph whose stroke weight scales with it. Sizes come from
+/// [`glass_core::IconScale`]; see `crate::icons` for the rendering pipeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
     Home,
@@ -694,6 +704,80 @@ pub enum Icon {
     MailUnread,
     /// Diagonal pencil (compose / edit).
     Pencil,
+    /// Open book (docs / knowledge base).
+    Book,
+    /// Open book with pages splayed (documentation).
+    BookOpen,
+    /// Notebook with pen (notes).
+    Note,
+    /// Clock face (recent / history / time).
+    Clock,
+    /// Single user silhouette.
+    User,
+    /// Group of users.
+    Users,
+    /// Floppy disk (save).
+    Save,
+    /// Tray with up-arrow (upload / export).
+    Upload,
+    /// Box with out-arrow (open externally).
+    ExternalLink,
+    /// Angle-bracket source code.
+    Code,
+    /// Terminal prompt window.
+    Terminal,
+    /// Stacked database cylinders.
+    Database,
+    /// Wi-Fi signal arcs.
+    Wifi,
+    /// Speaker with sound waves (volume).
+    Volume,
+    /// Microphone.
+    Mic,
+    /// Camera.
+    Camera,
+    /// Printer.
+    Printer,
+    /// Lightning bolt (fast / automation).
+    Zap,
+    /// Pulse / activity line.
+    Activity,
+    /// Shopping cart.
+    ShoppingCart,
+    /// Shopping bag (alias of [`Icon::Bag`]).
+    ShoppingBag,
+    /// Wrapped gift.
+    Gift,
+    /// Musical note.
+    Music,
+    /// Security shield.
+    Shield,
+    /// Globe with meridians (language / region).
+    Globe,
+    /// Flame (trending / hot).
+    Flame,
+    /// Leaf (eco / nature).
+    Leaf,
+    /// Water droplet (liquid).
+    Droplet,
+    /// Coffee cup (break).
+    Coffee,
+    /// Smiling face (feedback).
+    Smile,
+    /// Speech bubble (messages / comments).
+    MessageCircle,
+    /// `@` mention.
+    AtSign,
+    /// `#` channel / hash.
+    Hash,
+    /// Aeroplane (travel).
+    Plane,
+    /// Open folder.
+    FolderOpen,
+    /// Alias of [`Icon::More`] (horizontal ellipsis).
+    Ellipsis,
+    /// Alias of [`Icon::Sparkle`] (sparkles).
+    Sparkles,
     /// Caller-supplied vector path registered at compile time (no closed enum needed).
     Custom(&'static IconPath),
 }
@@ -977,6 +1061,22 @@ mod tests {
         assert_ne!(Icon::Lock, Icon::Calendar);
         let copied = icons[0];
         assert_eq!(copied, Icon::Wallet);
+    }
+
+    #[test]
+    fn square_clip_rects_and_rrects_become_true_circles() {
+        let square = Rect::new(10.0, 10.0, 38.0, 38.0);
+        // Any requested radius resolves to the half side (19 dp) for a square clip mask.
+        for requested in [0.0, 6.0, 12.0, 18.0, 19.0, 99.0, f32::NAN] {
+            assert_eq!(rounded_clip_radius(square, requested), 19.0);
+        }
+        // D2D rounded rects use the same rule, so fills / strokes / clips agree.
+        let rr = d2d_rrect(square, 12.0);
+        assert_eq!((rr.radiusX, rr.radiusY), (19.0, 19.0));
+        // A near-square 40 x 36 rect is not a square: it keeps its requested radius.
+        let tallish = Rect::new(0.0, 0.0, 40.0, 36.0);
+        assert_eq!(rounded_clip_radius(tallish, 12.0), 12.0);
+        assert_eq!(d2d_rrect(tallish, 12.0).radiusX, 12.0);
     }
 
     #[test]

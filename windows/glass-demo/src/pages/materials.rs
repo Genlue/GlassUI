@@ -46,7 +46,7 @@ pub fn materials_page(app: &DemoApp, cx: &mut Cx) -> Element {
     let tint = app.sample_tint.get().clamp(0.0, 1.0);
     let preview_toggle = app.preview_toggle.get();
 
-    let tb = titlebar(cx, Page::Materials.title(), vec![text("8 种 GlassSurfaceRole 同台对比 · tint / 深色外观 / 节点级 .dark(true)").font_size(11.0).fg(muted_c)]);
+    let tb = titlebar(cx, Page::Materials.title(), vec![text("8 种 GlassSurfaceRole 同台对比 · tint / 深色外观 / 节点级 .dark(true)").font_size(13.0).fg(muted_c)]);
 
     let header = page_header(dark, show_subtitle, "材质与光学", Page::Materials.subtitle(), vec![badge(format!("tint {}", data::percent(tint))).tint(ACCENT)]);
 
@@ -65,10 +65,10 @@ pub fn materials_page(app: &DemoApp, cx: &mut Cx) -> Element {
 
     // 单个角色样本卡：名字 + 观察点 + `GlassSurfaceRole::X` 说明；`.role(role)` 决定模糊 / 着色 / 圆角。
     let role_panel = |name: &str, role: GlassSurfaceRole, note: &str| -> Element {
-        panel(
+        glass_panel(
             vstack(vec![
-                hstack(vec![text(name.to_string()).font_size(12.0).font_weight(FontWeight::SemiBold), spacer(), text(note.to_string()).font_size(10.0).fg(muted_c)]).align(Align::Center),
-                text(format!("GlassSurfaceRole::{name}")).font_size(9.8).fg(muted_c).truncate(true),
+                hstack(vec![text(name.to_string()).font_size(15.0).font_weight(FontWeight::SemiBold), spacer(), text(note.to_string()).font_size(12.0).fg(muted_c)]).align(Align::Center),
+                text(format!("GlassSurfaceRole::{name}")).font_size(12.0).fg(muted_c).truncate(true),
             ])
             .spacing(2.0),
         )
@@ -98,10 +98,10 @@ pub fn materials_page(app: &DemoApp, cx: &mut Cx) -> Element {
 
     let ink = if dark { ColorF::rgba(1.0, 1.0, 1.0, 0.94) } else { ColorF::rgba(0.09, 0.11, 0.17, 0.92) };
     let stage_header = hstack(vec![
-        hstack(vec![icon(Icon::Sparkle).icon_size(15.0).fg(ink)]).padding(2.0).key("mat-stage-icon"),
-        text("彩色背景舞台 · 8 种 GlassSurfaceRole 同台对比").font_size(13.5).font_weight(FontWeight::SemiBold).fg(ink),
+        hstack(vec![icon(Icon::Sparkle).icon_size(20.0).fg(ink)]).padding(2.0).key("mat-stage-icon"),
+        text("彩色背景舞台 · 8 种 GlassSurfaceRole 同台对比").font_size(17.0).font_weight(FontWeight::SemiBold).fg(ink),
         spacer(),
-        text("玻璃实时采样身后的暖 / 冷色块 → 模糊 + tint + rim").font_size(10.5).fg(ink.with_alpha(0.72)),
+        text("玻璃实时采样身后的暖 / 冷色块 → 模糊 + tint + rim").font_size(13.0).fg(ink.with_alpha(0.72)),
     ])
     .spacing(8.0)
     .align(Align::Center);
@@ -126,18 +126,18 @@ pub fn materials_page(app: &DemoApp, cx: &mut Cx) -> Element {
     // =================================================================================
 
     // ---- 2a. 实时调节：tint 滑块 + 深色外观开关（绑定 theme → body 同步 cx.set_dark） ----
-    let control = panel(
+    let control = card(
         vstack(vec![
-            hstack(vec![icon(Icon::Sliders).icon_size(15.0).fg(ACCENT), text("实时调节").font_size(14.5).font_weight(FontWeight::SemiBold), spacer()]).spacing(8.0).align(Align::Center),
+            hstack(vec![icon(Icon::Sliders).icon_size(20.0).fg(ACCENT), text("实时调节").font_size(19.0).font_weight(FontWeight::SemiBold), spacer()]).spacing(8.0).align(Align::Center),
             // slider 的 .label 自带「标题 + 数值」行；拖动直接写 sample_tint State
             slider(app.sample_tint.clone()).label("示例浓度 tint").key("mat-tint"),
-            text("拖动滑块：本页「当前示例」面板的 .tint(..) 与概览「材质浓度」统计卡同步变化。").font_size(10.5).fg(muted_c).wrap(true),
+            text("拖动滑块：本页「当前示例」面板的 .tint(..) 与概览「材质浓度」统计卡同步变化。").font_size(13.0).fg(muted_c).wrap(true),
             divider(),
             labeled_row(dark, "深色外观", "toggle 绑定 theme State → body 里调用 cx.set_dark(bool)，与设置页 segmented 同一数据源", toggle(app.dark_binding()).key("mat-dark")),
             divider(),
-            hstack(vec![text(format!("当前全局外观：{}", if dark { "深色" } else { "浅色" })).font_size(11.5), spacer(), badge(if dark { "DARK" } else { "LIGHT" }).tint(if dark { PURPLE } else { ACCENT })])
+            hstack(vec![text(format!("当前全局外观：{}", if dark { "深色" } else { "浅色" })).font_size(14.0), spacer(), badge(if dark { "DARK" } else { "LIGHT" }).tint(if dark { PURPLE } else { ACCENT })])
                 .align(Align::Center),
-            text("节点级 .dark(true) 岛始终按深色解析，不受全局外观影响（见右侧卡片）。").font_size(10.5).fg(muted_c).wrap(true),
+            text("节点级 .dark(true) 岛始终按深色解析，不受全局外观影响（见右侧卡片）。").font_size(13.0).fg(muted_c).wrap(true),
         ])
         .spacing(10.0),
     )
@@ -148,27 +148,27 @@ pub fn materials_page(app: &DemoApp, cx: &mut Cx) -> Element {
 
     // ---- 2b. 当前示例：panel(...).tint(accent × 浓度) —— 滑块拖动时着色实时变浓 / 变淡 ----
     let tint_strength = 0.10 + 0.55 * tint;
-    let sample = panel(
+    let sample = glass_panel(
         vstack(vec![
             hstack(vec![
-                icon(Icon::Sparkle).icon_size(15.0).fg(ACCENT),
-                text("当前示例 · Popover").font_size(14.5).font_weight(FontWeight::SemiBold),
+                icon(Icon::Sparkle).icon_size(20.0).fg(ACCENT),
+                text("当前示例 · Popover").font_size(19.0).font_weight(FontWeight::SemiBold),
                 spacer(),
                 badge(format!("tint {}", data::percent(tint))).tint(ACCENT),
             ])
             .spacing(6.0)
             .align(Align::Center),
-            text(format!("panel(...).tint(accent × {tint_strength:.2})：tint 会替换角色解析出的着色，浓度越大底色越实、背景透出越少。")).font_size(10.5).fg(muted_c).wrap(true),
+            text(format!("panel(...).tint(accent × {tint_strength:.2})：tint 会替换角色解析出的着色，浓度越大底色越实、背景透出越少。")).font_size(13.0).fg(muted_c).wrap(true),
             divider(),
             hstack(vec![
-                icon(Icon::Info).icon_size(13.0).fg(muted_c),
-                text(format!("预览开关：{}", if preview_toggle { "开" } else { "关" })).font_size(11.5).flex(1.0).truncate(true),
+                icon(Icon::Info).icon_size(18.0).fg(muted_c),
+                text(format!("预览开关：{}", if preview_toggle { "开" } else { "关" })).font_size(14.0).flex(1.0).truncate(true),
                 toggle(app.preview_toggle.clone()).key("mat-preview"),
             ])
             .spacing(8.0)
             .align(Align::Center),
             hstack(vec![button("Glass 按钮").key("mat-btn-glass"), button("Prominent").style(GlassButtonStyle::Prominent).key("mat-btn-prom"), spacer()]).spacing(8.0).align(Align::Center),
-            text(format!("圆角跟随设置页：{radius:.0} dp（当前示例与统计卡同步）")).font_size(10.5).fg(muted_c).truncate(true),
+            text(format!("圆角跟随设置页：{radius:.0} dp（当前示例与统计卡同步）")).font_size(13.0).fg(muted_c).truncate(true),
         ])
         .spacing(10.0),
     )
@@ -181,12 +181,12 @@ pub fn materials_page(app: &DemoApp, cx: &mut Cx) -> Element {
 
     // ---- 2c. 节点级 .dark(true) 岛：浅色页面里的深色材质卡（内部控件一律用深色主题解析） ----
     let island_muted = muted(true);
-    let island = panel(
+    let island = card(
         vstack(vec![
-            hstack(vec![icon(Icon::Moon).icon_size(15.0).fg(ColorF::from_hex(0xA78BFA)), text("节点级 .dark(true) 岛").font_size(14.5).font_weight(FontWeight::SemiBold), spacer(), badge("dark").tint(PURPLE)])
+            hstack(vec![icon(Icon::Moon).icon_size(20.0).fg(ColorF::from_hex(0xA78BFA)), text("节点级 .dark(true) 岛").font_size(19.0).font_weight(FontWeight::SemiBold), spacer(), badge("dark").tint(PURPLE)])
                 .spacing(8.0)
                 .align(Align::Center),
-            text("浅色页面里的深色材质卡：Panel / 文字 / 按钮 / 输入框 / 开关全部按局部 is_dark 重新解析；嵌套 .dark(false) 可以再切回浅色。").font_size(10.5).fg(island_muted).wrap(true),
+            text("浅色页面里的深色材质卡：Panel / 文字 / 按钮 / 输入框 / 开关全部按局部 is_dark 重新解析；嵌套 .dark(false) 可以再切回浅色。").font_size(13.0).fg(island_muted).wrap(true),
             divider(),
             hstack(vec![
                 button("Prominent").style(GlassButtonStyle::Prominent).key("island-btn-prominent"),
@@ -197,14 +197,13 @@ pub fn materials_page(app: &DemoApp, cx: &mut Cx) -> Element {
             .spacing(8.0)
             .align(Align::Center),
             text_field(app.island_field.clone()).key("island-field").placeholder("深色岛里的输入框"),
-            hstack(vec![text("岛内开关").font_size(12.0), spacer(), toggle(app.island_toggle.clone()).key("island-toggle")]).align(Align::Center),
+            hstack(vec![text("岛内开关").font_size(15.0), spacer(), toggle(app.island_toggle.clone()).key("island-toggle")]).align(Align::Center),
             // 嵌套 .dark(false)：在深色岛内部再切回浅色材质
-            hstack(vec![text("嵌套 .dark(false)：").font_size(10.5).fg(island_muted), button("浅色按钮").key("island-light-btn"), spacer()]).spacing(6.0).align(Align::Center).dark(false),
+            hstack(vec![text("嵌套 .dark(false)：").font_size(13.0).fg(island_muted), button("浅色按钮").key("island-light-btn"), spacer()]).spacing(6.0).align(Align::Center).dark(false),
         ])
         .spacing(10.0),
     )
     .key("mat-island")
-    .role(GlassSurfaceRole::Popover)
     .radius(radius.max(14.0))
     .padding(15.0)
     .dark(true)
@@ -218,20 +217,20 @@ pub fn materials_page(app: &DemoApp, cx: &mut Cx) -> Element {
     // =================================================================================
     let observation = |title: &str, body: &str, color: ColorF| -> Element {
         hstack(vec![
-            hstack(vec![rectangle().frame(8.0, 8.0).radius(4.0).fg(color), text(title.to_string()).font_size(12.0).font_weight(FontWeight::SemiBold)]).spacing(6.0).align(Align::Center).width(104.0),
-            text(body.to_string()).font_size(11.0).fg(muted_c).flex(1.0).wrap(true),
+            hstack(vec![rectangle().frame(8.0, 8.0).radius(4.0).fg(color), text(title.to_string()).font_size(15.0).font_weight(FontWeight::SemiBold)]).spacing(6.0).align(Align::Center).width(104.0),
+            text(body.to_string()).font_size(13.0).fg(muted_c).flex(1.0).wrap(true),
         ])
         .spacing(8.0)
         .align(Align::Center)
     };
 
-    let notes = panel(
+    let notes = card(
         vstack(vec![
             hstack(vec![
-                icon(Icon::Info).icon_size(15.0).fg(ACCENT),
-                text("观察点 · blur / tint / rim").font_size(14.5).font_weight(FontWeight::SemiBold),
+                icon(Icon::Info).icon_size(20.0).fg(ACCENT),
+                text("观察点 · blur / tint / rim").font_size(19.0).font_weight(FontWeight::SemiBold),
                 spacer(),
-                text("AppleGlass-17 · 同一套光学模型").font_size(10.5).fg(muted_c),
+                text("AppleGlass-17 · 同一套光学模型").font_size(13.0).fg(muted_c),
             ])
             .spacing(8.0)
             .align(Align::Center),
@@ -243,7 +242,7 @@ pub fn materials_page(app: &DemoApp, cx: &mut Cx) -> Element {
             ])
             .spacing(7.0),
             divider(),
-            text("说明：--shot 截图与无实时镜头时，停靠侧栏使用 macOS 实底回退（#ECEEF2 / #15161A）；交互窗口里由宿主实时透镜叠加 75–85% 浓 veil。").font_size(10.5).fg(muted_c).wrap(true),
+            text("说明：--shot 截图与无实时镜头时，停靠侧栏使用 macOS 实底回退（#ECEEF2 / #15161A）；交互窗口里由宿主实时透镜叠加 75–85% 浓 veil。").font_size(13.0).fg(muted_c).wrap(true),
         ])
         .spacing(10.0),
     )

@@ -1,6 +1,6 @@
 # GlassNavigationBar
 
-`GlassNavigationBar` is a floating glass navigation bar for top-level destinations. The caller owns selection state and page navigation; an optional trailing action sits outside the capsule.
+`GlassNavigationBar` is a floating glass navigation bar for top-level destinations. The capsule sizes itself to its destinations at their natural width (`items.size × 76 dp`, capped at `380 dp` and by the available row width) and is **left-aligned** at the leading `16 dp` gutter. With only 2–3 destinations the bar stays compact and the space on the right is left empty — or holds an optional glass **search capsule** (`onSearch`) and/or a circular trailing action. With 4–5 destinations the capsule fills the row with equal-width slots. The caller owns selection state and page navigation.
 
 <div style="position: relative; height: 320px; border-radius: 10px; overflow: hidden; border: 1px solid #777;">
     <iframe id="demoIframe" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" src="../../compose/index.html?id=glassNavigationBar" title="Demo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
@@ -20,27 +20,23 @@ import top.yukonga.glassui.kmp.glass.GlassNavigationItem
 
 ## Basic Usage
 
-Keep the navigation bar and trailing action outside the backdrop recording. Pass `backdrop = null` to use the theme's `surfaceContainer` fill instead of background sampling.
-
-`homeIcon` and `libraryIcon` are page-provided `ImageVector` icons:
+Inside a `GlassScene`, `GlassNavigationBar` automatically inherits `LocalGlassSceneBackdrop` and owns its canonical SwiftUI 27 outer horizontal margin (`16.dp`), natural-width left-aligned capsule geometry, `12.dp` spacing to trailing content, equal-width single-line tab slots, and exact trailing circle diameter (`== barHeight`). Two destinations produce a `152 dp` capsule anchored to the leading margin; the remaining row width stays empty.
 
 ```kotlin
 var selectedIndex by remember { mutableIntStateOf(0) }
 val items = listOf(
-    GlassNavigationItem(homeIcon, label = "Home"),
-    GlassNavigationItem(libraryIcon, label = "Library"),
+    GlassNavigationItem(symbol = GlassIcons.Symbol.GridView, label = "Home"),
+    GlassNavigationItem(symbol = GlassIcons.Symbol.Folder, label = "Library"),
 )
 
 GlassNavigationBar(
     items = items,
     selectedIndex = selectedIndex,
     onSelect = { selectedIndex = it },
-    backdrop = backdrop,
-    modifier = Modifier.padding(horizontal = 24.dp),
 )
 ```
 
-Destinations share the available width. Labels allow two lines. Pressing and dragging only preview the indicator; `onSelect` fires once with the final destination on release. The indicator settles to the `selectedIndex` committed by the caller, including after an external selection change. Cancellation restores the current selection without a callback. Keyboard and accessibility activation still select immediately. Provide `contentDescription` for icon-only items.
+The capsule never stretches to fill the row just to pad 2–3 destinations apart: it hugs `items.size × 76 dp` (bounded by the available width) on the leading edge, and any leftover space stays empty to the right. Destinations share equal width inside the capsule with single-line ellipsis protection. Pressing and dragging only preview the indicator; `onSelect` fires once with the final destination on release. The indicator settles to the `selectedIndex` committed by the caller, including after an external selection change. Cancellation restores the current selection without a callback. Keyboard and accessibility activation still select immediately. Provide `contentDescription` for icon-only items.
 
 ## Component States
 
@@ -51,7 +47,6 @@ GlassNavigationBar(
     items = items,
     selectedIndex = selectedIndex,
     onSelect = { selectedIndex = it },
-    backdrop = backdrop,
     visible = showNavigation,
 )
 ```
@@ -67,7 +62,7 @@ Use `visible` to show or hide the group. `alpha` controls material opacity.
 | items | List\<GlassNavigationItem> | Ordered destinations | - | Yes |
 | selectedIndex | Int | Current destination index | - | Yes |
 | onSelect | (Int) -> Unit | Callback for pointer, keyboard and accessibility selection | - | Yes |
-| backdrop | Backdrop? | Background sampling source; null uses a solid theme fill | - | Yes |
+| backdrop | Backdrop? | Background sampling source (auto-inherited inside `GlassScene` / `GlassEffectContainer`) | LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current | No |
 | modifier | Modifier | Modifier applied to the capsule and action group | Modifier | No |
 | defaultWindowInsetsPadding | Boolean | Apply window insets and a corner-based bottom gap, see [Window Insets](#window-insets) | true | No |
 | shape | LiquidSquircleShape | Capsule shape | LiquidSquircleShape(CornerSize(50), CornerSize(50), CornerSize(50), CornerSize(50)) | No |
@@ -80,7 +75,10 @@ Use `visible` to show or hide the group. `alpha` controls material opacity.
 | indicatorPressedColor | Color | Pressed indicator fill | GlassNavigationBarDefaults.indicatorPressedColor() | No |
 | selectedColor | Color | Selected icon and label tint | GlassTheme.colorScheme.onBackground | No |
 | unselectedColor | Color | Unselected icon and label tint | GlassTheme.colorScheme.onBackground | No |
-| trailingAction | (@Composable () -> Unit)? | Independent action outside the capsule; adding or removing it animates scale, opacity, capsule width and spacing | null | No |
+| trailingAction | (@Composable () -> Unit)? | Independent circular action outside the capsule, anchored to the trailing margin (after the search capsule when both are present); adding or removing it animates scale, opacity, spacing and available capsule width | null | No |
+| onSearch | (() -> Unit)? | When non-null, shows a trailing glass search capsule (bar height, `SearchCapsuleWidth`) that invokes this callback; omit to leave the right side empty | null | No |
+| searchLabel | String | Label shown inside the search capsule | `GlassNavigationBarDefaults.SearchLabel` ("Search") | No |
+| searchContentDescription | String? | Accessibility label for the search capsule; falls back to `searchLabel` | null | No |
 
 ### GlassNavigationItem Properties {#glassnavigationitem}
 
@@ -97,23 +95,31 @@ Use `visible` to show or hide the group. `alpha` controls material opacity.
 
 | Constant Name | Type | Description | Default Value |
 | --- | --- | --- | --- |
-| Height | Dp | Minimum capsule height | 54.dp |
-| ActionSpacing | Dp | Capsule-to-action gap | 12.dp |
-| IconSize | Dp | Destination icon size | 25.dp |
+| Height | Dp | Minimum capsule height | 56.dp |
+| TabWidth | Dp | Natural width of one destination slot | 76.dp |
+| MaxBarWidth | Dp | Maximum capsule width | 380.dp |
+| MinTabWidth | Dp | Minimum width allotted to one tab slot when squeezed | 64.dp |
+| MaxTabWidth | Dp | Maximum width allotted to one tab slot | 92.dp |
+| HorizontalMargin | Dp | Outer horizontal screen margin (leading and trailing) | 16.dp |
+| ActionSpacing | Dp | Spacing between capsule, search capsule and circular action | 12.dp |
+| SearchCapsuleWidth | Dp | Width of the optional trailing glass search capsule | 104.dp |
+| SearchIconSize | Dp | Glyph size inside the search capsule | 20.dp |
+| SearchLabel | String | Default label of the search capsule (`const`) | "Search" |
+| IconSize | Dp | Destination icon size | 24.dp |
 | LabelSize | Dp | Caption size converted to sp using current density | 11.dp |
-| LargeLabelSize | Dp | Caption size when font scale is at least 1.6 | 16.dp |
-| ContentPaddingVertical | Dp | Vertical padding around icon and caption | 6.dp |
-| LabelSpacing | Dp | Icon-to-caption gap | 0.dp |
-| IndicatorPaddingVertical | Dp | Indicator vertical inset | 3.dp |
-| ContentPaddingHorizontal | Dp | Horizontal destination inset | 8.dp |
-| IndicatorOverhang | Dp | Indicator extension on each side of a destination | 5.dp |
+| LargeLabelSize | Dp | Caption size when font scale is at least 1.6 | 15.dp |
+| ContentPaddingVertical | Dp | Vertical padding around icon and caption | 4.dp |
+| LabelSpacing | Dp | Icon-to-caption gap | 1.dp |
+| IndicatorPaddingVertical | Dp | Indicator vertical inset | 4.dp |
+| ContentPaddingHorizontal | Dp | Horizontal destination inset | 4.dp |
+| IndicatorOverhang | Dp | Indicator extension on each side of a destination | 0.dp |
 | PressedAlpha | Float | Pressed destination content opacity | 0.6f |
 
 #### Methods
 
 | Method Name | Return Type | Description |
 | --- | --- | --- |
-| material() | LiquidGlass | Theme-selected `LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome)` |
+| material() | LiquidGlass | Theme-selected `LiquidGlass.Regular.withRole(GlassSurfaceRole.TabBar)` |
 | indicatorColor() | Color | Black at 0.06 alpha in light mode; white at 0.12 alpha in dark mode |
 | indicatorPressedColor() | Color | Black at 0.16 alpha in light mode; white at 0.26 alpha in dark mode |
 
@@ -125,9 +131,26 @@ With `defaultWindowInsetsPadding = true` (the default), the bar group keeps a bo
 
 Set `defaultWindowInsetsPadding = false` to handle insets yourself.
 
+### Trailing Search Capsule
+
+Pass `onSearch` to show a glass search capsule on the trailing side, anchored to the trailing margin and equal in height to the navigation capsule (`GlassNavigationBarDefaults.SearchCapsuleWidth` = `104 dp`). It shares the bar's resolved glass material, `MinLegibilityBlur` floor and shadow, with press-scale feedback and the pressed refraction lens drawn below the search glyph/label:
+
+```kotlin
+GlassNavigationBar(
+    items = items,
+    selectedIndex = selectedIndex,
+    onSelect = { selectedIndex = it },
+    backdrop = backdrop,
+    onSearch = { openSearch() },
+    searchLabel = "Search",
+)
+```
+
+Omit both `onSearch` and `trailingAction` to leave the right side empty. When both are provided, the search capsule sits first (immediately to the right of the tabs capsule) and the circular action is anchored to the trailing margin, `12 dp` apart. The capsule shrinks evenly when trailing content needs space, so nothing overflows.
+
 ### Independent Trailing Action
 
-Pass a `GlassIconButton` to `trailingAction`, specifying its backdrop and size:
+Pass a `GlassIconButton` to `trailingAction`, specifying its backdrop and size. It is anchored to the trailing margin and shares the same `barHeight` diameter as the capsule:
 
 ```kotlin
 import top.yukonga.glassui.kmp.glass.GlassIconButton

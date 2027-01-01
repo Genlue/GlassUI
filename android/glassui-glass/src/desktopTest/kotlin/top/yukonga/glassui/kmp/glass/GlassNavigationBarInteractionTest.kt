@@ -41,7 +41,12 @@ class GlassNavigationBarInteractionTest {
         setContent {
             DialogTestHost {
                 CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                    Box(Modifier.size(600.dp, 120.dp), contentAlignment = AbsoluteAlignment.TopLeft) {
+                    // Keep the bar's leading edge fixed while the container resizes so the drag
+                    // delta computed from the initial tab positions stays valid.
+                    Box(
+                        Modifier.size(600.dp, 120.dp),
+                        contentAlignment = if (direction == LayoutDirection.Ltr) AbsoluteAlignment.TopLeft else AbsoluteAlignment.TopRight,
+                    ) {
                         Box(Modifier.size(width.value, 120.dp)) {
                             GlassNavigationBar(
                                 items = List(3) { GlassNavigationItem(GlassIcons.Symbol.Search.toImageVector(), "Tab $it") },

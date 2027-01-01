@@ -147,86 +147,108 @@ private val Main: TextStyle
     get() =
         TextStyle(
             fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = 23.sp,
         )
 
 private val Paragraph: TextStyle
     get() =
         TextStyle(
             fontSize = 17.sp,
-            lineHeight = 1.2f.em,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 1.35f.em,
         )
 
 private val Body1: TextStyle
     get() =
         TextStyle(
-            fontSize = 16.sp,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 23.sp,
         )
 
 private val Body2: TextStyle
     get() =
         TextStyle(
-            fontSize = 14.sp,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 22.sp,
         )
 
 private val Button: TextStyle
     get() =
         TextStyle(
             fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
         )
 
 private val Footnote1: TextStyle
     get() =
         TextStyle(
-            fontSize = 13.sp,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
         )
 
 private val Footnote2: TextStyle
     get() =
         TextStyle(
-            fontSize = 11.sp,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
         )
 
 private val Headline1: TextStyle
     get() =
         TextStyle(
-            fontSize = 17.sp,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 26.sp,
         )
 
 private val Headline2: TextStyle
     get() =
         TextStyle(
-            fontSize = 16.sp,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 24.sp,
         )
 
 private val Subtitle: TextStyle
     get() =
         TextStyle(
-            fontSize = 14.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
         )
 
 private val Title1: TextStyle
     get() =
         TextStyle(
-            fontSize = 32.sp,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 40.sp,
         )
 
 private val Title2: TextStyle
     get() =
         TextStyle(
-            fontSize = 24.sp,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 34.sp,
         )
 
 private val Title3: TextStyle
     get() =
         TextStyle(
-            fontSize = 20.sp,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 30.sp,
         )
 
 private val Title4: TextStyle
     get() =
         TextStyle(
-            fontSize = 18.sp,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 26.sp,
         )
 
 @Stable

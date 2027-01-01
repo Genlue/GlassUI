@@ -1336,7 +1336,8 @@ impl Element {
         self
     }
 
-    /// Panel role (blur / tint / default radius): `Popover` default, `Sidebar`, `Card`, ...
+    /// `glass_panel(..)` material role (blur / tint / default radius): `Popover` default,
+    /// `Modal`, `ContextMenu`, `Sidebar`, ... No effect on solid `card(..)` surfaces.
     pub fn role(mut self, role: GlassSurfaceRole) -> Self {
         if let ElementKind::Panel(p) = &mut self.kind {
             p.role = role;
@@ -1344,6 +1345,7 @@ impl Element {
         self
     }
 
+    /// Floating shadow for `glass_panel(..)` (`true` by default). No effect on `card(..)`.
     pub fn shadow(mut self, show: bool) -> Self {
         if let ElementKind::Panel(p) = &mut self.kind {
             p.shadow = show;
@@ -1477,11 +1479,14 @@ pub fn text_editor(binding: impl Into<Binding<String>>) -> Element {
     })
 }
 
-/// Single-line text by default (`wrap` off, can be enabled with `.wrap(true)`).
+/// Single-line body text by default (`wrap` off, can be enabled with `.wrap(true)`).
+///
+/// Default size is `TypeScale::BODY_DP` (16 dp, SwiftUI 27 big-type ramp); override with
+/// `.font_size(..)` using the `TypeScale` constants.
 pub fn text(content: impl Into<String>) -> Element {
     Element::new(ElementKind::Text(TextSpec {
         content: content.into(),
-        size: 13.0,
+        size: glass_core::TypeScale::BODY_DP,
         weight: FontWeight::Regular,
         color: None,
         align: TextAlign::Start,
@@ -1491,13 +1496,13 @@ pub fn text(content: impl Into<String>) -> Element {
     }))
 }
 
-/// Vector icon glyph.
+/// Vector icon glyph (SwiftUI 27 big-icon default: `IconScale::DEFAULT_DP`, 22 dp).
 pub fn icon(icon: Icon) -> Element {
     Element::new(ElementKind::Icon(IconSpec {
         icon,
-        size: 18.0,
+        size: glass_core::IconScale::DEFAULT_DP,
         color: None,
-        stroke: 1.7,
+        stroke: glass_core::IconScale::DEFAULT_STROKE_DP,
     }))
 }
 
@@ -1758,8 +1763,13 @@ pub fn search_field(binding: impl Into<Binding<String>>) -> Element {
     })
 }
 
-/// Liquid glass panel (blur + tint) wrapping one child. Default role `Popover`.
-pub fn panel(child: Element) -> Element {
+/// **Floating** Liquid Glass panel (blur + tint + specular rim + shadow) wrapping one child.
+/// Default role `Popover`.
+///
+/// Material rule: glass is a *floating flourish* only — use `glass_panel(..)` for things that
+/// hover above the page (popovers, sheets, floating toolbars / HUDs, role showcases). Content
+/// embedded in the page flow uses the solid [`card`] instead.
+pub fn glass_panel(child: Element) -> Element {
     let mut e = Element::new(ElementKind::Panel(PanelSpec {
         role: GlassSurfaceRole::Popover,
         radius: None,
@@ -1770,12 +1780,58 @@ pub fn panel(child: Element) -> Element {
     e
 }
 
-/// Solid card (`GlassCard`) wrapping one child. Default padding 16.
+/// **Solid** content card (`GlassCard`) wrapping one child: `#FFFFFF` / `#1B1C20` fill +
+/// hairline border, no blur / refraction / specular pass. Default padding 16, radius 14.
+///
+/// This is the default surface for anything embedded in a page flow (stat cards, form
+/// sections, list groups, grouped settings). Liquid Glass is reserved for floating chrome.
 pub fn card(child: Element) -> Element {
     let mut e = Element::new(ElementKind::Card { radius: 14.0 });
     e.props.padding = 16.0;
     e.children.push(child);
     e
+}
+
+/// SwiftUI 27 top bar: a `TypeScale::TOP_BAR_HEIGHT_DP` (56 dp) chrome row whose **title is
+/// horizontally centred** in bold `TypeScale::TOP_BAR_TITLE_DP` (20 dp) type, with symmetric
+/// leading / trailing slots for navigation and status controls.
+///
+/// The title is centred on the bar itself (not between the slots), so it stays put as the
+/// side slots fill or empty. Compose it at the top of a page:
+///
+/// ```ignore
+/// vstack(vec![
+///     top_bar("概览", vec![icon_button(Icon::ChevronLeft)], vec![icon_button(Icon::Ellipsis)]),
+///     scroll_view(content).flex(1.0),
+/// ])
+/// ```
+pub fn top_bar(
+    title: impl Into<String>,
+    leading: Vec<Element>,
+    trailing: Vec<Element>,
+) -> Element {
+    let title_el = text(title)
+        .font_size(glass_core::TypeScale::TOP_BAR_TITLE_DP)
+        .font_weight(FontWeight::Bold)
+        .text_align(TextAlign::Center)
+        .fill();
+    let mut row: Vec<Element> = Vec::new();
+    row.extend(leading);
+    if !trailing.is_empty() {
+        row.push(spacer());
+        row.extend(trailing);
+    }
+    let side = hstack(row)
+        .spacing(8.0)
+        .align(Align::Center)
+        .fill()
+        .hit_test(false);
+    zstack(vec![title_el, side])
+        .align(Align::Center)
+        .height(glass_core::TypeScale::TOP_BAR_HEIGHT_DP)
+        // 56dp bar, 38dp controls → symmetric 9dp vertical / horizontal insets so slot
+        // controls keep their full `CONTROL_HEIGHT_DP` height.
+        .padding(9.0)
 }
 
 /// Clipped, scrollable container (mouse wheel + drag).

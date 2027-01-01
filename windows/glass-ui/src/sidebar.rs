@@ -13,7 +13,7 @@ use glass_core::{ColorF, Rect};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED;
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_NORMAL,
+    DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_NORMAL,
     DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING,
     DWRITE_TEXT_ALIGNMENT_TRAILING,
 };
@@ -320,7 +320,7 @@ impl GlassSidebar {
                 Icon::Sparkle,
                 logo.center_x(),
                 logo.center_y(),
-                13.0,
+                glass_core::IconScale::ROW_DP,
                 1.85,
                 &brush,
             );
@@ -329,7 +329,7 @@ impl GlassSidebar {
             engine,
             options.brand,
             Rect::new(logo.right() + 9.0, logo.y, (panel.w - 66.0).max(0.0), 24.0),
-            13.5,
+            glass_core::TypeScale::SUBHEADLINE_DP,
             DWRITE_FONT_WEIGHT_BOLD,
             txt_pri,
             DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -342,7 +342,7 @@ impl GlassSidebar {
                 engine,
                 title,
                 Rect::new(base.x, base.y - scroll_y, base.w, base.h),
-                10.5,
+                glass_core::TypeScale::CAPTION2_DP,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 txt_sec,
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -410,8 +410,8 @@ impl GlassSidebar {
                     item.icon,
                     row.x + 18.0,
                     row.center_y(),
-                    16.0,
-                    if active { 1.9 } else { 1.65 },
+                    glass_core::IconScale::ROW_DP,
+                    if active { 1.95 } else { 1.8 },
                     &brush,
                 );
             }
@@ -422,11 +422,11 @@ impl GlassSidebar {
                 engine,
                 item.label,
                 Rect::new(row.x + SIDEBAR_LABEL_OFFSET, row.y, main_w, row.h),
-                13.0,
+                glass_core::TypeScale::CALLOUT_DP,
                 if active {
-                    DWRITE_FONT_WEIGHT_SEMI_BOLD
+                    DWRITE_FONT_WEIGHT_BOLD
                 } else {
-                    DWRITE_FONT_WEIGHT_MEDIUM
+                    DWRITE_FONT_WEIGHT_SEMI_BOLD
                 },
                 if active {
                     txt_pri
@@ -443,7 +443,7 @@ impl GlassSidebar {
                         engine,
                         item.label_en,
                         Rect::new(row.right() - en_w, row.y, en_w, row.h),
-                        10.0,
+                        11.0,
                         DWRITE_FONT_WEIGHT_NORMAL,
                         txt_sec,
                         DWRITE_TEXT_ALIGNMENT_TRAILING,

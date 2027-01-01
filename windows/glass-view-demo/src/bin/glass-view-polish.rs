@@ -98,13 +98,13 @@ impl PolishApp {
             });
 
         page(
-            panel(
+            card(
                 vstack(vec![
                     text("Toast · kind / duration / action")
-                    .font_size(16.0)
+                    .font_size(22.0)
                     .font_weight(FontWeight::SemiBold),
                 text("on_click_cx 在回调内直接调用 cx.toast_with(…)：命令随回调返回立即执行，无需 State 队列。左侧图标随 ToastKind 变化（Info / Success / Warning），右侧 action 可点击并关闭该 toast。")
-                    .font_size(12.0)
+                    .font_size(15.0)
                     .fg(MUTED)
                     .wrap(true),
                 hstack(vec![save, warn, info, quick])
@@ -112,7 +112,7 @@ impl PolishApp {
                     .align(Align::Center),
                 divider(),
                 text(format!("action 回调计数：{undo_count}"))
-                .font_size(12.0)
+                .font_size(15.0)
                 .fg(MUTED),
             ])
             .spacing(14.0)
@@ -175,13 +175,13 @@ impl PolishApp {
 
         let current = chosen_view.get();
         page(
-            panel(
+            card(
                 vstack(vec![
                     text("MenuItem · icon / shortcut / separator / disabled")
-                    .font_size(16.0)
+                    .font_size(22.0)
                     .font_weight(FontWeight::SemiBold),
                 text("菜单宽度按列自适应：左侧 ✓ 槽 + 图标列，中间标签，右侧灰色快捷键；分隔线行高 9dp；禁用行变灰、不可点、↑↓ 跳过。点击菜单项可触发 on_select_cx 弹出 toast。")
-                    .font_size(12.0)
+                    .font_size(15.0)
                     .fg(MUTED)
                     .wrap(true),
                 hstack(vec![trigger])
@@ -189,7 +189,7 @@ impl PolishApp {
                     .align(Align::Center),
                 divider(),
                 text(format!("最近选择：{}", if current == 0 { "—".to_string() } else { current.to_string() }))
-                    .font_size(12.0)
+                    .font_size(15.0)
                     .fg(MUTED),
             ])
             .spacing(14.0)
@@ -203,11 +203,11 @@ impl PolishApp {
 
     fn editor_body(&self) -> Element {
         page(
-            panel(
+            card(
                 vstack(vec![
                     hstack(vec![
                         text("text_editor · 选区高亮与精确光标")
-                        .font_size(16.0)
+                        .font_size(22.0)
                         .font_weight(FontWeight::SemiBold),
                     spacer(),
                     badge("DirectWrite"),
@@ -215,7 +215,7 @@ impl PolishApp {
                 .spacing(8.0)
                 .align(Align::Center),
                 text("按下 Ctrl+A 全选（或 Shift+方向键扩展选区）：选区在硬换行与自动折行处按行拆分为 accent 半透明圆角块；光标 x 由光标所在段落前缀的 DirectWrite 实测宽度得出，中文与 Latin 混排不再漂移。")
-                    .font_size(12.0)
+                    .font_size(15.0)
                     .fg(MUTED)
                     .wrap(true),
                 text_editor(self.editor.clone())
@@ -224,7 +224,7 @@ impl PolishApp {
                     .min_height(180.0)
                     .max_height(300.0),
                 text("双击文字可按词选中（中文连续字 / 英文单词）；Esc 取消焦点。")
-                    .font_size(11.5)
+                    .font_size(14.0)
                     .fg(MUTED),
             ])
             .spacing(12.0)

@@ -47,7 +47,6 @@ import top.yukonga.glassui.kmp.blur.liquidVibrancyBlur
 import top.yukonga.glassui.kmp.blur.runtimeShaderEffect
 import top.yukonga.glassui.kmp.glass.internal.appleGlassEdgeEffect
 import top.yukonga.glassui.kmp.glass.internal.liquidLensEffect
-import top.yukonga.glassui.kmp.glass.internal.liquidTintEffect
 import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LocalAppearsActive
@@ -186,11 +185,15 @@ fun GlassFusionContainer(
     val clarity = LocalGlassClarity.current
     val reduceTransparency = LocalReduceTransparency.current
     val appearsActive = LocalAppearsActive.current
-    val useAppleFace = glass.tintColor == Color.Unspecified
     val resolved = remember(glass, isDark, clarity, appearsActive, reduceTransparency) {
         glass.resolveForEnvironment(isDark, clarity, appearsActive, reduceTransparency)
     }
-    val resolvedTint = resolved.tintColor
+    // Bare ad-hoc glass keeps the canonical AppleGlass-17 default face (tint.a == 0).
+    val resolvedTint = if (glass.role != null || glass.tintColor != Color.Unspecified) {
+        resolved.tintColor
+    } else {
+        Color.Transparent
+    }
     val resolvedBlurPx = with(density) { resolved.blurRadius.toPx() }
     val smoothKPx = with(density) { spacing.coerceAtLeast(1.dp).toPx() }
     val highlightStrength = resolved.highlightFactor
@@ -254,7 +257,6 @@ fun GlassFusionContainer(
                                     setFloatUniform("count", count.toFloat())
                                     setFloatUniform("density", (density.density / sf).coerceAtLeast(1f))
                                     setFloatUniform("clarity", clarity.coerceIn(0f, 1f))
-                                    setFloatUniform("useAppleFace", if (useAppleFace) 1f else 0f)
                                     setFloatUniform("rect0", rects[0].left / sf, rects[0].top / sf, rects[0].width / sf, rects[0].height / sf)
                                     setFloatUniform("rect1", rects[1].left / sf, rects[1].top / sf, rects[1].width / sf, rects[1].height / sf)
                                     setFloatUniform("rect2", rects[2].left / sf, rects[2].top / sf, rects[2].width / sf, rects[2].height / sf)
@@ -367,11 +369,12 @@ fun Modifier.glassEffect(
     val appearsActive = LocalAppearsActive.current
     val clarity = LocalGlassClarity.current
     val reduceTransparency = LocalReduceTransparency.current
-    val useAppleFace = glass.tintColor == Color.Unspecified
     val resolved = remember(glass, isDark, clarity, appearsActive, reduceTransparency) {
         glass.resolveForEnvironment(isDark, clarity, appearsActive, reduceTransparency)
     }
     val activeTint = resolved.tintColor
+    // Bare ad-hoc glass keeps the canonical AppleGlass-17 default face (tint.a == 0).
+    val faceTint = if (glass.role != null || glass.tintColor != Color.Unspecified) activeTint else Color.Transparent
     val effectiveBlurDp = resolved.blurRadius
     val highlightAlpha = resolved.highlightFactor
 
@@ -382,7 +385,7 @@ fun Modifier.glassEffect(
         enabled = hasPressTracking,
     )
     val pressScale = if (hasPressTracking && applyPressScale) {
-        1f - GlassMotion.PRESS_SCALE_DEPTH * pressProgress
+        1f + GlassMotion.PRESS_SCALE_DEPTH * pressProgress
     } else {
         1f
     }
@@ -409,8 +412,7 @@ fun Modifier.glassEffect(
             Color(0xFFE5E5EA)
         }
         Modifier
-            .clip(shape)
-            .background(solidColor)
+            .glassBackgroundFill(shape, solidColor)
             .graphicsLayer {
                 if (pressScale != 1f) {
                     scaleX = pressScale
@@ -436,17 +438,15 @@ fun Modifier.glassEffect(
                         refractionAmountPx = rA,
                         depthEffect = resolved.depthEffect,
                         chromaticAberration = resolved.chromaticAberration,
+                        blurRadiusPx = effectiveBlurDp.toPx(),
                     )
-                }
-                if (!useAppleFace && activeTint != Color.Unspecified && activeTint.alpha > 0f) {
-                    liquidTintEffect(activeTint)
                 }
                 if (resolved.strokeEnabled) {
                     appleGlassEdgeEffect(
                         isDark = isDark,
                         edgeAlpha = highlightAlpha,
                         clarity = clarity,
-                        useAppleFace = useAppleFace,
+                        tintColor = faceTint,
                     )
                 }
             },
@@ -468,14 +468,15 @@ fun Modifier.glassEffect(
             onDrawFront = null,
         )
     } else {
-        val fallbackFill = if (useAppleFace) {
-            if (isDark) Color(0xFF262629).copy(alpha = 0.90f) else Color(0xFFFFFFFF).copy(alpha = 0.88f)
-        } else {
+        val fallbackFill = if (activeTint != Color.Unspecified) {
             activeTint
+        } else if (isDark) {
+            Color(0xFF262629).copy(alpha = 0.90f)
+        } else {
+            Color(0xFFFFFFFF).copy(alpha = 0.88f)
         }
         Modifier
-            .clip(shape)
-            .background(fallbackFill)
+            .glassBackgroundFill(shape, fallbackFill)
             .then(
                 if (resolved.strokeEnabled) {
                     Modifier.glassFallbackEdge(shape, isDark, resolved.highlightFactor)

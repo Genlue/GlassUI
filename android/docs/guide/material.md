@@ -11,7 +11,7 @@ Add `glassui-material` (and `glassui-glass` for components). Runtime shaders req
 - `RuntimeShader` / `RenderEffect` — expect/actual shader abstractions for Android AGSL and Skiko SkSL.
 - `RuntimeShaderCache` / `LocalRuntimeShaderCache` / `DefaultRuntimeShaderCache` — compile-once shader cache, automatically invalidated on graphics resource resets.
 - `MaterialAgsl` — shared AGSL source fragments.
-- `LiquidTabShaders` — internal shader sources used by the AppleGlass pipeline (vibrancy blur, SDF lens, 7-band dispersion, AppleGlass-17 edge, metal fusion, tint overlay, auto contrast).
+- `LiquidTabShaders` — internal shader sources used by the AppleGlass pipeline (vibrancy blur, SDF lens, 7-band dispersion, AppleGlass-17 face + edge, metal fusion, auto contrast). Every glass surface renders through the single `agGlassFaceToneTinted` face: role tint (rgb + alpha) is folded into the clarity-driven AppleGlass veil instead of a separate tint overlay pass.
 
 ## Optical Definitions
 

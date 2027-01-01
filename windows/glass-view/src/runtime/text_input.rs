@@ -70,7 +70,7 @@ impl Runtime {
             let engine = unsafe { &*ptr };
             if let Ok(layout) = engine.text_layout(
                 prefix,
-                12.0,
+                15.0,
                 DWRITE_FONT_WEIGHT_NORMAL,
                 4096.0,
                 line_h.max(16.0),
@@ -84,7 +84,7 @@ impl Runtime {
         self.measure
             .measure(&TextRequest {
                 text: prefix,
-                size: 12.0,
+                size: 15.0,
                 weight: glass_ui::FontWeight::Regular,
                 wrap: false,
                 max_width: 1.0e6,

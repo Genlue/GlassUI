@@ -59,7 +59,7 @@ import kotlin.test.assertTrue
 class GlassNavigationActionTest {
 
     @Test
-    fun glassBarSwitchAnimatesCapsuleWidth() = runComposeUiTest {
+    fun compactCapsuleKeepsNaturalWidthWhenTrailingActionToggles() = runComposeUiTest {
         val showSearch = mutableStateOf(true)
         setContent {
             DialogTestHost {
@@ -90,18 +90,22 @@ class GlassNavigationActionTest {
                 }
             }
         }
-        fun width() = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
-            .fetchSemanticsNode().boundsInRoot.width
+        fun barBounds() = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+            .fetchSemanticsNode().boundsInRoot
 
-        val initial = width()
-        mainClock.autoAdvance = false
+        waitForIdle()
+        val initial = barBounds()
+        val naturalWidth = with(density) { (GlassNavigationBarDefaults.TabWidth * 2).toPx() }
+        val margin = with(density) { GlassNavigationBarDefaults.HorizontalMargin.toPx() }
+        assertEquals(naturalWidth, initial.width, 1f, "Two tabs must hug their natural width")
+        assertEquals(margin, initial.left, 1f, "The capsule must stay left-aligned at the leading margin")
+
         runOnIdle { showSearch.value = false }
-        mainClock.advanceTimeByFrame()
-        mainClock.advanceTimeBy(80)
-        val middle = width()
-        mainClock.advanceTimeBy(1500)
-        val final = width()
-        assertTrue(initial < middle && middle < final, "The capsule must expand through an intermediate width")
+        waitForIdle()
+        val after = barBounds()
+        assertEquals(initial.width, after.width, 1f, "Removing a trailing action must not stretch the capsule")
+        assertEquals(initial.left, after.left, 1f, "Left alignment must be preserved after removal")
+        assertEquals(initial.right, after.right, 1f)
     }
 
     @Test
@@ -273,10 +277,10 @@ class GlassNavigationActionTest {
     }
 
     @Test
-    fun glassBarAndActionAreCenteredTogether() = assertGlassLayout(LayoutDirection.Ltr)
+    fun glassBarIsLeftAlignedAndActionAnchoredToTrailingEdge() = assertGlassLayout(LayoutDirection.Ltr)
 
     @Test
-    fun glassBarAndActionAreCenteredTogetherInRtl() = assertGlassLayout(LayoutDirection.Rtl)
+    fun glassBarIsLeftAlignedAndActionAnchoredToTrailingEdgeInRtl() = assertGlassLayout(LayoutDirection.Rtl)
 
     private fun assertGlassLayout(direction: LayoutDirection) = runComposeUiTest {
         var searches = 0
@@ -310,13 +314,20 @@ class GlassNavigationActionTest {
         val bar = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
             .fetchSemanticsNode().boundsInRoot
         val action = onNodeWithTag("action").fetchSemanticsNode().boundsInRoot
-        val gap = with(density) { 12.dp.toPx() }
-        assertEquals(scene.center.x, (minOf(bar.left, action.left) + maxOf(bar.right, action.right)) / 2f, 1f)
+        val margin = with(density) { GlassNavigationBarDefaults.HorizontalMargin.toPx() }
+        val rowLeft = scene.center.x - with(density) { 205.dp.toPx() }
+        val rowRight = scene.center.x + with(density) { 205.dp.toPx() }
+        val naturalWidth = with(density) { (GlassNavigationBarDefaults.TabWidth * 3).toPx() }
+        assertEquals(naturalWidth, bar.width, 1f, "Three tabs hug their natural width")
         assertEquals(bar.center.y, action.center.y, 1f)
         if (direction == LayoutDirection.Ltr) {
-            assertEquals(gap, action.left - bar.right, 1f)
+            assertEquals(rowLeft + margin, bar.left, 1f, "Capsule hugs the leading margin")
+            assertEquals(rowRight - margin, action.right, 1f, "Trailing action hugs the trailing margin")
+            assertTrue(bar.right <= action.left, "Capsule and action must not overlap")
         } else {
-            assertEquals(gap, bar.left - action.right, 1f)
+            assertEquals(rowRight - margin, bar.right, 1f, "Capsule hugs the leading margin in RTL")
+            assertEquals(rowLeft + margin, action.left, 1f, "Trailing action hugs the trailing margin in RTL")
+            assertTrue(action.right <= bar.left, "Capsule and action must not overlap in RTL")
         }
         onNodeWithTag("action").performTouchInput { click() }
         assertEquals(1, searches)
@@ -373,7 +384,7 @@ class GlassNavigationActionTest {
         onNodeWithTag("action").assertDoesNotExist()
         onNodeWithContentDescription("Files").assertIsSelected()
         val after = onNodeWithContentDescription("Home").fetchSemanticsNode().boundsInRoot
-        assertTrue(after.width > before.width, "Removing the action must return its width and gap to the navigation")
+        assertEquals(before, after, "Removing the action must keep the compact capsule hugging its natural width")
         onNodeWithContentDescription("Home").performTouchInput { click() }
         assertEquals(0, selected.intValue)
 
@@ -774,5 +785,95 @@ class GlassNavigationActionTest {
         assertTrue(lastTab.right <= action.left - with(density) { 12.dp.toPx() })
         assertTrue(action.right <= group.right)
         assertEquals(group.center.y, action.center.y, 1f)
+    }
+
+    @Test
+    fun compactTabsStayLeftAlignedAndSearchCapsuleAnchorsToTrailingEdge() = runComposeUiTest {
+        var searches = 0
+        setContent {
+            DialogTestHost {
+                val backdrop = rememberLayerBackdrop()
+                Box(Modifier.size(360.dp, 160.dp).testTag("scene")) {
+                    Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(Color.White))
+                    GlassNavigationBar(
+                        items = List(2) { GlassNavigationItem(GlassIcons.Symbol.Search.toImageVector(), "Tab $it") },
+                        selectedIndex = 0,
+                        onSelect = {},
+                        backdrop = backdrop,
+                        defaultWindowInsetsPadding = false,
+                        onSearch = { searches++ },
+                        searchLabel = "搜索",
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        val scene = onNodeWithTag("scene").fetchSemanticsNode().boundsInRoot
+        val bar = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+            .fetchSemanticsNode().boundsInRoot
+        val search = onNodeWithContentDescription("搜索").fetchSemanticsNode().boundsInRoot
+        val margin = with(density) { GlassNavigationBarDefaults.HorizontalMargin.toPx() }
+        val twoTabs = with(density) { (GlassNavigationBarDefaults.TabWidth * 2).toPx() }
+        val searchWidth = with(density) { GlassNavigationBarDefaults.SearchCapsuleWidth.toPx() }
+        val height = with(density) { GlassNavigationBarDefaults.Height.toPx() }
+        // Two tabs hug the leading margin; the search capsule hugs the trailing margin at bar height.
+        assertEquals(twoTabs, bar.width, 1f)
+        assertEquals(scene.left + margin, bar.left, 1f)
+        assertEquals(scene.right - margin, search.right, 1f)
+        assertEquals(searchWidth, search.width, 1f)
+        assertEquals(height, search.height, 1f)
+        assertEquals(bar.center.y, search.center.y, 1f)
+        assertTrue(bar.right < search.left, "The unused middle of the row stays empty")
+        onNodeWithContentDescription("搜索").performTouchInput { click() }
+        assertEquals(1, searches)
+    }
+
+    @Test
+    fun searchCapsuleAndCircularActionShareTheTrailingRegion() = runComposeUiTest {
+        setContent {
+            DialogTestHost {
+                val backdrop = rememberLayerBackdrop()
+                Box(Modifier.size(360.dp, 160.dp).testTag("scene")) {
+                    Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(Color.White))
+                    GlassNavigationBar(
+                        items = List(3) { GlassNavigationItem(GlassIcons.Symbol.Search.toImageVector(), "Tab $it") },
+                        selectedIndex = 0,
+                        onSelect = {},
+                        backdrop = backdrop,
+                        defaultWindowInsetsPadding = false,
+                        onSearch = {},
+                        searchLabel = "Search",
+                        trailingAction = {
+                            GlassIconButton(
+                                onClick = {},
+                                backdrop = backdrop,
+                                size = GlassNavigationBarDefaults.Height,
+                                modifier = Modifier.testTag("action"),
+                            ) { Icon(GlassIcons.Symbol.Search.toImageVector(), contentDescription = "Add") }
+                        },
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        val scene = onNodeWithTag("scene").fetchSemanticsNode().boundsInRoot
+        val bar = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+            .fetchSemanticsNode().boundsInRoot
+        val search = onNodeWithContentDescription("Search").fetchSemanticsNode().boundsInRoot
+        val action = onNodeWithTag("action").fetchSemanticsNode().boundsInRoot
+        val margin = with(density) { GlassNavigationBarDefaults.HorizontalMargin.toPx() }
+        val gap = with(density) { GlassNavigationBarDefaults.ActionSpacing.toPx() }
+        val searchWidth = with(density) { GlassNavigationBarDefaults.SearchCapsuleWidth.toPx() }
+        val actionWidth = with(density) { GlassNavigationBarDefaults.Height.toPx() }
+        // 360 - 32 margins - 104 search - 12 gap - 56 action - 12 gap = 144 dp capsule, 3 tabs share it evenly.
+        assertEquals(with(density) { 144.dp.toPx() }, bar.width, 1f)
+        assertEquals(scene.left + margin, bar.left, 1f)
+        assertEquals(scene.right - margin, action.right, 1f)
+        assertEquals(action.left - gap, search.right, 1f)
+        assertEquals(search.left - gap, bar.right, 1f)
+        assertEquals(searchWidth, search.width, 1f)
+        assertEquals(actionWidth, action.width, 1f)
+        assertEquals(bar.center.y, search.center.y, 1f)
+        assertEquals(search.center.y, action.center.y, 1f)
     }
 }

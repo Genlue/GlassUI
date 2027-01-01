@@ -235,12 +235,15 @@ class GlassDialogSurfaceTest {
         val dimmed = GlassDialogDefaults.ScrimColor.compositeOver(Color(0xFF808080))
         assertTrue(center.alpha > 0.8f, "Dialog material must be visible over the dimmed scene")
         // The pre-blur scrim must also cover the kernel's padding, all the way to the side.
-        assertColorNear(center, pixels[8, pixels.height / 2], tolerance = 4f / 255f)
+        // Neutral grey AppleGlass face (#F2F2F7) shifts the blue lens fringe a few LSB vs. the old white veil.
+        assertColorNear(center, pixels[8, pixels.height / 2], tolerance = 8f / 255f)
 
         runOnIdle { dimEnabled.value = false }
         waitForIdle()
         val undimmed = onNodeWithTag("dialog").captureToImage().toPixelMap()
-        assertTrue(undimmed[undimmed.width / 2, undimmed.height / 2].red > center.red + 0.01f)
+        // AppleGlass face + role veil attenuate the scrim further than the old flat tint, yet the
+        // dimmer must still visibly darken the surface.
+        assertTrue(undimmed[undimmed.width / 2, undimmed.height / 2].red > center.red + 0.004f)
         assertEquals(Color.Transparent, surfaceState?.scrimColor?.value)
     }
 

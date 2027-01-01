@@ -95,6 +95,8 @@ fun GlassListRow(
     val accent = GlassTheme.colorScheme.primary
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val pressProgress by rememberGlassPressProgress(interactionSource)
+    val rowScale = 1f + 0.02f * pressProgress
     val shape = remember { LiquidSquircleShape(CornerSize(12.dp), LiquidGlassTokens.CornerSmoothing) }
     val rowBackground by animateColorAsState(
         targetValue = when {
@@ -109,35 +111,38 @@ fun GlassListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(rowBackground)
+            .graphicsLayer {
+                scaleX = rowScale
+                scaleY = rowScale
+            }
+            .glassBackgroundFill(shape, rowBackground)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
             leading()
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                fontSize = 17.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 color = if (selected) accent else ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrEmpty()) {
-                Text(subtitle, fontSize = 12.sp, color = secondaryInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = secondaryInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (trailingText != null) {
-            Text(trailingText, fontSize = 13.sp, color = secondaryInk)
-            if (showChevron) Spacer(Modifier.width(6.dp))
+            Text(trailingText, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = secondaryInk)
+            if (showChevron) Spacer(Modifier.width(8.dp))
         }
         if (showChevron) {
-            Canvas(Modifier.size(11.dp)) {
+            Canvas(Modifier.size(13.dp)) {
                 val p = Path().apply {
                     moveTo(size.width * 0.34f, size.height * 0.16f)
                     lineTo(size.width * 0.72f, size.height * 0.5f)
@@ -184,7 +189,7 @@ private fun GlassTreeNodeRow(
     selectedId: String?,
     onSelect: (GlassTreeNode) -> Unit,
 ) {
-    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = isGlassDarkTheme()
     val ink = if (isDark) Color(0xFFF5F5F7) else Color(0xFF141414)
     val accent = GlassTheme.colorScheme.primary
     val hasChildren = node.children.isNotEmpty()
@@ -205,7 +210,7 @@ private fun GlassTreeNodeRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (hasChildren) {
-            Canvas(Modifier.size(10.dp).graphicsLayer { rotationZ = rot }) {
+            Canvas(Modifier.size(12.dp).graphicsLayer { rotationZ = rot }) {
                 val p = Path().apply {
                     moveTo(size.width * 0.3f, size.height * 0.15f)
                     lineTo(size.width * 0.72f, size.height * 0.5f)
@@ -214,13 +219,13 @@ private fun GlassTreeNodeRow(
                 drawPath(p, ink.copy(alpha = 0.6f), style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         } else {
-            Spacer(Modifier.size(10.dp))
+            Spacer(Modifier.size(12.dp))
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         Text(
             text = node.label,
-            fontSize = 13.sp,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 15.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             color = if (isSelected) accent else ink,
         )
     }
@@ -277,7 +282,7 @@ fun GlassTable(
     selectedRowIndices: Set<Int>? = null,
     onSelectionChange: ((Set<Int>) -> Unit)? = null,
 ) {
-    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = isGlassDarkTheme()
     val ink = if (isDark) Color(0xFFF5F5F7) else Color(0xFF141414)
     val accent = GlassTheme.colorScheme.primary
     val shape = LiquidSquircleShape(CornerSize(18.dp), LiquidGlassTokens.CornerSmoothing)
@@ -308,8 +313,8 @@ fun GlassTable(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.90f)),
+            .glassBackgroundFill(shape, LiquidGlassTokens.cardBackground(isDark))
+            .border(0.6.dp, LiquidGlassTokens.cardBorder(isDark), shape),
     ) {
         Row(
             modifier = Modifier
@@ -380,8 +385,8 @@ fun GlassTable(
                 ) {
                     Text(
                         text = h,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
                         color = headerColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -418,7 +423,7 @@ fun GlassTable(
                         }
                     }
                     .semantics(mergeDescendants = true) { stateDescription = if (isRowSelected) "Selected" else "Not selected" }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (selectable) {
@@ -441,7 +446,8 @@ fun GlassTable(
                 headers.forEachIndexed { column, _ ->
                     Text(
                         text = row.getOrNull(column).orEmpty(),
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
+                        fontWeight = if (isRowSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (isRowSelected) accent else ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -481,7 +487,7 @@ fun GlassSplitHandle(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
 ) {
-    val isDark = GlassTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = isGlassDarkTheme()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val gripAlpha by animateFloatAsState(if (pressed) 1f else 0f, label = "splitGripPress")
@@ -523,8 +529,8 @@ fun GlassTabView(
     items: List<GlassNavigationItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     minimized: Boolean = false,
     bottomAccessory: (@Composable (inline: Boolean) -> Unit)? = null,
 ) {

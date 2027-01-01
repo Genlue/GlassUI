@@ -319,8 +319,8 @@ let filled = Icon::Custom(&FILLED_BADGE);
 
 ```rust
 use glass_ui::{Text, measure_text, truncate_text, TextMetrics};
-let text = Text::new("较长的说明文本")
-    .size(12.0).weight(FontWeight::Medium).color(ctx.txt_secondary())
+let text = Text::new("较长的说明文本")   // 默认 16dp Medium（TypeScale::BODY_DP）
+    .size(16.0).weight(FontWeight::SemiBold).color(ctx.txt_secondary())
     .leading().middle()          // centered()/trailing()/top()/bottom()/align(...)
     .wrap(true).max_lines(2).truncate(true);
 let m: TextMetrics = text.measure(engine, 220.0); // width/height/line_count
@@ -397,7 +397,7 @@ cargo build -p glass-demo
 
 `windows/glass-starter` 是**官方 `glass-view` 声明式应用模板**——新应用从这里开始（不是立即模式模板）。它只依赖 `glass-view`（`Cargo.toml` 仅 `glass-view = { path = "../glass-view" }`），`src` 里没有 `glass_ui` / `glass_win` / `windows::` 引用，也没有手算 `Rect` / `hit_test` / `begin_d2d` / `present`；宿主（无边框 DComp 窗口、DWM 圆角、拖拽 / 缩放、DPI、消息循环、IME、UIA、`--shot` 脚本回放）全部由 `glass_view::host` 提供。旧的立即模式 starter（`host.rs` 529 行 / `app.rs` 1291 行 / `blank.rs` 267 行）已整体删除。
 
-**骨架 = 标准窗口外壳 `window_shell(SidebarSpec, detail)`**（`glass-view` 声明式原语，新应用标准形态）：左侧**贴窗口左缘、通栏全高的高浓度玻璃侧栏**（`GlassSurfaceRole::Sidebar`：`--shot`/无实时镜头时为 macOS 实底 `#ECEEF2` / `#15161A`；交互窗口里宿主 `SidebarLiquid` 实时透镜就绪时叠加 75–85% 浓 veil；无圆角 / 无外边距 / 无悬浮阴影）——顶部 52dp 为 macOS 27 三色交通灯（`TrafficLights`，红=关闭 / 黄=最小化 / 绿=缩放切换）+ 侧栏切换胶囊（`SidebarToggleCapsule`，点击 / `Ctrl+B` 折叠展开、宽度弹簧）+ 品牌标题 + 分组标题 + 导航行（图标 / 标题 / 计数 badge / 选中胶囊弹簧 / hover / `on_select`）；**默认不声明 footer**（侧栏底部是连续的侧栏玻璃；需要底部固定提示 / 状态时自己加可选的 `.footer(title, subtitle)`）；右侧 `detail` 为任意声明式 `Element` 树，填满剩余宽度。**`window_shell` 用于窗口骨架；浮层 / 卡片 / 弹层继续用 `panel` / `card`**（悬浮淡玻璃 + 圆角 + 阴影）。旧 starter 用 `panel(role: Sidebar)` 凑的"悬浮圆角侧栏"已移除。
+**骨架 = 标准窗口外壳 `window_shell(SidebarSpec, detail)`**（`glass-view` 声明式原语，新应用标准形态）：左侧**贴窗口左缘、通栏全高的高浓度玻璃侧栏**（`GlassSurfaceRole::Sidebar`：`--shot`/无实时镜头时为 macOS 实底 `#ECEEF2` / `#15161A`；交互窗口里宿主 `SidebarLiquid` 实时透镜就绪时叠加 75–85% 浓 veil；无圆角 / 无外边距 / 无悬浮阴影）——顶部 52dp 为 macOS 27 三色交通灯（`TrafficLights`，红=关闭 / 黄=最小化 / 绿=缩放切换）+ 侧栏切换胶囊（`SidebarToggleCapsule`，点击 / `Ctrl+B` 折叠展开、宽度弹簧）+ 品牌标题 + 分组标题 + 导航行（图标 / 标题 / 计数 badge / 选中胶囊弹簧 / hover / `on_select`）；**默认不声明 footer**（侧栏底部是连续的侧栏玻璃；需要底部固定提示 / 状态时自己加可选的 `.footer(title, subtitle)`）；右侧 `detail` 为任意声明式 `Element` 树，填满剩余宽度。**`window_shell` 用于窗口骨架；内容卡片用纯色 `card(..)`；悬浮 chrome / 浮层用 `glass_panel(..)`**（旧名 `panel(..)` 已删除；悬浮淡玻璃 + 圆角 + 阴影）。旧 starter 用 `panel(role: Sidebar)` 凑的"悬浮圆角侧栏"已移除。
 
 ```rust
 // src/app.rs（body 末尾）—— 标准窗口外壳
@@ -452,7 +452,7 @@ cargo run -p glass-starter -- --page 0 --dark --shot ..\starter-dark.png
 ```
 
 - 模板说明与「从模板开始写自己的 App」：`windows/glass-starter/README.md`；`preview.png` = `--page 0` 截图（1350×900 RGB / ≈152 KB；侧栏默认无 footer，底部连续）。
-- 标准外壳与悬浮面板的分工：**窗口骨架用 `window_shell`**（贴边通高高浓玻璃侧栏 + 交通灯 / 切换胶囊 chrome + detail）；**浮层 / 卡片 / 弹层用 `panel` / `card`**（悬浮淡玻璃 + 圆角 + 阴影）。
+- 标准外壳与悬浮面板的分工：**窗口骨架用 `window_shell`**（贴边通高高浓玻璃侧栏 + 交通灯 / 切换胶囊 chrome + detail）；**内容卡片用纯色 `card(..)`**；**悬浮 chrome / 浮层用 `glass_panel(..)`**（悬浮淡玻璃 + 圆角 + 阴影）。见 §16 设计语言。
 - 立即模式（`glass-ui` / `glass-win` 阶段 API）最小示例见本文档 §12+ 的组件示例（旧立即模式 `windows/glass-demo` 已删除；`glass-demo` 现为声明式展示应用，见 `GLASSUI_DECLARATIVE.md` §12）；更多声明式原语（`.menu` / `.popover` / `.action_sheet` / `.tooltip` / `text_editor` / `rectangle` + `badge` / 滚动条拖拽）见 `glass-view-demo` 的 `glass-view-shapes` / `glass-view-overlays` / `glass-view-polish` / `glass-view-limits` 示例 bin（`docs/GLASSUI_DECLARATIVE.md` §10）。
 - 2026-12-31 晚实测（标准外壳批次）：`cargo test --workspace --no-fail-fast` → **245 passed / 7 ignored / 0 failed**（新增 `glass-view` `tests/shell.rs` 14 个 + `src/shell.rs` 5 个单测）；`cargo build -p glass-starter -p glass-view-demo` 成功；status 截图（`--page 0` / `--page 1` / `--blank` / `--sheet` / `--confirm` / `--dark` / `--click 201,26` 折叠侧栏）全部 exit 0、md5 互异；`--click 116,166`（点导航「偏好」行）与 `--page 1` md5 相同、`--key Ctrl+B` 与 `--click 201,26` md5 相同；`--click 23,26 --click 46,26 --click 69,26`（点三色交通灯）exit 0 且不关窗。
 
@@ -715,3 +715,52 @@ let r = GlassButton::draw_with(engine, &ctx, row_rect,
 - `TextInputState::hit_test_click` 仍硬依赖 `&GlassEngine`（DirectWrite 文本测量），未提供引擎无关的点击定位入口（如 `GlassSearchField::click_caret(&mut state, frame, x)`）：指针路由层需能拿到并透传引擎；无引擎时只能聚焦、不能定位光标；无 GPU 的合成自检覆盖不了点击定位（见 §15.1）。`SearchFieldFrame::text()` 的命名歧义已通过新增 `content_rect()`（`text()` 保留为别名）解决，不再列为遗留项。
 
 本轮验证（windows 下，2026-12-31 当前实测）：`cargo test --workspace --no-fail-fast` → 全部通过，**220 passed / 7 ignored / 0 failed**（其中 glass-core 21、glass-ui 110 + 集成 1 + doctest 1、glass-win 12 + 1 ignored、glass-view 75 + 2 doctest ignored；含本轮新增的 12 个纯函数/几何用例，以及 2026-12-31 瘦身阶段新增的 `glass-win` scissor 回归 2 项与 HLSL 字节一致性 2 项）；`cargo build -p glass-starter -p glass-demo -p glass-view-demo` 成功；starter `--shot`（默认页、`--blank`、`--blank --dark`）退出码 0；回归工程 `Test\Round3_components\maps-components` `cargo build` 成功、`--selftest` 32 项全 PASS（新 API 复验后 32/32）、`--shot` 退出码 0。（2026-12-31 晚：`glass-starter` 改写为 `glass-view` 声明式模板后重测 → **226 passed / 7 ignored / 0 failed**，7 个状态 `--shot` 全部 exit 0，见 §11。2026-12-31 深夜：标准窗口外壳 `window_shell` 批次后重测 → **245 passed / 7 ignored / 0 failed**，见 §11 末尾。2026-12-31 收尾：`glass-demo` 重做为纯 `glass-view` 声明式展示应用〔旧立即模式 `main.rs` 2 751 / `app.rs` 2 244 / `scene.rs` 4 179 行已删除；新 `src` 2 467 行 + 5 个 `data::tests` 单测〕后重测 → **264 passed / 7 ignored / 0 failed**，见 `GLASSUI_DECLARATIVE.md` §12。）
+
+
+---
+
+## 16. 设计语言（Round 7 · SwiftUI 27）：内容纯色 + 玻璃悬浮装饰 + 大图标 / 大文字 / 粗文字 / 顶栏居中
+
+### 16.1 材质克制：嵌入内容面板纯色，玻璃只做悬浮修饰
+
+| 类别 | 表面 | 组件 / API |
+| :--- | :--- | :--- |
+| 页面内嵌内容（统计卡、表单分节、设置分组、列表分组、嵌套子容器） | **纯色**：亮 `#FFFFFF` / 暗 `#1B1C20` 填充 + hairline `card_border`，**无模糊 / 折射 / 高光** | `glass_ui::GlassCard`（`draw` / `draw_composable*`）；声明式 `card(child)` |
+| 悬浮 chrome 与浮层 | **玻璃**：`glass-ui::GlassPanel` / `.role(GlassSurfaceRole)` 统一中性灰 veil（亮 `#F2F2F7` / 暗 `#8E8E8E`，Chrome / ContextMenu / Popover / Modal / Toast / ControlLens / TabBar / Toolbar 同源） | 导航 / 顶栏 / 工具栏 / tab bar、`SmoothGlassPopup`、Popover / ContextMenu / Menu / Sheet / Alert / ActionSheet / Toast / Tooltip、按钮 / 图标按钮 / 分段控件 / 输入框 |
+| 交互控件内部 | **不再**套玻璃面板（按钮里只有控件本体；卡片里可以放玻璃控件，但卡片本体保持纯色） | `GlassButton` / `GlassIconButton` / `GlassSegmentedPicker` / `GlassToggle` / 输入框 |
+
+- `glass_ui::GlassCard` 是内容面板的唯一表面；`glass_ui::GlassPanel` 只承担浮动表面。主题值来自 `ThemeConfig::card_bg` / `card_border`（`glass-core/src/theme.rs`）。
+- 声明式层：**`card(child)` = 内容卡片（纯色）**，**`glass_panel(child)` = 悬浮玻璃面板**（旧名 `panel(..)` 已删除，无兼容垫片；调用点与示例已全部迁移）。`.role(..) / .shadow(..) / .tint(..)` 只作用于 `glass_panel`，`.radius(..) / .padding(..)` 两者通用。
+- 示例应用（`glass-demo` / `glass-starter` / `glass-view-demo`）里，页面内容一律 `card(..)`；`glass_panel(..)` 只保留在 Sheet / Popover 内容、浮动工具栏、材质与光学页的 8 个 `GlassSurfaceRole` 样品与「当前示例」tint 样品上 —— 不再出现「整页大片灰」。
+
+### 16.2 SwiftUI 27 字体 / 图标刻度（`glass_core::{TypeScale, IconScale}`，dp）
+
+| Token | 值 | 用途 |
+| :--- | ---: | :--- |
+| `TypeScale::LARGE_TITLE_DP` | 34 | 页面大标题（Bold） |
+| `TypeScale::TITLE_DP` / `TITLE2_DP` | 28 / 22 | Sheet / 空状态标题（Bold） |
+| `TypeScale::HEADLINE_DP` | 20 | 分节 / 卡片标题（`GlassSectionHeader`、`section_panel`，Bold） |
+| `TypeScale::TOP_BAR_TITLE_DP` | 20 | 顶栏标题（Bold，**水平居中**） |
+| `TypeScale::SUBHEADLINE_DP` / `BODY_DP` | 17 / 16 | 副标题 / `text(..)` 默认正文 |
+| `TypeScale::CALLOUT_DP` | 15 | 控件标签：按钮 / 分段 / picker / checkbox / radio / 侧栏行 / toast / 菜单（SemiBold，选中态 Bold） |
+| `TypeScale::CAPTION_DP` / `CAPTION2_DP` | 13 / 12 | 说明文字 / 徽标与快捷键 |
+| `TypeScale::CONTROL_HEIGHT_DP` | 38 | 按钮 / 分段 / picker / 步进器 / 输入框统一高度（搜索框 44） |
+| `TypeScale::ICON_BUTTON_SIDE_DP` | 38 | 图标按钮边长 |
+| `TypeScale::TOP_BAR_HEIGHT_DP` | 56 | `top_bar(..)` 顶栏高度 |
+| `IconScale::INLINE_DP` | 20 | 按钮 / 标签内联图标、`GlassIconButton` 默认字形 |
+| `IconScale::TOOLBAR_DP` | 23 | 顶栏 / 工具栏图标 |
+| `IconScale::ROW_DP` | 25 | 列表行 / 侧栏行 leading 图标 |
+| `IconScale::LARGE_DP` | 30 | 大图标按钮 / 空状态（`GlassEmptyState` 56dp 圆形徽章内 30dp 字形） |
+| `IconScale::DEFAULT_DP` | 22 | 声明式 `icon(..)` 默认尺寸（描边 1.75） |
+
+- 默认值同步抬升：`glass_ui::Text::new` 默认 16dp **Medium**；声明式 `text(..)` 默认 16dp Medium；`icon(..)` 默认 22dp。`FontWeight` 枚举不变（`FontWeight::default()` 仍为 `Regular`）。
+- 顶栏：`glass_view::top_bar(title, leading, trailing)` —— `zstack` 里标题 `.fill()` + `TextAlign::Center` 保证标题**在栏内居中**（不随左右槽位宽度漂移），左右槽位对称贴边（`leading` 左、`trailing` 右）。
+- 弹窗 / 菜单：Alert 标题 22dp Bold、正文 15dp；ActionSheet 同；上下文菜单 15dp SemiBold、快捷键 12dp、菜单图标 20dp；Toast 高 46dp（消息 15dp SemiBold、动作 13dp SemiBold、动作高度 32dp）；Tooltip 13dp SemiBold；折叠头 38dp（15dp SemiBold）。
+- 对比度：纯色卡片上 `text_primary` / `text_secondary` 不变（暗色 `#F5F5F7` / 72% 亮灰次级、亮色 `#111114`），暗色卡片 `#1B1C20` 上正文与 15dp 粗体标签均可读；灰玻璃（`#8E8E8E` 暗色 veil）上文字仍走 `auto_contrast_foreground`。
+
+### 16.3 变更清单（Round 7）
+
+- 新增 `windows/glass-core/src/type_scale.rs`（`TypeScale` / `IconScale`），`glass_core::*` 与 `glass_view::prelude::*` 均可直接使用。
+- `glass-view`：`panel(..)` → `glass_panel(..)`（删除旧名）；新增 `top_bar(..)`；`text(..)` 默认 16dp Medium、`icon(..)` 默认 22dp；控件固有尺寸按 `TypeScale` 重算（按钮 38、图标按钮 38、分段 / picker / 步进器 / 输入 38、搜索 44、checkbox / 单选行 28、折叠头 38、菜单行标签 15dp）。
+- `glass-ui`：`GlassCard` 文档改为「唯一内容面板表面」；`GlassSectionHeader` 20dp Bold；`GlassBadge` 12dp；`GlassButton` 标签 15dp SemiBold/Bold、图标框 18dp；`GlassIconButton` 默认图标 20dp；侧栏行 25dp 图标 + 15dp SemiBold/Bold 标签；`GlassEmptyState` 30dp 图标 + 22dp Bold 标题；分段 / picker / checkbox / radio / 输入框标签 15dp SemiBold。
+- 示例：`glass-demo` 四页、`glass-starter` 三页、`glass-view-demo` 六个 bin 全部改用 `card(..)` + `top_bar(..)` + `TypeScale` / `IconScale`；验证截图见 `windows/screenshots/r7-solid-typography/`。

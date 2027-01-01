@@ -51,11 +51,29 @@ class GlassTokenParityTest {
         assertEquals(5f, resolvedChrome.blurDp, absoluteTolerance = 0.001f)
         assertEquals(0.80f, resolvedChrome.tintAlpha, absoluteTolerance = 0.001f)
         val modal = GlassSurfaceRole.Modal.resolve(clarity = 0.5f, isDark = false)
-        assertEquals(15f, modal.blurDp, absoluteTolerance = 0.001f)
-        assertEquals(0.67f, modal.tintAlpha, absoluteTolerance = 0.001f)
+        assertEquals(23f, modal.blurDp, absoluteTolerance = 0.001f)
+        assertEquals(0.875f, modal.tintAlpha, absoluteTolerance = 0.001f)
         assertEquals(1.425f, modal.saturation, absoluteTolerance = 0.001f)
         val inactive = GlassSurfaceRole.Modal.resolve(clarity = 0.5f, isDark = false, appearsActive = false)
-        assertEquals(0.67f * 0.85f, inactive.tintAlpha, absoluteTolerance = 0.001f)
+        assertEquals(0.875f * 0.85f, inactive.tintAlpha, absoluteTolerance = 0.001f)
+    }
+
+    @Test
+    fun floatingRolesShareOneNeutralGreyTintFamily() {
+        val floating = listOf(
+            GlassSurfaceRole.Chrome,
+            GlassSurfaceRole.ContextMenu,
+            GlassSurfaceRole.Popover,
+            GlassSurfaceRole.Modal,
+            GlassSurfaceRole.Toast,
+            GlassSurfaceRole.ControlLens,
+            GlassSurfaceRole.TabBar,
+            GlassSurfaceRole.Toolbar,
+        )
+        for (role in floating) {
+            assertEquals(0xF2F2F7L, role.lightRgb, "$role light tint must stay in the unified neutral grey family")
+            assertEquals(0x8E8E8EL, role.darkRgb, "$role dark tint must stay in the unified neutral grey family")
+        }
     }
 
     @Test
@@ -80,10 +98,10 @@ class GlassTokenParityTest {
         val base = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Modal)
         val half = base.resolveForEnvironment(false, 0.5f, appearsActive = true, reduceTransparency = false)
         val full = base.resolveForEnvironment(false, 1f, appearsActive = true, reduceTransparency = false)
-        assertEquals(15f, half.blurRadius.value, absoluteTolerance = 0.001f)
-        assertEquals(22f, full.blurRadius.value, absoluteTolerance = 0.001f)
-        assertEquals(0.67f, half.tintColor.alpha, absoluteTolerance = 0.005f)
-        assertEquals(0.90f, full.tintColor.alpha, absoluteTolerance = 0.005f)
+        assertEquals(23f, half.blurRadius.value, absoluteTolerance = 0.001f)
+        assertEquals(30f, full.blurRadius.value, absoluteTolerance = 0.001f)
+        assertEquals(0.875f, half.tintColor.alpha, absoluteTolerance = 0.005f)
+        assertEquals(0.97f, full.tintColor.alpha, absoluteTolerance = 0.005f)
         assertNotNull(base.role)
     }
 
@@ -107,7 +125,7 @@ class GlassTokenParityTest {
             GlassSurfaceRole.Sidebar to 14f,
             GlassSurfaceRole.ContextMenu to 12.75f,
             GlassSurfaceRole.Popover to 11.5f,
-            GlassSurfaceRole.Modal to 15f,
+            GlassSurfaceRole.Modal to 23f,
             GlassSurfaceRole.Toast to 10f,
             GlassSurfaceRole.ControlLens to 0f,
             GlassSurfaceRole.TabBar to 5f,

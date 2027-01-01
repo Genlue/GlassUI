@@ -170,60 +170,30 @@ fun rememberAutoContrastInkColor(
     darkInk: Color = LiquidGlassTokens.primaryInk(isDark = false),
     lightInk: Color = LiquidGlassTokens.primaryInk(isDark = true),
     minHoldMs: Long = 240L,
+    sampledLuminance: Float? = null,
 ): State<Color> {
     val hysteresis = remember(isDarkTheme, minHoldMs) {
         LiquidAutoContrastHysteresis(isDarkTheme = isDarkTheme, minHoldMs = minHoldMs)
     }
     var isLightBg by remember(isDarkTheme) { mutableStateOf(!isDarkTheme) }
-    val currentCoords by rememberUpdatedState(elementCoordinates)
     val startMark = remember { TimeSource.Monotonic.markNow() }
 
-    LaunchedEffect(surfaceBackdrop, enabled, isDarkTheme, sampleIntervalMs) {
-        if (!enabled || surfaceBackdrop == null) {
+    LaunchedEffect(enabled, isDarkTheme, sampledLuminance) {
+        if (!enabled) {
             isLightBg = !isDarkTheme
             return@LaunchedEffect
         }
-        // Small initial delay lets the first frame record into surfaceBackdrop cleanly.
-        delay(40L)
-        while (isActive) {
-            val layerCoords = surfaceBackdrop.backdropCoordinates
-            if (layerCoords != null && !surfaceBackdrop.isCurrentlyRecording()) {
-                val sampleRect = computeSampleRect(layerCoords, currentCoords)
-                if (sampleRect != null && sampleRect.width >= 1f && sampleRect.height >= 1f) {
-                    val bitmap = try {
-                        surfaceBackdrop.graphicsLayer.toImageBitmap()
-                    } catch (_: Throwable) {
-                        null
-                    }
-                    if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
-                        val scaleX = bitmap.width.toFloat() / layerCoords.size.width.coerceAtLeast(1).toFloat()
-                        val scaleY = bitmap.height.toFloat() / layerCoords.size.height.coerceAtLeast(1).toFloat()
-                        val lum = try {
-                            sampleAverageLinearLuminance(
-                                pixelMap = bitmap.toPixelMap(),
-                                left = sampleRect.left * scaleX,
-                                top = sampleRect.top * scaleY,
-                                right = sampleRect.right * scaleX,
-                                bottom = sampleRect.bottom * scaleY,
-                            )
-                        } catch (_: Throwable) {
-                            null
-                        }
-                        if (lum != null) {
-                            val nowMs = startMark.elapsedNow().inWholeMilliseconds
-                            val next = hysteresis.update(lum, nowMs)
-                            if (next != isLightBg) {
-                                isLightBg = next
-                            }
-                        }
-                    }
-                }
-            }
-            delay(sampleIntervalMs.coerceAtLeast(80L))
+        if (sampledLuminance != null) {
+            val nowMs = startMark.elapsedNow().inWholeMilliseconds
+            isLightBg = hysteresis.update(sampledLuminance, nowMs)
+        } else {
+            // Avoid hot GraphicsLayer.toImageBitmap() polling on Android HWUI/GLES, which allocates
+            // thousands of transient ImageReader/HardwareBuffers and stalls RenderThread compositing.
+            isLightBg = !isDarkTheme
         }
     }
 
-    val targetColor = if (enabled && surfaceBackdrop != null) {
+    val targetColor = if (enabled && sampledLuminance != null) {
         if (isLightBg) darkInk else lightInk
     } else {
         if (isDarkTheme) lightInk else darkInk

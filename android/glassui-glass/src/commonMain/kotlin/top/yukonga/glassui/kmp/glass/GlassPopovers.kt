@@ -4,7 +4,6 @@
 package top.yukonga.glassui.kmp.glass
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -22,30 +21,41 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -54,9 +64,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -70,44 +78,59 @@ import top.yukonga.glassui.kmp.material.GlassSurfaceRole
 import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
-import top.yukonga.glassui.kmp.material.glassConcentricShape
 import top.yukonga.glassui.kmp.theme.GlassTheme
 import kotlin.math.roundToInt
 
 /**
- * Mirrors SwiftUI 27 `.popover` with fluid origin scale + fade transition over LiquidTab glass.
+ * Mirrors SwiftUI 27 `.popover` with fluid origin scale + fade transition over composited Liquid
+ * Glass and automatic outside-tap dismissal calling [onDismissRequest].
+ *
+ * The surface wraps its content's intrinsic width (no forced minimum width), caps at `300 dp`,
+ * and lets long content wrap naturally.
  */
 @Composable
 fun GlassPopover(
     visible: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
+    backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     cornerRadius: Dp = GlassSurfaceRole.Popover.cornerRadiusDp.dp,
+    anchorBoundsInWindow: Rect? = null,
+    preferredEdge: GlassAnchorEdge = GlassAnchorEdge.Bottom,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(GlassMotion.smooth(0.16f)) + scaleIn(GlassMotion.smooth(0.20f), initialScale = 0.92f),
-        exit = fadeOut(GlassMotion.smooth(0.12f)) + scaleOut(GlassMotion.smooth(0.14f), targetScale = 0.94f),
-    ) {
-        val shape = remember(cornerRadius) {
-            LiquidSquircleShape(CornerSize(cornerRadius), LiquidGlassTokens.CornerSmoothing)
-        }
-        GlassLayeredSurface(
-            backdrop = backdrop,
-            shape = shape,
-            glass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Popover),
-            modifier = modifier.widthIn(min = 180.dp, max = 300.dp),
-            contentModifier = Modifier
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                )
-                .padding(14.dp),
+    if (!visible) return
+    AnchoredOverlayContainer(
+        anchorBoundsInWindow = anchorBoundsInWindow,
+        preferredEdge = preferredEdge,
+        dismissContentDescription = "Dismiss popover",
+        onDismissRequest = onDismissRequest,
+    ) { transformOrigin ->
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(GlassMotion.smooth(0.16f)) +
+                scaleIn(GlassMotion.smooth(0.20f), initialScale = 0.88f, transformOrigin = transformOrigin),
+            exit = fadeOut(GlassMotion.smooth(0.12f)) +
+                scaleOut(GlassMotion.smooth(0.14f), targetScale = 0.92f, transformOrigin = transformOrigin),
         ) {
-            Column(content = content)
+            val shape = remember(cornerRadius) {
+                LiquidSquircleShape(CornerSize(cornerRadius), LiquidGlassTokens.CornerSmoothing)
+            }
+            GlassLayeredSurface(
+                backdrop = backdrop,
+                shape = shape,
+                glass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Popover),
+                modifier = modifier.widthIn(max = 300.dp),
+                contentModifier = Modifier
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    )
+                    .padding(12.dp),
+            ) {
+                Column(content = content)
+            }
         }
     }
 }
@@ -116,7 +139,8 @@ fun GlassPopover(
 enum class GlassSheetDetent { Auto, Medium, Large }
 
 /**
- * Mirrors SwiftUI 27 `.sheet` (floating rounded inset sheet with drag-to-resize detents,
+ * Mirrors SwiftUI 27 `.sheet` (floating rounded inset sheet respecting [WindowInsets.safeDrawing],
+ * optional `leadingAction` / `trailingAction` header slots, drag-to-resize detents,
  * drag-to-dismiss handle, and smooth critically damped springs — `SHEET_ENTER` / `SHEET_EXIT`).
  */
 @Composable
@@ -127,19 +151,30 @@ fun GlassSheet(
     title: String? = null,
     detent: GlassSheetDetent = GlassSheetDetent.Auto,
     showDetentToggle: Boolean = true,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
+    backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     cornerRadius: Dp = GlassSurfaceRole.Modal.cornerRadiusDp.dp,
     doneLabel: String = "Done",
+    leadingAction: (@Composable () -> Unit)? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val isDark = isGlassDarkTheme()
-    val ink = LiquidGlassTokens.primaryInk(isDark)
+    val ink = glassOnChromeInk(isDark)
     val scrimColor = LiquidGlassTokens.modalScrim(isDark)
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var currentDetent by remember(detent, visible) { mutableStateOf(detent) }
     val animOffsetY by animateFloatAsState(dragOffsetY, GlassMotion.sheetEnter(), label = "sheetDragY")
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+        val availableHeight = maxOf(
+            maxHeight - safeInsets.calculateTopPadding() - safeInsets.calculateBottomPadding(),
+            0.dp,
+        )
+        // Keep a comfortable, tappable scrim strip above the Large sheet on every screen height.
+        val minTopScrim = 72.dp
+        val largeHeight = minOf(maxOf(availableHeight - minTopScrim, 280.dp), 620.dp)
+        val mediumHeight = minOf(maxOf(availableHeight * 0.5f, 280.dp), 360.dp)
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(GlassMotion.contentFadeIn()),
@@ -159,7 +194,9 @@ fun GlassSheet(
         }
         AnimatedVisibility(
             visible = visible,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
             enter = slideInVertically(GlassMotion.sheetEnter()) { it } + fadeIn(GlassMotion.contentFadeIn()),
             exit = slideOutVertically(GlassMotion.sheetExit()) { it } + fadeOut(GlassMotion.contentFadeOut()),
         ) {
@@ -167,8 +204,8 @@ fun GlassSheet(
                 LiquidSquircleShape(CornerSize(cornerRadius), LiquidGlassTokens.CornerSmoothing)
             }
             val heightMod = when (currentDetent) {
-                GlassSheetDetent.Medium -> Modifier.height(360.dp)
-                GlassSheetDetent.Large -> Modifier.height(620.dp)
+                GlassSheetDetent.Medium -> Modifier.height(mediumHeight)
+                GlassSheetDetent.Large -> Modifier.height(largeHeight)
                 GlassSheetDetent.Auto -> Modifier
             }
             GlassLayeredSurface(
@@ -179,7 +216,7 @@ fun GlassSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(heightMod)
-                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
                     .offset { IntOffset(0, animOffsetY.roundToInt().coerceAtLeast(0)) },
                 contentModifier = Modifier
                     .fillMaxWidth()
@@ -215,7 +252,7 @@ fun GlassSheet(
                                 currentDetent = if (currentDetent == GlassSheetDetent.Medium) GlassSheetDetent.Large else GlassSheetDetent.Medium
                             },
                     )
-                    if (!title.isNullOrEmpty()) {
+                    if (!title.isNullOrEmpty() || leadingAction != null || trailingAction != null) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -223,13 +260,30 @@ fun GlassSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = ink)
-                            GlassButton(
-                                text = doneLabel,
-                                onClick = onDismissRequest,
-                                style = GlassButtonStyle.GlassProminent,
-                                backdrop = nestedBackdrop,
-                            )
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                leadingAction?.invoke()
+                            }
+                            if (!title.isNullOrEmpty()) {
+                                Text(
+                                    title,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ink,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                if (trailingAction != null) {
+                                    trailingAction()
+                                } else {
+                                    GlassButton(
+                                        text = doneLabel,
+                                        onClick = onDismissRequest,
+                                        style = GlassButtonStyle.GlassProminent,
+                                        backdrop = nestedBackdrop,
+                                    )
+                                }
+                            }
                         }
                     }
                     content()
@@ -241,7 +295,8 @@ fun GlassSheet(
 }
 
 /**
- * Mirrors SwiftUI 27 `.alert` (centered liquid glass modal with `ALERT_ENTER` / `ALERT_EXIT`).
+ * Mirrors SwiftUI 27 `.alert` (centered composited liquid glass modal with `ALERT_ENTER` /
+ * `ALERT_EXIT`). Supports an optional [inputState] ([TextFieldState]) or custom [content] slot.
  */
 @Composable
 fun GlassAlert(
@@ -255,15 +310,16 @@ fun GlassAlert(
     cancelText: String? = "Cancel",
     onCancel: (() -> Unit)? = null,
     destructive: Boolean = false,
+    inputState: TextFieldState? = null,
     inputValue: String? = null,
     onInputValueChange: ((String) -> Unit)? = null,
     inputPlaceholder: String = "Enter text...",
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
+    backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val isDark = isGlassDarkTheme()
-    val ink = LiquidGlassTokens.primaryInk(isDark)
-    val secondaryInk = LiquidGlassTokens.secondaryInk(isDark)
+    val ink = glassOnChromeInk(isDark)
+    val secondaryInk = glassOnChromeSecondaryInk(isDark)
     val scrimColor = LiquidGlassTokens.modalScrim(isDark)
     val shape = remember { LiquidSquircleShape(CornerSize(GlassSurfaceRole.Modal.cornerRadiusDp.dp), LiquidGlassTokens.CornerSmoothing) }
 
@@ -297,23 +353,36 @@ fun GlassAlert(
                 contentModifier = Modifier.padding(22.dp),
             ) { nestedBackdrop ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = ink, textAlign = TextAlign.Center)
+                    Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink, textAlign = TextAlign.Center)
                     if (message.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
-                        Text(message, fontSize = 13.sp, color = secondaryInk, textAlign = TextAlign.Center)
+                        Text(message, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = secondaryInk, textAlign = TextAlign.Center)
                     }
                     if (content != null) {
                         Spacer(Modifier.height(12.dp))
                         content()
                     }
-                    if (inputValue != null && onInputValueChange != null) {
+                    val activeInputState = if (inputState != null) {
+                        inputState
+                    } else if (inputValue != null && onInputValueChange != null) {
+                        val bridged = rememberTextFieldState(inputValue)
+                        LaunchedEffect(inputValue) {
+                            if (bridged.text.toString() != inputValue) bridged.setTextAndPlaceCursorAtEnd(inputValue)
+                        }
+                        LaunchedEffect(bridged) {
+                            snapshotFlow { bridged.text.toString() }.collect(onInputValueChange)
+                        }
+                        bridged
+                    } else {
+                        null
+                    }
+                    if (activeInputState != null) {
                         Spacer(Modifier.height(12.dp))
                         GlassTextField(
-                            value = inputValue,
-                            onValueChange = onInputValueChange,
-                            label = inputPlaceholder,
-                            useLabelAsPlaceholder = true,
-                            singleLine = true,
+                            state = activeInputState,
+                            placeholder = inputPlaceholder,
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                     Spacer(Modifier.height(18.dp))
@@ -358,6 +427,8 @@ data class GlassDialogAction(
 
 /**
  * Mirrors SwiftUI 27 `.confirmationDialog` (stacked glass action buttons + separate cancel pill).
+ * Automatically samples [LocalGlassCompositedBackdrop] so `GlassNavigationBar` underneath blurs
+ * smoothly instead of peeking through unblurred.
  */
 @Composable
 fun GlassConfirmationDialog(
@@ -367,10 +438,10 @@ fun GlassConfirmationDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     cancelText: String = "Cancel",
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
+    backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
 ) {
     val isDark = isGlassDarkTheme()
-    val secondaryInk = LiquidGlassTokens.secondaryInk(isDark)
+    val secondaryInk = glassOnChromeSecondaryInk(isDark)
     val scrimColor = LiquidGlassTokens.modalScrim(isDark)
     val currentScrimState = rememberUpdatedState(scrimColor)
     val scrimBackdrop = remember(backdrop, isDark) {
@@ -394,7 +465,9 @@ fun GlassConfirmationDialog(
         }
         AnimatedVisibility(
             visible = visible,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
             enter = slideInVertically(GlassMotion.sheetEnter()) { it } + fadeIn(GlassMotion.smooth(0.18f)),
             exit = slideOutVertically(GlassMotion.sheetExit()) { it } + fadeOut(GlassMotion.smooth(0.14f)),
         ) {
@@ -418,10 +491,10 @@ fun GlassConfirmationDialog(
                     ) {
                         Text(
                             text = title,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
                             color = secondaryInk,
-                            modifier = Modifier.padding(vertical = 8.dp),
+                            modifier = Modifier.padding(vertical = 10.dp),
                         )
                         actions.forEach { action ->
                             GlassDivider()
@@ -438,8 +511,8 @@ fun GlassConfirmationDialog(
                             ) {
                                 Text(
                                     text = action.title,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = if (action.destructive) LiquidGlassTokens.DestructiveColor else GlassTheme.colorScheme.primary,
                                 )
                             }
@@ -479,8 +552,7 @@ fun GlassDisclosureGroup(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(LiquidGlassTokens.cardBackground(isDark))
+            .glassBackgroundFill(shape, LiquidGlassTokens.cardBackground(isDark))
             .border(0.8.dp, LiquidGlassTokens.cardBorder(isDark), shape)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
@@ -496,8 +568,8 @@ fun GlassDisclosureGroup(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink)
-            Canvas(Modifier.size(12.dp).graphicsLayer { rotationZ = chevronRot }) {
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = ink)
+            Canvas(Modifier.size(14.dp).graphicsLayer { rotationZ = chevronRot }) {
                 val p = Path().apply {
                     moveTo(size.width * 0.34f, size.height * 0.16f)
                     lineTo(size.width * 0.72f, size.height * 0.5f)
@@ -517,7 +589,7 @@ fun GlassDisclosureGroup(
 }
 
 /**
- * Mirrors SwiftUI 27 `.fullScreenCover` smooth slide-up fullscreen modal with uniform top blur bar.
+ * Mirrors SwiftUI 27 `.fullScreenCover` smooth slide-up fullscreen modal respecting safe-area insets.
  */
 @Composable
 fun GlassFullScreenCover(
@@ -525,7 +597,7 @@ fun GlassFullScreenCover(
     title: String,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
+    backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val isDark = isGlassDarkTheme()
@@ -539,7 +611,8 @@ fun GlassFullScreenCover(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(LiquidGlassTokens.pageBackground(isDark)),
+                .background(LiquidGlassTokens.pageBackground(isDark))
+                .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
             Row(
                 modifier = Modifier
@@ -548,7 +621,7 @@ fun GlassFullScreenCover(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ink)
+                Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = ink)
                 GlassIconButton(onClick = onDismissRequest, backdrop = backdrop, contentDescription = "Close") {
                     GlassSymbols.Close(color = ink, size = 15.dp)
                 }

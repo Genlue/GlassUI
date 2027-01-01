@@ -20,14 +20,13 @@ val textState = rememberTextFieldState()
 
 GlassTextField(
     state = textState,
-    label = "Input something...",
-    useLabelAsPlaceholder = true,
+    placeholder = "Input something...",
 )
 ```
 
 ## Properties
 
-`GlassTextField` accepts the same parameters as [TextField](../basic/textfield#properties), with `colors` defaulting to `GlassTextFieldDefaults.textFieldColors()`, `cornerRadius` defaulting to `GlassTextFieldDefaults.CornerRadius`, and `insideMargin` defaulting to `GlassTextFieldDefaults.InsideMargin`.
+`GlassTextField` accepts the same parameters as [TextField](../basic/textfield#properties), with `placeholder` replacing the miuix `label` / `useLabelAsPlaceholder` pair (matching `GlassSearchField`, `GlassSecureField` and `GlassTextEditor`, and SwiftUI `TextField(_:text:)`), `colors` defaulting to `GlassTextFieldDefaults.textFieldColors()`, `cornerRadius` defaulting to `GlassTextFieldDefaults.CornerRadius`, and `insideMargin` defaulting to `GlassTextFieldDefaults.InsideMargin`.
 
 ## Defaults
 

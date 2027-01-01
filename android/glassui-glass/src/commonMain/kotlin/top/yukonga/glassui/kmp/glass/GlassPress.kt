@@ -78,10 +78,10 @@ fun rememberGlassPressProgress(
 }
 
 /**
- * Returns the scale applied to a pressed surface.
+ * Returns the SwiftUI 27 press swell scale applied to a pressed surface (`> 1.0`).
  *
- * The inset is a fixed pixel amount rather than a proportion, so smaller surfaces scale more,
- * subject to a minimum scale.
+ * Pressing expands the control slightly (capped at [GlassMotion.PRESS_SCALE_MAX]) and release
+ * springs it back to `1.0`. Smaller controls swell slightly more relative to their size.
  *
  * @param shorterSidePx Shorter surface side, in pixels.
  * @param density Pixels per dp.
@@ -90,7 +90,7 @@ fun rememberGlassPressProgress(
 fun glassPressScale(shorterSidePx: Float, density: Float): Float = if (shorterSidePx <= 0f) {
     1f
 } else {
-    max((shorterSidePx - GlassMotion.PRESS_INSET_DP * density) / shorterSidePx, GlassMotion.PRESS_SCALE_MIN)
+    min((shorterSidePx + GlassMotion.PRESS_INSET_DP * density) / shorterSidePx, GlassMotion.PRESS_SCALE_MAX)
 }
 
 /**

@@ -1,7 +1,10 @@
-//! Solid high-readability containers (`GlassCard`, `GlassSectionHeader`, `GlassBadge`).
+//! Solid high-readability content containers (`GlassCard`, `GlassSectionHeader`, `GlassBadge`).
 //!
-//! Follows the SwiftUI 27 & Android merged hierarchy:
-//! Form/Card body stays solid and crisp; interactive controls and floating chrome use Liquid Glass.
+//! **Material rule (SwiftUI 27):** content embedded in the page flow is a *solid* surface —
+//! `#FFFFFF` / `#1B1C20` fill + hairline border, no blur, no refraction, no specular glass
+//! pass. Liquid Glass is reserved for floating chrome and overlays (bars, popovers, menus,
+//! sheets, alerts, toasts, tooltips). `GlassCard` is the content-panel surface of `glass-ui`;
+//! `GlassPanel` is its floating glass counterpart.
 
 use glass_core::{ColorF, Rect};
 use glass_win::GlassEngine;
@@ -173,9 +176,9 @@ impl GlassSectionHeader {
         draw_text(
             engine,
             title,
-            Rect::new(rect.x, rect.y, rect.w, 22.0),
-            13.5,
-            DWRITE_FONT_WEIGHT_SEMI_BOLD,
+            Rect::new(rect.x, rect.y, rect.w, glass_core::TypeScale::HEADLINE_DP + 6.0),
+            glass_core::TypeScale::HEADLINE_DP,
+            DWRITE_FONT_WEIGHT_BOLD,
             ctx.txt_primary(),
             DWRITE_TEXT_ALIGNMENT_LEADING,
             DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
@@ -185,8 +188,13 @@ impl GlassSectionHeader {
             draw_text(
                 engine,
                 sub,
-                Rect::new(rect.x, rect.y + 22.0, rect.w, 18.0),
-                11.5,
+                Rect::new(
+                    rect.x,
+                    rect.y + glass_core::TypeScale::HEADLINE_DP + 6.0,
+                    rect.w,
+                    20.0,
+                ),
+                glass_core::TypeScale::CAPTION_DP,
                 DWRITE_FONT_WEIGHT_MEDIUM,
                 ctx.txt_secondary(),
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -221,8 +229,8 @@ impl GlassBadge {
             draw_text(
                 engine,
                 label,
-                Rect::new(rect.x + 19.0, rect.y, rect.w - 25.0, rect.h),
-                10.5,
+                Rect::new(rect.x + 20.0, rect.y, rect.w - 26.0, rect.h),
+                glass_core::TypeScale::CAPTION2_DP,
                 DWRITE_FONT_WEIGHT_BOLD,
                 color,
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -234,7 +242,7 @@ impl GlassBadge {
                 engine,
                 label,
                 rect,
-                10.5,
+                glass_core::TypeScale::CAPTION2_DP,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 color,
                 DWRITE_TEXT_ALIGNMENT_CENTER,

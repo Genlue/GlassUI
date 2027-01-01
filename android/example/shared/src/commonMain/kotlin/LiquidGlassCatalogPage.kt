@@ -115,7 +115,9 @@ import top.yukonga.glassui.kmp.glass.GlassTimePicker
 import top.yukonga.glassui.kmp.glass.GlassToggle
 import top.yukonga.glassui.kmp.glass.GlassToolbarOverflowMenu
 import top.yukonga.glassui.kmp.glass.GlassTooltipBox
-import top.yukonga.glassui.kmp.glass.GlassTopBlurBar
+import top.yukonga.glassui.kmp.glass.GlassIconSize
+import top.yukonga.glassui.kmp.glass.GlassTopBar
+import top.yukonga.glassui.kmp.glass.GlassType
 import top.yukonga.glassui.kmp.glass.GlassTreeNode
 import top.yukonga.glassui.kmp.glass.GlassTreeView
 import top.yukonga.glassui.kmp.glass.GlassWheelPicker
@@ -204,10 +206,10 @@ fun LiquidGlassCatalogPage(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item {
-                Column(Modifier.padding(start = 4.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(if (isTabRoot) "组件" else "组件库", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = ink)
-                    Text("此处文字均为占位内容", fontSize = 12.sp, color = muted)
-                    Text("操作反馈：$lastAction", fontSize = 12.sp, color = muted)
+                Column(Modifier.padding(start = 4.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(if (isTabRoot) "组件" else "组件库", style = GlassType.LargeTitle, color = ink)
+                    Text("此处文字均为占位内容", style = GlassType.Footnote, color = muted)
+                    Text("操作反馈：$lastAction", style = GlassType.Footnote, color = muted)
                 }
             }
 
@@ -277,8 +279,7 @@ fun LiquidGlassCatalogPage(
                         GlassSearchScopeBar(listOf("选项 1", "选项 2", "选项 3"), scopeIdx, { scopeIdx = it })
                         GlassTextField(
                             state = labeledInputState,
-                            label = "标题 1",
-                            useLabelAsPlaceholder = true,
+                            placeholder = "标题 1",
                         )
                         GlassSecureField(password, { password = it })
                         GlassTextEditor(editor, { editor = it }, minHeight = 72.dp, placeholder = "输入内容")
@@ -444,7 +445,7 @@ fun LiquidGlassCatalogPage(
             item {
                 GlassGroupBox(
                     label = "分组 1",
-                    icon = { c -> GlassSymbols.Sparkles(c, size = 15.dp) },
+                    icon = { c -> GlassSymbols.Sparkles(c, size = GlassIconSize.ListRow) },
                 ) {
                     GlassLabeledContent("字段 1", value = "内容 1")
                     GlassDivider()
@@ -583,48 +584,37 @@ fun LiquidGlassCatalogPage(
             modifier = Modifier.fillMaxSize(),
             backdrop = backdrop,
         ) {
-        GlassTopBlurBar(
-            backdrop = backdrop,
+        val scrolledPastTitle by remember {
+            derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 72 }
+        }
+        GlassTopBar(
+            title = if (isTabRoot) "组件" else "组件库",
             modifier = Modifier.align(Alignment.TopCenter),
+            backdrop = backdrop,
             blurRadius = 22f,
             showDivider = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8,
-        ) {
-            val chromeBackdrop = LocalGlassChromeBackdrop.current ?: backdrop
-            val scrolledPastTitle by remember {
-                derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 72 }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = padding.calculateTopPadding() + 8.dp, bottom = 10.dp, start = 16.dp, end = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                if (!isTabRoot) {
-                    GlassIconButton(
-                        onClick = {
-                            if (navigator.backStackSize() > 1) navigator.pop() else navigator.replace(Route.Main)
-                        },
-                        backdrop = chromeBackdrop,
-                        contentDescription = "返回",
-                        size = 44.dp,
-                    ) {
-                        GlassSymbols.ChevronLeft(color = ink, size = 20.dp)
-                    }
-                } else {
-                    Text(
-                        text = if (scrolledPastTitle) "组件" else "",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ink,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
+            titleAlpha = { if (isTabRoot) (if (scrolledPastTitle) 1f else 0f) else 1f },
+            applyDefaultInsets = false,
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = padding.calculateTopPadding() + 6.dp,
+                bottom = 8.dp,
+            ),
+            onBack = if (!isTabRoot) {
+                {
+                    if (navigator.backStackSize() > 1) navigator.pop() else navigator.replace(Route.Main)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            } else {
+                null
+            },
+            trailing = {
+                val chromeBackdrop = LocalGlassChromeBackdrop.current ?: backdrop
+                Box {
                     GlassToolbarOverflowMenu(
                         backdrop = chromeBackdrop,
                         menuBackdrop = backdrop,
-                        actionSize = 44.dp,
+                        actionSize = GlassIconSize.TouchTarget,
                         items = listOf(
                             GlassContextMenuItem("菜单项 1") { showSheet = true },
                             GlassContextMenuItem("菜单项 2") { showCover = true },
@@ -635,23 +625,23 @@ fun LiquidGlassCatalogPage(
                                 onClick = open,
                                 backdrop = chromeBackdrop,
                                 contentDescription = "更多操作",
-                                size = 44.dp,
+                                size = GlassIconSize.TouchTarget,
                             ) {
-                                GlassSymbols.More(color = ink, size = 20.dp)
+                                GlassSymbols.More(color = ink, size = GlassIconSize.Toolbar)
                             }
                         },
                     )
-                    GlassIconButton(
-                        onClick = { showSheet = true },
-                        backdrop = chromeBackdrop,
-                        contentDescription = "打开面板 1",
-                        size = 44.dp,
-                    ) {
-                        GlassSymbols.Plus(color = ink, size = 20.dp)
-                    }
                 }
-            }
-        }
+                GlassIconButton(
+                    onClick = { showSheet = true },
+                    backdrop = chromeBackdrop,
+                    contentDescription = "打开面板 1",
+                    size = GlassIconSize.TouchTarget,
+                ) {
+                    GlassSymbols.Plus(color = ink, size = GlassIconSize.Toolbar)
+                }
+            },
+        )
 
         if (!isTabRoot) {
             Row(
@@ -673,7 +663,7 @@ fun LiquidGlassCatalogPage(
                     modifier = Modifier.weight(1f).height(48.dp),
                 )
                 GlassIconButton(onClick = { showSheet = true }, backdrop = backdrop, contentDescription = "打开面板 1", size = 48.dp) {
-                    GlassSymbols.EditSquare(color = ink, size = 18.dp)
+                    GlassSymbols.EditSquare(color = ink, size = GlassIconSize.Toolbar)
                 }
             }
         }

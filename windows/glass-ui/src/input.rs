@@ -933,7 +933,7 @@ impl GlassTextField {
             if focused { 1.4 } else { 1.0 },
         );
         let text_rect = Rect::new(rect.x + 12.0, rect.y, (rect.w - 24.0).max(16.0), rect.h);
-        draw_input_interior(engine, ctx, text_rect, state, placeholder, 12.0, focused);
+        draw_input_interior(engine, ctx, text_rect, state, placeholder, glass_core::TypeScale::CALLOUT_DP, focused);
         engine.end_d2d();
     }
 
@@ -972,7 +972,7 @@ impl GlassTextField {
 
 /// Font size in dp used by the search field's text interior (also the `font_size` handed to
 /// [`TextInputState::hit_test_click`] for click-to-place-caret).
-pub const SEARCH_FIELD_FONT_SIZE: f32 = 12.0;
+pub const SEARCH_FIELD_FONT_SIZE: f32 = glass_core::TypeScale::CALLOUT_DP;
 /// Leading inset of the text area (search glyph + gap).
 const SEARCH_TEXT_LEFT: f32 = 34.0;
 /// Trailing text inset while the clear button (or an IME preedit) reserves the right slot.
@@ -1326,7 +1326,7 @@ impl GlassSecureField {
             if focused { 1.4 } else { 1.0 },
         );
         let text_rect = Rect::new(rect.x + 12.0, rect.y, (rect.w - 48.0).max(16.0), rect.h);
-        draw_input_interior(engine, ctx, text_rect, state, placeholder, 12.0, focused);
+        draw_input_interior(engine, ctx, text_rect, state, placeholder, glass_core::TypeScale::CALLOUT_DP, focused);
 
         let eye_icon = if state.revealed {
             Icon::EyeOff
@@ -1856,7 +1856,7 @@ mod session_tests {
         // `content_rect()` is the preferred name; `text()` stays as its exact alias.
         assert_eq!(frame.content_rect(), Rect::new(34.0, 0.0, 192.0, 30.0));
         assert_eq!(frame.content_rect(), frame.text());
-        assert_eq!(frame.font_size(), 12.0);
+        assert_eq!(frame.font_size(), 15.0);
         let mut empty = TextInputState::new("");
         assert!(!frame.handle_clear_click(&mut empty, 215.0, 10.0));
         assert_eq!(empty.value, "");
@@ -1873,7 +1873,7 @@ mod session_tests {
         assert_eq!(idle.clear, SearchFieldFrame::clear_rect(rect));
         assert_eq!(idle.text(), Rect::new(44.0, 20.0, 212.0, 36.0));
         assert_eq!(idle.content_rect(), idle.text());
-        assert_eq!(idle.font_size(), 12.0);
+        assert_eq!(idle.font_size(), 15.0);
         assert_eq!(idle.font_size(), SEARCH_FIELD_FONT_SIZE);
         assert!(!idle.clear_enabled);
 

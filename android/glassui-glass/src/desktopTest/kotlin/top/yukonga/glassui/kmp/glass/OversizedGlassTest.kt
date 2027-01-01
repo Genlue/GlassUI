@@ -67,11 +67,12 @@ class OversizedGlassTest {
         val left = pixels[2047, 90].red
         val right = pixels[2048, 90].red
         assertTrue(abs(left - right) <= 1f / 255f, "Glass changed across the tile boundary: $left to $right")
-        // Transparent material + 0 dp blur: AppleGlass must pass the backdrop through untouched —
-        // no invented veil over the black tile, and the distant white field stays visible.
+        // Transparent tint + 0 dp blur still renders through the single AppleGlass-17 face:
+        // the canonical clarity veil applies to the black tile (no second "pass-through" path),
+        // while a distant white backdrop stays visible and the tile seam is invisible.
         val farBlack = pixels[100, 90].red
         val farWhite = pixels[2400, 90].red
-        assertTrue(farBlack <= 1f / 255f, "Transparent glass must not invent a tint: $farBlack")
+        assertTrue(abs(farBlack - 0.5f) <= 0.02f, "AppleGlass clarity veil must apply uniformly: $farBlack")
         assertTrue(farWhite > 0.98f, "The distant white backdrop must show through the glass: $farWhite")
     }
 

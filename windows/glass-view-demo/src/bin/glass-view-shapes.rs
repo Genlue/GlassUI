@@ -58,7 +58,7 @@ impl App for ShapesApp {
                             .frame(8.0, 8.0)
                             .radius(4.0)
                             .fg(if sel { ACCENT } else { MUTED.with_alpha(0.55) }),
-                        text(name.to_string()).font_size(13.0).fg(label_color),
+                        text(name.to_string()).font_size(16.0).fg(label_color),
                         spacer(),
                         if *name == "收件箱" {
                             badge("12")
@@ -87,9 +87,9 @@ impl App for ShapesApp {
                         .radius(4.0)
                         .fg(if unread { ACCENT } else { ColorF::rgba(0.0, 0.0, 0.0, 0.0) }),
                     vstack(vec![
-                        text(format!("发件人 {}", i + 1)).font_size(12.5).font_weight(FontWeight::SemiBold),
+                        text(format!("发件人 {}", i + 1)).font_size(15.0).font_weight(FontWeight::SemiBold),
                         text(format!("第 {} 封邮件 · 这一行会随列表一起被滚动视口裁剪", i + 1))
-                            .font_size(11.0)
+                            .font_size(13.0)
                             .fg(MUTED)
                             .truncate(true),
                     ])
@@ -114,10 +114,10 @@ impl App for ShapesApp {
             })
             .collect();
 
-        let left = panel(
+        let left = card(
             vstack(vec![
                 hstack(vec![
-                    text("邮件文件夹").font_size(17.0).font_weight(FontWeight::Bold),
+                    text("邮件文件夹").font_size(22.0).font_weight(FontWeight::Bold),
                     spacer(),
                     badge("12"),
                 ])
@@ -125,7 +125,7 @@ impl App for ShapesApp {
                 vstack(folder_rows).spacing(3.0),
                 divider(),
                 text("scroll_view 裁剪（24 行，仅视口内可见）")
-                    .font_size(11.0)
+                    .font_size(13.0)
                     .fg(MUTED),
                 scroll_view(vstack(mail_rows).spacing(3.0))
                     .key("mail-scroll")
@@ -158,13 +158,13 @@ impl App for ShapesApp {
         .align(Align::Center);
 
         let badge_line = hstack(vec![
-            icon(Icon::Layers).icon_size(20.0).fg(ACCENT),
-            icon(Icon::Star).icon_size(20.0).fg(ColorF::from_hex(0xF59E0B)).badge("3"),
-            icon(Icon::Search).icon_size(20.0).badge_dot(),
+            icon(Icon::Layers).icon_size(24.0).fg(ACCENT),
+            icon(Icon::Star).icon_size(24.0).fg(ColorF::from_hex(0xF59E0B)).badge("3"),
+            icon(Icon::Search).icon_size(24.0).badge_dot(),
             button("带徽标按钮").badge("99+"),
             icon_button(Icon::More).badge_dot(),
             text("background(color, radius) 高亮块")
-                .font_size(12.0)
+                .font_size(15.0)
                 .padding(8.0)
                 .background(ACCENT.with_alpha(0.16), 8.0)
                 .background_stroke(ACCENT.with_alpha(0.45), 1.0),
@@ -198,9 +198,9 @@ impl App for ShapesApp {
 
         let scrim_demo = zstack(vec![
             vstack(vec![
-                text("rectangle() 作为 scrim 遮罩").font_size(13.0).font_weight(FontWeight::Medium),
+                text("rectangle() 作为 scrim 遮罩").font_size(16.0).font_weight(FontWeight::Medium),
                 text("下面一层是纯色 rectangle().fill().fg(rgba(0,0,0,0.35))，无需 Panel")
-                    .font_size(11.0)
+                    .font_size(13.0)
                     .fg(MUTED)
                     .wrap(true),
             ])
@@ -208,20 +208,20 @@ impl App for ShapesApp {
             .padding(14.0)
             .align(Align::Start),
             rectangle().fill().fg(ColorF::rgba(0.05, 0.08, 0.16, 0.30)).radius(12.0),
-            zstack(vec![text("遮罩层上的卡片内容").font_size(12.0).font_weight(FontWeight::Medium)])
+            zstack(vec![text("遮罩层上的卡片内容").font_size(15.0).font_weight(FontWeight::Medium)])
                 .padding(10.0)
                 .background(ColorF::rgba(1.0, 1.0, 1.0, 0.92), 10.0)
                 .align(Align::Center),
         ])
         .frame(440.0, 96.0);
 
-        let right = panel(
+        let right = card(
             vstack(vec![
                 text("rectangle / divider / badge / background")
-                    .font_size(17.0)
+                    .font_size(22.0)
                     .font_weight(FontWeight::Bold),
                 text("全部为 raw Direct2D 纯色绘制：不触发玻璃模糊、无阴影，随 opacity / offset / scale / animation / transition 与裁剪链生效")
-                    .font_size(11.5)
+                    .font_size(14.0)
                     .fg(MUTED)
                     .wrap(true),
                 swatches,
@@ -230,7 +230,7 @@ impl App for ShapesApp {
                 divider(),
                 scrim_demo,
                 text("scroll_view 内的玻璃控件同样被裁剪到视口")
-                    .font_size(11.0)
+                    .font_size(13.0)
                     .fg(MUTED),
                 scroll_view(vstack(glass_rows).spacing(4.0))
                     .key("glass-scroll")

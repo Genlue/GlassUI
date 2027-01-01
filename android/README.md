@@ -1,68 +1,137 @@
-# GlassUI
+# GlassUI Android / KMP
 
-A UI library for Compose Multiplatform.
+A 100% declarative, SwiftUI 27-aligned Liquid Glass component library for Compose Multiplatform (Android, Desktop JVM, iOS, macOS, Web).
 
-> This library is experimental. APIs may change without notice.
+> **Optical source:** `AppleGlass-17` only (full-resolution Gaussian blur via `RenderEffect.createBlurEffect`, SDF rim refraction, single `agGlassFaceToneTinted` face for every glass surface — role tint folded into the clarity-driven veil, no second/legacy path — specular highlight & side darkening). Floating roles share one neutral grey tint family (`#F2F2F7` light / `#8E8E8E` dark).  
+> **Design token source:** Windows `windows/glass-core/src/tokens.rs` (synced via `python tools/sync_glass_tokens.py`).
 
-### Supported Platforms
+## Design Language (SwiftUI 27)
 
-![Android](https://img.shields.io/badge/Android-3DDC84?logo=android&logoColor=white)
-![iOS](https://img.shields.io/badge/iOS-000000?logo=apple&logoColor=white)
-![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
-![Desktop](https://img.shields.io/badge/Desktop-007396?logo=openjdk&logoColor=white)
-![Web](https://img.shields.io/badge/Web-4285F4?logo=googlechrome&logoColor=white)
+> **Embedded content panels are solid; glass is only for floating chrome and overlays.**
+> Normal pages read as *solid page background + solid content cards + a little glass* — never a
+> full page of grey glass.
 
-### Modules
+- **Solid content surfaces** — `GlassFormSection`, `GlassGroupBox`, `GlassDisclosureGroup`,
+  `GlassTable`, `GlassDatePicker`/`GlassMultiDatePicker`, `GlassSwipeRow`, `GlassReorderList`,
+  `GlassEmptyState`, `GlassSplitView` sidebar/inspector (`GlassInspector`) and `GlassCard`
+  (default `GlassSurfaceStyle.Solid`) draw the theme card background (`#FFFFFF` light /
+  `#1B1C20` dark) with a hairline outline and **no backdrop blur / refraction / highlight**.
+  `GlassCard(style = GlassSurfaceStyle.Glass)` opts a card back into glass when needed.
+- **Glass chrome & overlays** — `GlassTopBar`, `GlassNavigationBar`, `GlassNavigationRail`,
+  `GlassTabRow`, `GlassIconButton`, `GlassButton`, `GlassSheet`/`GlassBottomSheet`,
+  `GlassAlert`, `GlassConfirmationDialog`, `GlassPopover`, `GlassContextMenu`, `GlassMenuButton`,
+  `GlassToast`, `GlassTooltip`, `GlassPicker` menu and `GlassColorPicker` popups keep Liquid Glass
+  with the single `AppleGlass-17` optical path.
+- **Large, bold typography** — `GlassType.LargeTitle` 34 sp ExtraBold, `GlassType.SectionHeader`
+  20 sp Bold, `GlassType.ControlLabel` 17 sp SemiBold, `GlassType.Body` 17 sp Medium,
+  `GlassType.Caption` 12 sp; `GlassTheme.textStyles` defaults follow the same scale and weights.
+- **Bigger icons** — `GlassIconSize.Toolbar` 22 dp, `GlassIconSize.ListRow` 24 dp,
+  `GlassIconSize.Large` 30 dp, `GlassIconSize.TouchTarget` 48 dp (44–48 dp hit areas).
+- **Centered top-bar title** — `GlassTopBar` centers the inline title
+  (`GlassTopBarTitleAlignment.Center` default, `GlassType.TopBarTitle` 22 sp Bold) between
+  symmetric leading/trailing slots.
+- **Contrast** — dark floating glass (`#8E8E8E`) uses `glassOnChromeInk()`/`glassOnChromeSecondaryInk()`
+  (near-black, ≥ 4.5:1) for alert/sheet/confirmation-dialog chrome text; solid cards use
+  `primaryInk`/`secondaryInk` (both ≥ 4.5:1 on `#FFFFFF` and `#1B1C20`).
 
-| Module              | Description                                                |
-| ------------------- | ---------------------------------------------------------- |
-| `glassui-ui`          | Core UI component library                                  |
-| `glassui-preference`  | Preference components library, depends on `glassui-ui`       |
-| `glassui-icons-symbol` | Built-in variable symbol icon library, can be used independently |
-| `glassui-material`    | Render primitives and material definitions                 |
-| `glassui-blur`        | Blur effect library, can be used independently             |
-| `glassui-squircle`    | Squircle shapes library, can be used independently         |
-| `glassui-glass`       | Glass surfaces and components library                      |
-| `glassui-nav`         | Navigation library, can be used independently              |
-| `glassui-window`      | Desktop window & caption bar styling library (Desktop JVM) |
+## Toolchain Requirements
 
-### Getting Started
+| Component | Version |
+| --- | --- |
+| JDK | 21 |
+| `compileSdk` | 37 (minor 2) |
+| `targetSdk` | 37 |
+| `minSdk` | 24 (API 31+ for native `RenderEffect` blur, API 33+ for full AGSL Liquid Glass shaders; clean solid/frosted fallback below) |
+| Build Tools | 37.0.0 |
 
-This fork is built from this repository and exported to the parent GlassUI repository through `android-overlay/`; the renamed `glassui-*` modules are not published to Maven Central. Add the modules as included Gradle projects when consuming the library locally.
+## Modules
 
-### Usage
+| Module | Description |
+| --- | --- |
+| `glassui-glass` | **Primary entry point:** SwiftUI 27 `Glass*` declarative components, `GlassScene` ordered composited layer stack, presentation modifiers, `GlassUITheme`, `GlassMotion`, `GlassToastHost` |
+| `glassui-material` | `LiquidGlass`, `GlassSurfaceRole`, generated design tokens, `LiquidSquircleShape`, AGSL/SkSL shaders |
+| `glassui-blur` | `Backdrop`, `LayerBackdrop`, `drawBackdrop`, `liquidVibrancyBlur`, `frostedBackdropBlur` |
+| `glassui-squircle` | Continuous superellipse / concentric corner geometry |
+| `glassui-icons-symbol` | Built-in variable symbol icon library (`GlassIcons.Symbol.*`) |
+| `glassui-ui` | Core UI primitives (`GlassTheme`, `Text`, `Icon`, `TextField`) |
+| `glassui-preference` | Preference components built on `glassui-ui` |
+| `glassui-nav` | Navigation primitives |
+| `glassui-window` | Desktop JVM window & caption bar styling |
 
-- Provide a color scheme via `GlassTheme(colors = ...)`, e.g., `lightColorScheme()` or `darkColorScheme()`.
+## Getting Started (Gradle `includeBuild`)
+
+In your consumer project's `settings.gradle.kts`:
 
 ```kotlin
-@Composable
-fun AppTheme(
-    content: @Composable () -> Unit
-) {
-    val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-    return GlassTheme(
-        colors = colors,
-        content = content
-    )
-}
-```
-
-- Use `ThemeController` to manage the System, Light and Dark color-scheme modes.
-
-```kotlin
-@Composable
-fun AppTheme(
-    content: @Composable () -> Unit
-) {
-    val controller = remember {
-        ThemeController(ColorSchemeMode.System)
+includeBuild("../GlassUI/android") {
+    dependencySubstitution {
+        substitute(module("top.yukonga.glassui.kmp:glassui-glass")).using(project(":glassui-glass"))
+        substitute(module("top.yukonga.glassui.kmp:glassui-material")).using(project(":glassui-material"))
+        substitute(module("top.yukonga.glassui.kmp:glassui-blur")).using(project(":glassui-blur"))
+        substitute(module("top.yukonga.glassui.kmp:glassui-icons-symbol")).using(project(":glassui-icons-symbol"))
+        substitute(module("top.yukonga.glassui.kmp:glassui-ui")).using(project(":glassui-ui"))
+        substitute(module("top.yukonga.glassui.kmp:glassui-squircle")).using(project(":glassui-squircle"))
     }
-    return GlassTheme(
-        controller = controller,
-        content = content
-    )
 }
 ```
+
+In your app module's `build.gradle.kts`:
+
+```kotlin
+dependencies {
+    implementation("top.yukonga.glassui.kmp:glassui-glass")
+    implementation("top.yukonga.glassui.kmp:glassui-material")
+    implementation("top.yukonga.glassui.kmp:glassui-blur")
+    implementation("top.yukonga.glassui.kmp:glassui-icons-symbol")
+    implementation("top.yukonga.glassui.kmp:glassui-ui")
+}
+```
+
+## Minimal Declarative Example
+
+```kotlin
+@Composable
+fun App(clarity: Float = 0.5f, isDark: Boolean = isSystemInDarkTheme(), appearsActive: Boolean = true) {
+    GlassUITheme(
+        clarity = clarity,
+        isDark = isDark,
+        appearsActive = appearsActive,
+    ) {
+        val toastState = rememberGlassToastState()
+        var showAlert by remember { mutableStateOf(false) }
+
+        GlassScene(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(LiquidGlassTokens.pageBackground(isGlassDarkTheme()))
+                .glassAlert(
+                    visible = showAlert,
+                    title = "Hello Liquid Glass",
+                    message = "Automatically layered over navigation bars & top bars.",
+                    onConfirm = { toastState.show("Confirmed!", GlassToastKind.Success) },
+                    onDismissRequest = { showAlert = false },
+                ),
+            toastState = toastState,
+            pageContent = {
+                // Solid, legible content inside pageContent
+            },
+            overlayContent = {
+                GlassTopBlurBar(modifier = Modifier.align(Alignment.TopCenter)) {
+                    GlassButton(
+                        text = "Open Alert",
+                        style = GlassButtonStyle.GlassProminent,
+                        onClick = { showAlert = true },
+                    )
+                }
+            },
+        )
+    }
+}
+```
+
+> `GlassUITheme(isDark = ...)` automatically synchronizes the nested `GlassTheme` color scheme polarity while preserving the active `primary` accent color — no duplicate root wrapper required. Pass `accent = ...` to override the app-wide primary color, and note that toggling `isDark` / `accent` updates the theme in place without recreating child state.
+>
+> **Android system bars:** `GlassUITheme` only controls in-app Liquid Glass polarity; status bar / navigation bar icon tint must be mirrored by the host `Activity` with `androidx.activity.SystemBarStyle` (for example via `enableEdgeToEdge(statusBarStyle = ..., navigationBarStyle = ...)`). The library never calls `enableEdgeToEdge` itself. See `example/android/src/main/kotlin/com/glassui/gallery/MainActivity.kt` (`systemBarStyle(colorMode)`) for a reference implementation.
 
 ### Screenshots
 

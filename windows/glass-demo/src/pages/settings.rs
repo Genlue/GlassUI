@@ -21,7 +21,7 @@ pub fn settings_page(app: &DemoApp, cx: &mut Cx) -> Element {
     let compact = app.compact.get();
     let show_subtitle = app.show_subtitle.get();
 
-    let tb = titlebar(cx, Page::Settings.title(), vec![text("修改即写入 State 并重算 body").font_size(11.0).fg(muted_c)]);
+    let tb = titlebar(cx, Page::Settings.title(), vec![text("修改即写入 State 并重算 body").font_size(13.0).fg(muted_c)]);
 
     let header = page_header(dark, show_subtitle, "设置", Page::Settings.subtitle(), vec![badge(format!("v{}", data::APP_VERSION)).tint(ACCENT)]);
 
@@ -30,12 +30,12 @@ pub fn settings_page(app: &DemoApp, cx: &mut Cx) -> Element {
     // =================================================================================
     let brand_card = card(
         vstack(vec![
-            hstack(vec![icon(Icon::Palette).icon_size(15.0).fg(ACCENT), text("品牌与外观").font_size(14.5).font_weight(FontWeight::SemiBold), spacer(), text("实时写入 State").font_size(10.5).fg(muted_c)])
+            hstack(vec![icon(Icon::Palette).icon_size(20.0).fg(ACCENT), text("品牌与外观").font_size(19.0).font_weight(FontWeight::SemiBold), spacer(), text("实时写入 State").font_size(13.0).fg(muted_c)])
                 .spacing(8.0)
                 .align(Align::Center),
             // text_field 直接绑定 app_title：侧栏顶部品牌标题实时跟着变
             hstack(vec![
-                vstack(vec![text("应用标题").font_size(12.5), text("直接改左侧栏品牌标题；留空时回退为 GlassUI").font_size(10.5).fg(muted_c).wrap(true)]).spacing(1.0).flex(1.0),
+                vstack(vec![text("应用标题").font_size(15.0), text("直接改左侧栏品牌标题；留空时回退为 GlassUI").font_size(13.0).fg(muted_c).wrap(true)]).spacing(1.0).flex(1.0),
                 text_field(app.app_title.clone()).key("set-title").placeholder("应用标题").width(236.0),
             ])
             .spacing(12.0)
@@ -43,7 +43,7 @@ pub fn settings_page(app: &DemoApp, cx: &mut Cx) -> Element {
             divider(),
             // segmented 写 theme：body 读到后调用 cx.set_dark（与材质页「深色外观」开关同一 State）
             hstack(vec![
-                vstack(vec![text("外观").font_size(12.5), text("segmented → theme State → body 同步 cx.set_dark(bool)，与材质页开关同一数据源").font_size(10.5).fg(muted_c).wrap(true)]).spacing(1.0).flex(1.0),
+                vstack(vec![text("外观").font_size(15.0), text("segmented → theme State → body 同步 cx.set_dark(bool)，与材质页开关同一数据源").font_size(13.0).fg(muted_c).wrap(true)]).spacing(1.0).flex(1.0),
                 segmented(&["浅色", "深色"], app.theme.clone()).key("set-theme").width(176.0),
             ])
             .spacing(12.0)
@@ -52,8 +52,8 @@ pub fn settings_page(app: &DemoApp, cx: &mut Cx) -> Element {
             // slider_range 绑定 radius：预览卡 / 概览统计卡 / 本页卡片圆角一起变
             vstack(vec![
                 hstack(vec![
-                    vstack(vec![text("卡片圆角").font_size(12.5), text("4–24 dp：右侧预览卡、概览统计卡、本页卡片圆角实时变化").font_size(10.5).fg(muted_c).wrap(true)]).spacing(1.0).flex(1.0),
-                    text(format!("{radius:.0} dp")).font_size(12.0).font_weight(FontWeight::Medium).fg(ACCENT),
+                    vstack(vec![text("卡片圆角").font_size(15.0), text("4–24 dp：右侧预览卡、概览统计卡、本页卡片圆角实时变化").font_size(13.0).fg(muted_c).wrap(true)]).spacing(1.0).flex(1.0),
+                    text(format!("{radius:.0} dp")).font_size(15.0).font_weight(FontWeight::Medium).fg(ACCENT),
                 ])
                 .align(Align::Center),
                 slider_range(app.radius.clone(), 4.0, 24.0).key("set-radius"),
@@ -72,7 +72,7 @@ pub fn settings_page(app: &DemoApp, cx: &mut Cx) -> Element {
     // =================================================================================
     let density_card = card(
         vstack(vec![
-            hstack(vec![icon(Icon::Columns).icon_size(15.0).fg(PURPLE), text("列表密度与显示").font_size(14.5).font_weight(FontWeight::SemiBold), spacer(), text("真实影响其它页面").font_size(10.5).fg(muted_c)])
+            hstack(vec![icon(Icon::Columns).icon_size(20.0).fg(PURPLE), text("列表密度与显示").font_size(19.0).font_weight(FontWeight::SemiBold), spacer(), text("真实影响其它页面").font_size(13.0).fg(muted_c)])
                 .spacing(8.0)
                 .align(Align::Center),
             labeled_row(dark, "紧凑列表", "开启后：概览活动行 54→40 dp、组件索引行 32→26 dp、长列表行 32→26 dp，预览卡内边距 16→10 dp", toggle(app.compact.clone()).key("set-compact")),
@@ -81,7 +81,7 @@ pub fn settings_page(app: &DemoApp, cx: &mut Cx) -> Element {
             divider(),
             // 恢复默认：reset_action() 把所有 State 句柄克隆进 'static 回调，一次重置 + Success Toast
             hstack(vec![
-                vstack(vec![text("恢复默认").font_size(12.5), text("一次性重置所有演示 State（保留当前页面）并弹出 Success Toast").font_size(10.5).fg(muted_c).wrap(true)]).spacing(1.0).flex(1.0),
+                vstack(vec![text("恢复默认").font_size(15.0), text("一次性重置所有演示 State（保留当前页面）并弹出 Success Toast").font_size(13.0).fg(muted_c).wrap(true)]).spacing(1.0).flex(1.0),
                 button("恢复默认").icon(Icon::Refresh).leading(true).style(GlassButtonStyle::Bordered).key("set-reset").on_click_cx(app.reset_action()),
             ])
             .spacing(12.0)
@@ -99,12 +99,12 @@ pub fn settings_page(app: &DemoApp, cx: &mut Cx) -> Element {
     // =================================================================================
     // 预览卡片：圆角 / 密度 / 副标题 / 外观开关的实时预览（内部是普通 panel + 控件）
     // =================================================================================
-    let preview_panel = panel(
+    let preview_panel = card(
         hstack(vec![
-            zstack(vec![rectangle().frame(34.0, 34.0).radius(10.0).fg(ACCENT.with_alpha(0.18)), icon(Icon::Sparkle).icon_size(16.0).fg(ACCENT)]).frame(34.0, 34.0),
+            zstack(vec![rectangle().frame(34.0, 34.0).radius(10.0).fg(ACCENT.with_alpha(0.18)), icon(Icon::Sparkle).icon_size(22.0).fg(ACCENT)]).frame(34.0, 34.0),
             vstack(vec![
-                text(format!("实时预览 · 圆角 {radius:.0} dp · {} 密度", if compact { "紧凑" } else { "舒适" })).font_size(13.0).font_weight(FontWeight::Medium),
-                optional(show_subtitle.then(|| text("这一行是副标题：关闭「显示副标题」后消失；圆角 / 密度 / 外观也都在这里实时生效。").font_size(10.5).fg(muted_c).truncate(true))),
+                text(format!("实时预览 · 圆角 {radius:.0} dp · {} 密度", if compact { "紧凑" } else { "舒适" })).font_size(16.0).font_weight(FontWeight::Medium),
+                optional(show_subtitle.then(|| text("这一行是副标题：关闭「显示副标题」后消失；圆角 / 密度 / 外观也都在这里实时生效。").font_size(13.0).fg(muted_c).truncate(true))),
             ])
             .spacing(2.0)
             .flex(1.0),
@@ -116,17 +116,16 @@ pub fn settings_page(app: &DemoApp, cx: &mut Cx) -> Element {
         .align(Align::Center),
     )
     .key("set-preview-panel")
-    .role(GlassSurfaceRole::Popover)
-    .radius(radius)
+    .radius((radius - 4.0).max(6.0))
     .padding(if compact { 10.0 } else { 16.0 });
 
     let preview_card = card(
         vstack(vec![
             hstack(vec![
-                icon(Icon::Eye).icon_size(15.0).fg(ACCENT),
-                text("预览卡片").font_size(14.5).font_weight(FontWeight::SemiBold),
+                icon(Icon::Eye).icon_size(20.0).fg(ACCENT),
+                text("预览卡片").font_size(19.0).font_weight(FontWeight::SemiBold),
                 spacer(),
-                text(format!("radius {radius:.0} dp · padding {} dp", if compact { 10 } else { 16 })).font_size(10.5).fg(muted_c),
+                text(format!("radius {radius:.0} dp · padding {} dp", if compact { 10 } else { 16 })).font_size(13.0).fg(muted_c),
             ])
             .spacing(8.0)
             .align(Align::Center),
@@ -141,11 +140,11 @@ pub fn settings_page(app: &DemoApp, cx: &mut Cx) -> Element {
     // =================================================================================
     // 关于：版本 / 依赖 / 测试 / 结构说明
     // =================================================================================
-    let about_row = |key: &str, value: &str| -> Element { hstack(vec![text(key.to_string()).font_size(11.0).fg(muted_c).width(64.0), text(value.to_string()).font_size(11.5).flex(1.0).wrap(true)]).spacing(10.0) };
+    let about_row = |key: &str, value: &str| -> Element { hstack(vec![text(key.to_string()).font_size(13.0).fg(muted_c).width(64.0), text(value.to_string()).font_size(14.0).flex(1.0).wrap(true)]).spacing(10.0) };
 
     let about_card = card(
         vstack(vec![
-            hstack(vec![icon(Icon::Info).icon_size(15.0).fg(ACCENT), text("关于 GlassUI Demo").font_size(14.5).font_weight(FontWeight::SemiBold), spacer(), badge("声明式").tint(GREEN)]).spacing(8.0).align(Align::Center),
+            hstack(vec![icon(Icon::Info).icon_size(20.0).fg(ACCENT), text("关于 GlassUI Demo").font_size(19.0).font_weight(FontWeight::SemiBold), spacer(), badge("声明式").tint(GREEN)]).spacing(8.0).align(Align::Center),
             about_row("版本", &format!("v{} · 包名 glass-demo（默认 bin：glass-demo，无头截图用 --shot）", data::APP_VERSION)),
             about_row("依赖", "Cargo.toml 的 [dependencies] 只有 glass-view = { path = \"../glass-view\" }；Win32 宿主 / 自动布局 / 渲染桥都在 glass-view 内。"),
             about_row("测试", "data.rs 的 5 个纯逻辑单元测试：页面与 CLI 解析、邀请校验与活动列表、组件过滤、图表缩放、比例与配色。"),
