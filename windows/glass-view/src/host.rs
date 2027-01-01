@@ -45,7 +45,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DPICHANGED,     WM_GETMINMAXINFO,
     WM_GETOBJECT, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION,
     WM_KEYDOWN, WM_LBUTTONDBLCLK,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MOVE, WM_NCCALCSIZE, WM_NCHITTEST, WM_SIZE,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MOVE, WM_NCCALCSIZE, WM_NCHITTEST,
+    WM_RBUTTONUP, WM_SIZE,
     WM_TIMER,
     WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
     WS_THICKFRAME,
@@ -102,6 +103,10 @@ enum ScriptStep {
     Press(f32, f32),
     /// Double-click at `(x, y)` (`--dblclick x,y`).
     DblClick(f32, f32),
+    /// Secondary-button click at `(x, y)` (`--right-click x,y`).
+    RightClick(f32, f32),
+    /// Move pointer to `(x, y)` without pressing (`--hover x,y`) to capture hover highlights.
+    Hover(f32, f32),
     /// Press at `(x1, y1)`, drag through `(x2, y2)` in steps, release (`--drag x1,y1,x2,y2`).
     Drag(f32, f32, f32, f32),
     Type(String),
@@ -205,6 +210,22 @@ fn parse_cli(args: &[String]) -> Cli {
                 if let Some((x, y)) = args[i + 1].split_once(',') {
                     if let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) {
                         cli.steps.push(ScriptStep::DblClick(x, y));
+                    }
+                }
+                i += 1;
+            }
+            "--right-click" if i + 1 < args.len() => {
+                if let Some((x, y)) = args[i + 1].split_once(',') {
+                    if let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) {
+                        cli.steps.push(ScriptStep::RightClick(x, y));
+                    }
+                }
+                i += 1;
+            }
+            "--hover" if i + 1 < args.len() => {
+                if let Some((x, y)) = args[i + 1].split_once(',') {
+                    if let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) {
+                        cli.steps.push(ScriptStep::Hover(x, y));
                     }
                 }
                 i += 1;
@@ -398,6 +419,18 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
                     ScriptStep::DblClick(x, y) => {
                         h.runtime.click(*x, *y);
                         h.runtime.double_click(*x, *y);
+                    }
+                    ScriptStep::RightClick(x, y) => {
+                        let Host {
+                            engine, runtime, ..
+                        } = h;
+                        runtime.right_click_with_engine(engine, *x, *y);
+                    }
+                    ScriptStep::Hover(x, y) => {
+                        let Host {
+                            engine, runtime, ..
+                        } = h;
+                        runtime.pointer_move_with_engine(engine, *x, *y);
                     }
                     ScriptStep::Drag(x1, y1, x2, y2) => {
                         let Host {
@@ -889,6 +922,19 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
             }
             unsafe {
                 let _ = ReleaseCapture();
+            }
+            LRESULT(0)
+        }
+        WM_RBUTTONUP => {
+            if let Some(h) = host() {
+                let (x, y) = client_dp(h, lparam);
+                let Host {
+                    engine, runtime, ..
+                } = h;
+                runtime.right_click_with_engine(engine, x, y);
+                for action in runtime.take_window_actions() {
+                    apply_window_action(hwnd, action);
+                }
             }
             LRESULT(0)
         }

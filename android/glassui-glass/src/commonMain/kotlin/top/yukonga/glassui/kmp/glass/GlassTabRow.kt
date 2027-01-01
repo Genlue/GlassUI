@@ -268,7 +268,7 @@ fun GlassTabRow(
     tabs: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    backdrop: Backdrop?,
+    backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     modifier: Modifier = Modifier,
     alpha: Float = 1f,
     surfaceAlpha: Float = 1f,
@@ -420,10 +420,11 @@ fun GlassTabRow(
                                 selected = selected,
                                 role = Role.Tab,
                                 interactionSource = interactionSource,
-                                indication = remember(colors.pressedOverlayColor) {
+                                indication = remember(colors.pressedOverlayColor, shape) {
                                     GlassIndication(
                                         color = colors.pressedOverlayColor.copy(alpha = 1f),
                                         pressAlpha = colors.pressedOverlayColor.alpha,
+                                        shape = shape,
                                     )
                                 },
                             ) { onSelect(position) }
@@ -642,7 +643,7 @@ fun GlassScrollableTabRow(
                                     onClick = { onSelect(position) },
                                     role = Role.Tab,
                                     interactionSource = interactionSource,
-                                    indication = remember { GlassIndication() },
+                                    indication = remember(shape) { GlassIndication(shape = shape) },
                                 )
                                 .padding(
                                     horizontal = GlassTabRowDefaults.TabPaddingHorizontal,

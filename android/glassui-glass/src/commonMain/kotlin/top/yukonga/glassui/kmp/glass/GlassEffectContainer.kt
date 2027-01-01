@@ -1,6 +1,8 @@
 // Copyright 2026, compose-miuix-ui contributors
 // SPDX-License-Identifier: Apache-2.0
 
+@file:OptIn(InternalGraphicsResourceApi::class)
+
 package top.yukonga.glassui.kmp.glass
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.blur.backdropTextureOrigin
 import top.yukonga.glassui.kmp.blur.drawBackdrop
 import top.yukonga.glassui.kmp.blur.liquidVibrancyBlur
 import top.yukonga.glassui.kmp.blur.runtimeShaderEffect
@@ -52,6 +55,7 @@ import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LocalAppearsActive
 import top.yukonga.glassui.kmp.material.LocalGlassClarity
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
+import top.yukonga.glassui.kmp.material.internal.InternalGraphicsResourceApi
 import top.yukonga.glassui.kmp.material.internal.LiquidTabShaders
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.material.resolveForEnvironment
@@ -247,15 +251,17 @@ fun GlassFusionContainer(
                                         }
                                     }
                                 }
+                                val origin = backdropTextureOrigin
                                 runtimeShaderEffect(
                                     key = LiquidTabShaders.META_FUSION_SHADER_KEY,
                                     shaderString = LiquidTabShaders.META_FUSION_SHADER,
                                     uniformShaderName = "content",
                                 ) {
                                     setFloatUniform("containerSize", w / sf, h / sf)
+                                    setFloatUniform("offset", -origin.x, -origin.y)
                                     setFloatUniform("smoothK", smoothKPx / sf)
                                     setFloatUniform("count", count.toFloat())
-                                    setFloatUniform("density", (density.density / sf).coerceAtLeast(1f))
+                                    setFloatUniform("density", (density.density / sf).coerceAtLeast(0.25f))
                                     setFloatUniform("clarity", clarity.coerceIn(0f, 1f))
                                     setFloatUniform("rect0", rects[0].left / sf, rects[0].top / sf, rects[0].width / sf, rects[0].height / sf)
                                     setFloatUniform("rect1", rects[1].left / sf, rects[1].top / sf, rects[1].width / sf, rects[1].height / sf)

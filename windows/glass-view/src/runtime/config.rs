@@ -79,6 +79,11 @@ impl Runtime {
         self.dirty.get()
     }
 
+    /// Whether the frame needs to be repainted (e.g. hover / chart readout / animation update).
+    pub fn needs_redraw(&self) -> bool {
+        self.needs_redraw
+    }
+
     /// Applies commands queued from `Cx` (appearance switch, focus request, toast).
     pub(super) fn drain_commands(&mut self) {
         let cmds: Vec<Command> = self.shared.commands.borrow_mut().drain(..).collect();

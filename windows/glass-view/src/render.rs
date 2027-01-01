@@ -47,7 +47,9 @@ use crate::layout::{
     EDITOR_PAD_Y, EDITOR_RADIUS, MENU_FONT_SIZE, MENU_ICON_SIZE, MENU_INSET, MENU_SHORTCUT_SIZE,
     PROGRESS_LABEL_ROW,
 };
-use crate::runtime::{NodeState, Runtime, ToastKind, WidgetState, TOAST_FADE};
+use crate::runtime::{
+    runtime_overlay_tag, ExitingOverlay, NodeState, Runtime, ToastKind, WidgetState, TOAST_FADE,
+};
 use crate::tree::{Node, OverlayRoot};
 
 /// Solid rounded block (optional fill + optional inner stroke) without opening a Direct2D
@@ -272,7 +274,12 @@ fn paint_backdrop_node(
         paint_solid_block(engine, visual, Some(bg.color), bg.radius, bg.stroke, alpha);
     }
     match kind {
-        ElementKind::Stack(_) | ElementKind::Group | ElementKind::Scroll => {
+        ElementKind::Stack(_)
+        | ElementKind::Grid { .. }
+        | ElementKind::Wrap
+        | ElementKind::ListRow { .. }
+        | ElementKind::Group
+        | ElementKind::Scroll => {
             let clip = if props.clip || matches!(kind, ElementKind::Scroll) {
                 Some(visual)
             } else {
@@ -402,6 +409,8 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
                     &ctx,
                     overlays,
                     overlay_rects,
+                    &rt.overlay_anims,
+                    &rt.exiting_overlays,
                     viewport,
                     menu_hover,
                     menu_cursor,
@@ -737,9 +746,10 @@ fn draw_disabled_veil(engine: &GlassEngine, ctx: &GlassContext, rect: Rect, radi
     draw_solid_block(engine, rect, Some(bg.with_alpha(0.62)), radius, None, 1.0);
 }
 
-/// Donut segment palette: the override colour (or theme accent) first, then five fixed
-/// complementary hues so slices stay distinguishable in both light and dark appearance.
-fn chart_palette(accent: ColorF, first: Option<ColorF>) -> [ColorF; 6] {
+/// Donut / multi-series chart palette: the override colour (or theme accent) first, then
+/// five fixed complementary hues so slices and legend swatches stay distinguishable in both
+/// light and dark appearance.
+pub fn chart_palette(accent: ColorF, first: Option<ColorF>) -> [ColorF; 6] {
     [
         first.unwrap_or(accent),
         ColorF::from_hex(0x22C55E),
@@ -748,6 +758,217 @@ fn chart_palette(accent: ColorF, first: Option<ColorF>) -> [ColorF; 6] {
         ColorF::from_hex(0x0EA5E9),
         ColorF::from_hex(0xEC4899),
     ]
+}
+
+fn format_chart_num(v: f32, unit: Option<&str>) -> String {
+    let body = if !v.is_finite() {
+        "0".to_string()
+    } else if v.abs() >= 1000.0 {
+        format!("{:.1}k", v / 1000.0)
+    } else if (v - v.round()).abs() < 0.05 {
+        format!("{:.0}", v.round())
+    } else {
+        format!("{:.1}", v)
+    };
+    match unit {
+        Some(u) if !u.is_empty() => format!("{body}{u}"),
+        _ => body,
+    }
+}
+
+fn draw_chart_tooltip(
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    anchor_x: f32,
+    anchor_y: f32,
+    bounds: Rect,
+    text: &str,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let tw = measure_text_weighted(engine, text, 240.0, 10.5, FontWeight::SemiBold, false).width;
+    let pw = (tw + 14.0).clamp(32.0, bounds.w.max(32.0));
+    let ph = 20.0;
+    let x = (anchor_x - pw * 0.5)
+        .max(bounds.x + 2.0)
+        .min((bounds.right() - pw - 2.0).max(bounds.x + 2.0));
+    let y = (anchor_y - ph - 4.0)
+        .max(bounds.y + 2.0)
+        .min((bounds.bottom() - ph - 2.0).max(bounds.y + 2.0));
+    let pill = Rect::new(x, y, pw, ph);
+    let bg = if ctx.is_dark {
+        ColorF::rgba(0.14, 0.15, 0.18, 0.94)
+    } else {
+        ColorF::rgba(0.99, 0.99, 1.0, 0.95)
+    };
+    let border = if ctx.is_dark {
+        ColorF::rgba(1.0, 1.0, 1.0, 0.20)
+    } else {
+        ColorF::rgba(0.0, 0.0, 0.0, 0.14)
+    };
+    fill_rrect(engine, pill, 6.0, bg);
+    stroke_rrect(engine, pill, 6.0, border, 1.0);
+    Text::new(text)
+        .size(10.5)
+        .weight(FontWeight::SemiBold)
+        .color(ctx.txt_primary())
+        .centered()
+        .draw(engine, pill);
+}
+
+fn draw_chart_legend_strip(
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    area: Rect,
+    labels: &[String],
+    colors: &[ColorF],
+    vertical: bool,
+    hovered_idx: Option<usize>,
+) {
+    if labels.is_empty() || area.w <= 4.0 || area.h <= 4.0 {
+        return;
+    }
+    if vertical {
+        let row_h = 18.0;
+        let max_rows = ((area.h / row_h).floor() as usize).max(1);
+        let start_y = area.y + ((area.h - (labels.len().min(max_rows) as f32 * row_h)).max(0.0) * 0.5);
+        for (i, label) in labels.iter().take(max_rows).enumerate() {
+            let y = start_y + i as f32 * row_h;
+            let active = hovered_idx == Some(i);
+            let col = colors[i % colors.len()];
+            let dot = Rect::new(area.x, y + (row_h - 7.0) * 0.5, 7.0, 7.0);
+            fill_rrect(engine, dot, 3.5, col);
+            let tr = Rect::new(area.x + 12.0, y, (area.w - 12.0).max(0.0), row_h);
+            Text::new(label)
+                .size(10.5)
+                .weight(if active {
+                    FontWeight::SemiBold
+                } else {
+                    FontWeight::Regular
+                })
+                .color(if active {
+                    ctx.txt_primary()
+                } else {
+                    ctx.txt_secondary()
+                })
+                .draw(engine, tr);
+        }
+    } else {
+        let mut x = area.x;
+        for (i, label) in labels.iter().enumerate() {
+            let lw = measure_text_weighted(engine, label, 160.0, 10.5, FontWeight::Regular, false).width;
+            let item_w = 11.0 + lw + 10.0;
+            if x + 16.0 > area.right() {
+                break;
+            }
+            let active = hovered_idx == Some(i);
+            let col = colors[i % colors.len()];
+            let dot = Rect::new(x, area.y + (area.h - 7.0) * 0.5, 7.0, 7.0);
+            fill_rrect(engine, dot, 3.5, col);
+            let tr = Rect::new(x + 11.0, area.y, (area.right() - x - 11.0).max(0.0), area.h);
+            Text::new(label)
+                .size(10.5)
+                .weight(if active {
+                    FontWeight::SemiBold
+                } else {
+                    FontWeight::Regular
+                })
+                .color(if active {
+                    ctx.txt_primary()
+                } else {
+                    ctx.txt_secondary()
+                })
+                .draw(engine, tr);
+            x += item_w;
+        }
+    }
+}
+
+fn draw_chart_axes(
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    plot: Rect,
+    left_gutter: f32,
+    lo: f32,
+    hi: f32,
+    unit: Option<&str>,
+) {
+    let grid_col = if ctx.is_dark {
+        ColorF::rgba(1.0, 1.0, 1.0, 0.11)
+    } else {
+        ColorF::rgba(0.0, 0.0, 0.0, 0.09)
+    };
+    let span = (hi - lo).max(0.001);
+    let mid = if lo < 0.0 && hi > 0.0 {
+        0.0
+    } else {
+        lo + span * 0.5
+    };
+    let ticks = [hi, mid, lo];
+    for &tv in &ticks {
+        let frac = ((tv - lo) / span).clamp(0.0, 1.0);
+        let y = plot.bottom() - frac * plot.h;
+        fill_rect(engine, Rect::new(plot.x, y, plot.w, 1.0), grid_col);
+        if left_gutter >= 18.0 {
+            let lbl = format_chart_num(tv, unit);
+            let tr = Rect::new(
+                plot.x - left_gutter,
+                (y - 7.0).max(plot.y - 4.0).min(plot.bottom() - 12.0),
+                left_gutter - 4.0,
+                14.0,
+            );
+            Text::new(&lbl)
+                .size(9.5)
+                .weight(FontWeight::Regular)
+                .color(ctx.txt_secondary())
+                .trailing()
+                .draw(engine, tr);
+        }
+    }
+}
+
+fn draw_chart_x_labels(
+    engine: &GlassEngine,
+    ctx: &GlassContext,
+    plot: Rect,
+    labels: &[String],
+    count: usize,
+    is_bar: bool,
+) {
+    if labels.is_empty() || count == 0 || plot.w <= 4.0 {
+        return;
+    }
+    let max_labels = ((plot.w / 34.0).floor() as usize).max(1);
+    let step = (count + max_labels - 1) / max_labels;
+    let y = plot.bottom() + 2.0;
+    let gap = 5.0;
+    let bw = ((plot.w - gap * count.saturating_sub(1) as f32) / count as f32).max(3.0);
+    for i in (0..count).step_by(step.max(1)) {
+        let Some(lbl) = labels.get(i) else {
+            continue;
+        };
+        if lbl.is_empty() {
+            continue;
+        }
+        let cx = if is_bar {
+            plot.x + i as f32 * (bw + gap) + bw * 0.5
+        } else if count <= 1 {
+            plot.center_x()
+        } else {
+            plot.x + i as f32 * (plot.w / (count - 1) as f32)
+        };
+        let slot_w = (plot.w / (count.min(max_labels) as f32)).clamp(24.0, 64.0);
+        let x = (cx - slot_w * 0.5)
+            .max(plot.x - 4.0)
+            .min((plot.right() - slot_w + 4.0).max(plot.x - 4.0));
+        Text::new(lbl)
+            .size(9.5)
+            .weight(FontWeight::Regular)
+            .color(ctx.txt_secondary())
+            .centered()
+            .draw(engine, Rect::new(x, y, slot_w, 15.0));
+    }
 }
 
 /// Copies a chart series with non-finite samples replaced by `0.0`, duplicating a single
@@ -1215,6 +1436,17 @@ fn resolve_dark_ctx<'a>(ctx: &GlassContext<'a>, dark: bool) -> GlassContext<'a> 
 /// Paints the overlay layer in presentation order: sheet scrim + content, native context
 /// menu, alert dialog, popover content, `.overlay` decorations. Overlay content is rendered
 /// with a fresh clip stack (never clipped by ancestors of its anchor).
+/// Scales `rect` about its center and applies a vertical entrance/exit slide (`slide_y` at `t = 0`).
+fn animated_overlay_rect(rect: Rect, t: f32, slide_y: f32) -> Rect {
+    let t = t.clamp(0.0, 1.0);
+    let scale = 0.94 + 0.06 * t;
+    let w = rect.w * scale;
+    let h = rect.h * scale;
+    let x = rect.x + (rect.w - w) * 0.5;
+    let y = rect.y + (rect.h - h) * 0.5 + slide_y * (1.0 - t);
+    Rect::new(x, y, w, h)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_overlays(
     nodes: &[Node],
@@ -1224,14 +1456,70 @@ fn render_overlays(
     ctx: &GlassContext,
     overlays: &[OverlayRoot],
     rects: &[Rect],
+    overlay_anims: &HashMap<(u32, u8), glass_core::SpringValue>,
+    exiting_overlays: &[ExitingOverlay],
     viewport: (f32, f32),
     menu_hover: Option<(usize, usize)>,
     menu_cursor: Option<(usize, usize)>,
     alert_focus: Option<usize>,
     measure: &dyn crate::layout::TextMeasure,
 ) {
+    // Exiting runtime-drawn overlays fade/scale out underneath any newly opened live overlay.
+    for eo in exiting_overlays {
+        let t = eo.progress.value.clamp(0.0, 1.0);
+        if t <= 0.01 {
+            continue;
+        }
+        let local_ctx;
+        let ctx: &GlassContext = match eo.dark {
+            Some(d) if d != ctx.is_dark => {
+                local_ctx = resolve_dark_ctx(ctx, d);
+                &local_ctx
+            }
+            _ => ctx,
+        };
+        match &eo.kind {
+            OverlayKind::Menu { items, .. } => {
+                let r = animated_overlay_rect(eo.rect, t, 6.0);
+                render_menu(engine, ctx, r, items, usize::MAX, None, None, t);
+            }
+            OverlayKind::Alert { options, .. } => {
+                let scrim = sheet_scrim_color(ctx.is_dark);
+                draw_solid_block(
+                    engine,
+                    Rect::new(0.0, 0.0, viewport.0.max(0.0), viewport.1.max(0.0)),
+                    Some(scrim),
+                    0.0,
+                    None,
+                    t,
+                );
+                let r = animated_overlay_rect(eo.rect, t, 6.0);
+                render_alert(engine, ctx, r, options, None, measure, t);
+            }
+            OverlayKind::ActionSheet { options, .. } => {
+                let scrim = sheet_scrim_color(ctx.is_dark);
+                draw_solid_block(
+                    engine,
+                    Rect::new(0.0, 0.0, viewport.0.max(0.0), viewport.1.max(0.0)),
+                    Some(scrim),
+                    0.0,
+                    None,
+                    t,
+                );
+                let r = animated_overlay_rect(eo.rect, t, 18.0);
+                render_action_sheet(engine, ctx, r, options, None, measure, t);
+            }
+            _ => {}
+        }
+    }
+
     for (oi, ov) in overlays.iter().enumerate() {
         let rect = rects.get(oi).copied().unwrap_or_default();
+        let t = runtime_overlay_tag(&ov.kind)
+            .and_then(|tag| nodes.get(ov.anchor).map(|n| (n.id, tag)))
+            .and_then(|k| overlay_anims.get(&k))
+            .map(|s| s.value.clamp(0.0, 1.0))
+            .unwrap_or(1.0);
         // An overlay attached to a `.dark(bool)` node resolves its own materials locally.
         let local_ctx;
         let ctx: &GlassContext = match ov.dark {
@@ -1261,10 +1549,28 @@ fn render_overlays(
                     render_node(nodes, states, focus, engine, ctx, root, None);
                 }
             }
-            OverlayKind::Menu { items, .. } => {
-                render_menu(
-                    engine, ctx, rect, items, oi, menu_hover, menu_cursor,
+            OverlayKind::FullScreenCover { .. } => {
+                let fade = ov
+                    .root
+                    .and_then(|r| states.get(&nodes[r].id))
+                    .map(|s| s.eff_opacity)
+                    .unwrap_or(1.0);
+                let bg = ctx.theme.window_bg(ctx.is_dark);
+                draw_solid_block(
+                    engine,
+                    Rect::new(0.0, 0.0, viewport.0.max(0.0), viewport.1.max(0.0)),
+                    Some(bg),
+                    0.0,
+                    None,
+                    fade,
                 );
+                if let Some(root) = ov.root {
+                    render_node(nodes, states, focus, engine, ctx, root, None);
+                }
+            }
+            OverlayKind::Menu { items, .. } => {
+                let r = animated_overlay_rect(rect, t, 6.0);
+                render_menu(engine, ctx, r, items, oi, menu_hover, menu_cursor, t);
             }
             OverlayKind::Alert { options, .. } => {
                 let scrim = sheet_scrim_color(ctx.is_dark);
@@ -1274,9 +1580,10 @@ fn render_overlays(
                     Some(scrim),
                     0.0,
                     None,
-                    1.0,
+                    t,
                 );
-                render_alert(engine, ctx, rect, options, alert_focus, measure);
+                let r = animated_overlay_rect(rect, t, 6.0);
+                render_alert(engine, ctx, r, options, alert_focus, measure, t);
             }
             OverlayKind::ActionSheet { options, .. } => {
                 let scrim = sheet_scrim_color(ctx.is_dark);
@@ -1286,9 +1593,10 @@ fn render_overlays(
                     Some(scrim),
                     0.0,
                     None,
-                    1.0,
+                    t,
                 );
-                render_action_sheet(engine, ctx, rect, options, alert_focus, measure);
+                let r = animated_overlay_rect(rect, t, 18.0);
+                render_action_sheet(engine, ctx, r, options, alert_focus, measure, t);
             }
             OverlayKind::Popover { .. } | OverlayKind::Overlay { .. } => {
                 if let Some(root) = ov.root {
@@ -1310,9 +1618,11 @@ fn render_alert(
     options: &crate::element::AlertOptions,
     alert_focus: Option<usize>,
     measure: &dyn crate::layout::TextMeasure,
+    alpha: f32,
 ) {
     use crate::element::AlertButtonStyle;
-    if panel.w <= 0.0 || panel.h <= 0.0 {
+    let alpha = alpha.clamp(0.0, 1.0);
+    if panel.w <= 0.0 || panel.h <= 0.0 || alpha <= 0.01 {
         return;
     }
     let buttons = crate::layout::alert_display_buttons(options);
@@ -1321,6 +1631,7 @@ fn render_alert(
         .role(GlassSurfaceRole::Popover)
         .radius(16.0)
         .show_shadow(true)
+        .opacity(alpha)
         .padding(0.0);
     let title_rect = Rect::new(
         panel.x + crate::layout::ALERT_PAD,
@@ -1341,10 +1652,11 @@ fn render_alert(
                 })
                 .height
                 .max(20.0);
+            let title_c = pctx.txt_primary();
             Text::new(options.title.clone())
                 .size(crate::layout::ALERT_TITLE_SIZE)
                 .weight(FontWeight::SemiBold)
-                .color(pctx.txt_primary())
+                .color(title_c.with_alpha(title_c.a * alpha))
                 .wrap(true)
                 .top()
                 .draw(e, title_rect);
@@ -1356,9 +1668,10 @@ fn render_alert(
                     title_rect.w,
                     200.0,
                 );
+                let msg_c = pctx.txt_secondary();
                 Text::new(msg)
                     .size(crate::layout::ALERT_MESSAGE_SIZE)
-                    .color(pctx.txt_secondary())
+                    .color(msg_c.with_alpha(msg_c.a * alpha))
                     .wrap(true)
                     .top()
                     .draw(e, m_rect);
@@ -1377,7 +1690,7 @@ fn render_alert(
                 .style(style)
                 .hovered(focused)
                 .enabled(true)
-                .opacity(1.0)
+                .opacity(alpha)
                 .content_align(ButtonContentAlign::Center);
             let _ = GlassButton::draw_with(engine, pctx, *r, bopts);
             if focused {
@@ -1386,7 +1699,7 @@ fn render_alert(
                         e,
                         Rect::new(r.x - 2.5, r.y - 2.5, r.w + 5.0, r.h + 5.0),
                         (r.h.min(r.w) * 0.5) + 2.0,
-                        pctx.accent.with_alpha(0.55),
+                        pctx.accent.with_alpha(0.55 * alpha),
                         1.6,
                     );
                 });
@@ -1405,9 +1718,11 @@ fn render_action_sheet(
     options: &crate::element::AlertOptions,
     alert_focus: Option<usize>,
     measure: &dyn crate::layout::TextMeasure,
+    alpha: f32,
 ) {
     use crate::element::AlertButtonStyle;
-    if panel.w <= 0.0 || panel.h <= 0.0 {
+    let alpha = alpha.clamp(0.0, 1.0);
+    if panel.w <= 0.0 || panel.h <= 0.0 || alpha <= 0.01 {
         return;
     }
     let buttons = crate::layout::alert_display_buttons(options);
@@ -1417,22 +1732,25 @@ fn render_action_sheet(
         .role(GlassSurfaceRole::Popover)
         .radius(20.0)
         .show_shadow(true)
+        .opacity(alpha)
         .padding(0.0);
     GlassPanel::draw(engine, ctx, panel, opts, |engine, pctx, _| {
         d2d_session(engine, |e| {
+            let title_c = pctx.txt_primary();
             Text::new(options.title.clone())
                 .size(crate::layout::ALERT_TITLE_SIZE)
                 .weight(FontWeight::SemiBold)
-                .color(pctx.txt_primary())
+                .color(title_c.with_alpha(title_c.a * alpha))
                 .wrap(true)
                 .centered()
                 .draw(e, title_rect);
             if let (Some(msg), Some(mr)) =
                 (options.message.as_deref().filter(|m| !m.is_empty()), msg_rect)
             {
+                let msg_c = pctx.txt_secondary();
                 Text::new(msg)
                     .size(crate::layout::ALERT_MESSAGE_SIZE)
-                    .color(pctx.txt_secondary())
+                    .color(msg_c.with_alpha(msg_c.a * alpha))
                     .wrap(true)
                     .centered()
                     .draw(e, mr);
@@ -1450,7 +1768,7 @@ fn render_action_sheet(
                 .style(style)
                 .hovered(focused)
                 .enabled(true)
-                .opacity(1.0)
+                .opacity(alpha)
                 .content_align(ButtonContentAlign::Center);
             let _ = GlassButton::draw_with(engine, pctx, *r, bopts);
             if focused {
@@ -1459,7 +1777,7 @@ fn render_action_sheet(
                         e,
                         Rect::new(r.x - 2.5, r.y - 2.5, r.w + 5.0, r.h + 5.0),
                         12.0,
-                        pctx.accent.with_alpha(0.55),
+                        pctx.accent.with_alpha(0.55 * alpha),
                         1.6,
                     );
                 });
@@ -1479,8 +1797,10 @@ fn render_menu(
     oi: usize,
     menu_hover: Option<(usize, usize)>,
     menu_cursor: Option<(usize, usize)>,
+    alpha: f32,
 ) {
-    if items.is_empty() || rect.w <= 0.0 || rect.h <= 0.0 {
+    let alpha = alpha.clamp(0.0, 1.0);
+    if items.is_empty() || rect.w <= 0.0 || rect.h <= 0.0 || alpha <= 0.01 {
         return;
     }
     let rows = menu_row_rects(rect, items);
@@ -1489,11 +1809,12 @@ fn render_menu(
         .role(GlassSurfaceRole::ContextMenu)
         .radius(12.0)
         .show_shadow(true)
+        .opacity(alpha)
         .padding(0.0);
     let subtle = if ctx.is_dark {
-        ColorF::rgba(1.0, 1.0, 1.0, 0.10)
+        ColorF::rgba(1.0, 1.0, 1.0, 0.10 * alpha)
     } else {
-        ColorF::rgba(0.0, 0.0, 0.0, 0.06)
+        ColorF::rgba(0.0, 0.0, 0.0, 0.06 * alpha)
     };
     GlassPanel::draw(engine, ctx, rect, opts, |engine, mctx, _| {
         d2d_session(engine, |e| {
@@ -1503,6 +1824,7 @@ fn render_menu(
                 };
                 if item.separator {
                     // Hairline divider inset from both ends of the row.
+                    let sep = mctx.separator();
                     fill_rect(
                         e,
                         Rect::new(
@@ -1511,7 +1833,7 @@ fn render_menu(
                             (row.w - 16.0).max(0.0),
                             1.0,
                         ),
-                        mctx.separator(),
+                        sep.with_alpha(sep.a * alpha),
                     );
                     continue;
                 }
@@ -1523,17 +1845,18 @@ fn render_menu(
                         row,
                         7.0,
                         mctx.accent
-                            .with_alpha(if item.disabled { 0.08 } else { 0.16 }),
+                            .with_alpha((if item.disabled { 0.08 } else { 0.16 }) * alpha),
                     );
                 } else if hot {
                     fill_rrect(e, row, 7.0, subtle);
                 }
                 let color = if item.disabled {
-                    mctx.txt_secondary().with_alpha(0.55)
+                    mctx.txt_secondary().with_alpha(0.55 * alpha)
                 } else if item.selected {
-                    mctx.accent
+                    mctx.accent.with_alpha(mctx.accent.a * alpha)
                 } else {
-                    mctx.txt_primary()
+                    let p = mctx.txt_primary();
+                    p.with_alpha(p.a * alpha)
                 };
                 // The row already carries MENU_PAD on its right edge, so the label only needs
                 // the remainder of the panel inset reserved.
@@ -1554,9 +1877,9 @@ fn render_menu(
                 // Checkmark in the left gutter (only the gutter exists when a row is selected).
                 if item.selected {
                     let check_color = if item.disabled {
-                        mctx.txt_secondary().with_alpha(0.6)
+                        mctx.txt_secondary().with_alpha(0.6 * alpha)
                     } else {
-                        mctx.accent
+                        mctx.accent.with_alpha(mctx.accent.a * alpha)
                     };
                     if let Ok(brush) = e.brush(check_color) {
                         draw_icon(
@@ -1574,11 +1897,12 @@ fn render_menu(
                 // Leading icon in the icon column.
                 if let Some(icon) = item.icon {
                     let icon_color = if item.disabled {
-                        mctx.txt_secondary().with_alpha(0.5)
+                        mctx.txt_secondary().with_alpha(0.5 * alpha)
                     } else if item.selected {
-                        mctx.accent
+                        mctx.accent.with_alpha(mctx.accent.a * alpha)
                     } else {
-                        mctx.txt_primary()
+                        let p = mctx.txt_primary();
+                        p.with_alpha(p.a * alpha)
                     };
                     if let Ok(brush) = e.brush(icon_color) {
                         draw_icon(
@@ -1597,9 +1921,9 @@ fn render_menu(
                 if let Some(shortcut) = &item.shortcut {
                     if !shortcut.is_empty() && cols.shortcut_w > 0.0 {
                         let scolor = if item.disabled {
-                            mctx.txt_secondary().with_alpha(0.4)
+                            mctx.txt_secondary().with_alpha(0.4 * alpha)
                         } else {
-                            mctx.txt_secondary().with_alpha(0.85)
+                            mctx.txt_secondary().with_alpha(0.85 * alpha)
                         };
                         let srect = Rect::new(
                             row.right() - MENU_INSET - cols.shortcut_w,
@@ -1923,7 +2247,10 @@ fn render_node_body(
     }
 
     match kind {
-        ElementKind::Stack(_) | ElementKind::Group => {
+        ElementKind::Stack(_)
+        | ElementKind::Grid { .. }
+        | ElementKind::Wrap
+        | ElementKind::Group => {
             // `.clip(true)` on a stack clips its subtree to the stack's visual rect (an
             // explicit clip stays strict). Plain stacks never clip: children keep the
             // inherited viewport and paint their own growth (`paint_clip_for`).
@@ -1937,6 +2264,54 @@ fn render_node_body(
                     render_node(nodes, states, focus, engine, ctx, c, child_clip);
                 }
             });
+        }
+        ElementKind::ListRow { selected } => {
+            let fill = if *selected {
+                Some(ctx.accent.with_alpha(if ctx.is_dark {
+                    if hovered { 0.28 } else { 0.22 }
+                } else if hovered {
+                    0.18
+                } else {
+                    0.13
+                }))
+            } else if hovered {
+                Some(if ctx.is_dark {
+                    ColorF::rgba(1.0, 1.0, 1.0, 0.07)
+                } else {
+                    ColorF::rgba(0.0, 0.0, 0.0, 0.05)
+                })
+            } else {
+                None
+            };
+            let stroke = if *selected {
+                Some((
+                    ctx.accent.with_alpha(if ctx.is_dark { 0.45 } else { 0.28 }),
+                    1.0,
+                ))
+            } else {
+                None
+            };
+            if fill.is_some() || stroke.is_some() {
+                draw_solid_block(engine, visual, fill, 10.0, stroke, alpha);
+            }
+            if focused {
+                d2d_session(engine, |e| {
+                    stroke_rrect(e, visual, 10.0, ctx.accent.with_alpha(0.70), 1.5);
+                });
+            }
+            let child_clip = if props.clip {
+                intersect_clip(clip, Some(visual))
+            } else {
+                clip
+            };
+            with_detached_clip(engine, || {
+                for &c in children {
+                    render_node(nodes, states, focus, engine, ctx, c, child_clip);
+                }
+            });
+            if !enabled {
+                draw_disabled_veil(engine, ctx, visual, 10.0);
+            }
         }
         ElementKind::Scroll => {
             // Scroll viewport: children (whose `visual` already includes the scroll offset)
@@ -2268,10 +2643,85 @@ fn render_node_body(
         ElementKind::BarChart {
             ref values,
             color,
+            ref options,
         } => {
             let col = color.unwrap_or(ctx.accent);
+            let hover_pos = states.get(&id).filter(|s| s.hovered).and_then(|s| s.hover_pos);
+            let top_pad = if options.show_legend { 20.0 } else { 0.0 };
+            let left_gutter = if options.show_axes { 36.0 } else { 0.0 };
+            let bot_gutter = if !options.x_labels.is_empty() { 18.0 } else { 0.0 };
+            let plot = Rect::new(
+                visual.x + left_gutter,
+                visual.y + top_pad,
+                (visual.w - left_gutter).max(0.0),
+                (visual.h - top_pad - bot_gutter).max(0.0),
+            );
             d2d_session(engine, |e| {
-                GlassBarChart::draw_signed(e, ctx, visual, values, Some(col));
+                if options.show_legend {
+                    let labels: Vec<String> = if !options.legend.is_empty() {
+                        options.legend.clone()
+                    } else {
+                        vec!["Series".to_string()]
+                    };
+                    let pal = chart_palette(ctx.accent, *color);
+                    draw_chart_legend_strip(
+                        e,
+                        ctx,
+                        Rect::new(visual.x, visual.y, visual.w, 18.0),
+                        &labels,
+                        &pal,
+                        false,
+                        None,
+                    );
+                }
+                if options.show_axes {
+                    let mut lo = 0.0f32;
+                    let mut hi = 0.0f32;
+                    for &v in values {
+                        if v.is_finite() {
+                            lo = lo.min(v);
+                            hi = hi.max(v);
+                        }
+                    }
+                    if (hi - lo).abs() < 1e-4 {
+                        hi = 1.0;
+                    }
+                    draw_chart_axes(e, ctx, plot, left_gutter, lo, hi, options.unit.as_deref());
+                }
+                GlassBarChart::draw_signed(e, ctx, plot, values, Some(col));
+                if !options.x_labels.is_empty() {
+                    draw_chart_x_labels(e, ctx, plot, &options.x_labels, values.len(), true);
+                }
+                if let Some((hx, hy)) = hover_pos {
+                    if !values.is_empty()
+                        && plot.w > 0.0
+                        && plot.h > 0.0
+                        && hx >= plot.x
+                        && hx <= plot.right()
+                        && hy >= plot.y
+                        && hy <= plot.bottom()
+                    {
+                        let gap = 5.0;
+                        let n = values.len();
+                        let bw = ((plot.w - gap * n.saturating_sub(1) as f32) / n as f32).max(3.0);
+                        let slot = bw + gap;
+                        let idx = (((hx - plot.x) / slot).floor() as usize).min(n - 1);
+                        let bx = plot.x + idx as f32 * slot;
+                        let highlight_bg = if ctx.is_dark {
+                            ColorF::rgba(1.0, 1.0, 1.0, 0.07)
+                        } else {
+                            ColorF::rgba(0.0, 0.0, 0.0, 0.05)
+                        };
+                        fill_rrect(e, Rect::new(bx - 1.0, plot.y, bw + 2.0, plot.h), 4.0, highlight_bg);
+                        let val = values[idx];
+                        let num = format_chart_num(val, options.unit.as_deref());
+                        let tip = match options.x_labels.get(idx).filter(|s| !s.is_empty()) {
+                            Some(lbl) => format!("{lbl}: {num}"),
+                            None => num,
+                        };
+                        draw_chart_tooltip(e, ctx, bx + bw * 0.5, plot.y + 24.0, visual, &tip);
+                    }
+                }
             });
             if !enabled {
                 draw_disabled_veil(engine, ctx, visual, 8.0);
@@ -2280,14 +2730,81 @@ fn render_node_body(
         ElementKind::AreaChart {
             ref values,
             color,
+            ref options,
         } => {
             let vals = chart_series(values, true);
-            if vals.len() >= 2 {
-                let col = color.unwrap_or(ctx.accent);
-                d2d_session(engine, |e| {
-                    GlassAreaChart::draw(e, ctx, visual, &vals, Some(col));
-                });
-            }
+            let col = color.unwrap_or(ctx.accent);
+            let hover_pos = states.get(&id).filter(|s| s.hovered).and_then(|s| s.hover_pos);
+            let top_pad = if options.show_legend { 20.0 } else { 0.0 };
+            let left_gutter = if options.show_axes { 36.0 } else { 0.0 };
+            let bot_gutter = if !options.x_labels.is_empty() { 18.0 } else { 0.0 };
+            let plot = Rect::new(
+                visual.x + left_gutter,
+                visual.y + top_pad,
+                (visual.w - left_gutter).max(0.0),
+                (visual.h - top_pad - bot_gutter).max(0.0),
+            );
+            d2d_session(engine, |e| {
+                if options.show_legend {
+                    let labels: Vec<String> = if !options.legend.is_empty() {
+                        options.legend.clone()
+                    } else {
+                        vec!["Series".to_string()]
+                    };
+                    let pal = chart_palette(ctx.accent, *color);
+                    draw_chart_legend_strip(
+                        e,
+                        ctx,
+                        Rect::new(visual.x, visual.y, visual.w, 18.0),
+                        &labels,
+                        &pal,
+                        false,
+                        None,
+                    );
+                }
+                if vals.len() >= 2 && plot.w > 0.0 && plot.h > 0.0 {
+                    let min_v = vals.iter().copied().fold(f32::INFINITY, f32::min);
+                    let max_v = vals.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                    let span = (max_v - min_v).max(0.001);
+                    if options.show_axes {
+                        draw_chart_axes(
+                            e,
+                            ctx,
+                            plot,
+                            left_gutter,
+                            min_v,
+                            max_v,
+                            options.unit.as_deref(),
+                        );
+                    }
+                    GlassAreaChart::draw(e, ctx, plot, &vals, Some(col));
+                    if !options.x_labels.is_empty() {
+                        draw_chart_x_labels(e, ctx, plot, &options.x_labels, values.len(), false);
+                    }
+                    if let Some((hx, hy)) = hover_pos {
+                        if hx >= plot.x && hx <= plot.right() && hy >= plot.y && hy <= plot.bottom() {
+                            let step_x = plot.w / (vals.len() - 1) as f32;
+                            let idx = (((hx - plot.x) / step_x).round() as isize)
+                                .clamp(0, (vals.len() - 1) as isize) as usize;
+                            let px = plot.x + idx as f32 * step_x;
+                            let py = plot.bottom()
+                                - ((vals[idx] - min_v) / span) * (plot.h - 4.0)
+                                - 2.0;
+                            let guide = col.with_alpha(0.35);
+                            fill_rect(e, Rect::new(px - 0.5, plot.y, 1.0, plot.h), guide);
+                            fill_rrect(e, Rect::new(px - 5.0, py - 5.0, 10.0, 10.0), 5.0, col.with_alpha(0.28));
+                            fill_rrect(e, Rect::new(px - 3.0, py - 3.0, 6.0, 6.0), 3.0, col);
+                            let val_idx = idx.min(values.len().saturating_sub(1));
+                            let num = format_chart_num(vals[idx], options.unit.as_deref());
+                            let tip = match options.x_labels.get(val_idx).filter(|s| !s.is_empty()) {
+                                Some(lbl) => format!("{lbl}: {num}"),
+                                None => num,
+                            };
+                            draw_chart_tooltip(e, ctx, px, py.min(plot.y + 30.0), visual, &tip);
+                        }
+                    }
+                }
+            });
             if !enabled {
                 draw_disabled_veil(engine, ctx, visual, 8.0);
             }
@@ -2295,8 +2812,10 @@ fn render_node_body(
         ElementKind::DonutChart {
             ref values,
             color,
+            ref options,
         } => {
             let palette = chart_palette(ctx.accent, *color);
+            let hover_pos = states.get(&id).filter(|s| s.hovered).and_then(|s| s.hover_pos);
             let segments: Vec<(f32, ColorF)> = values
                 .iter()
                 .enumerate()
@@ -2308,13 +2827,127 @@ fn render_node_body(
                 })
                 .collect();
             let total: f32 = segments.iter().map(|(v, _)| *v).sum();
-            let side = visual.w.min(visual.h);
+            let legend_labels: Vec<String> = if !options.legend.is_empty() {
+                options.legend.clone()
+            } else if !options.x_labels.is_empty() {
+                options.x_labels.clone()
+            } else {
+                (0..values.len()).map(|i| format!("#{}", i + 1)).collect()
+            };
+            let side_legend = options.show_legend && visual.w >= visual.h + 64.0;
+            let bottom_legend = options.show_legend && !side_legend;
+            let donut_box = if side_legend {
+                let s = visual.h;
+                Rect::new(visual.x, visual.y, s, s)
+            } else if bottom_legend {
+                Rect::new(visual.x, visual.y, visual.w, (visual.h - 20.0).max(0.0))
+            } else {
+                visual
+            };
+            let side = donut_box.w.min(donut_box.h);
             if total > 0.0 && side > 0.0 {
                 let radius = (side * 0.5 - 4.0).max(4.0);
                 let thickness = (side * 0.16).clamp(6.0, 22.0);
-                let (cx, cy) = (visual.center_x(), visual.center_y());
+                let (cx, cy) = (donut_box.center_x(), donut_box.center_y());
+                let mut hovered_slice: Option<usize> = None;
+                if let Some((hx, hy)) = hover_pos {
+                    let dx = hx - cx;
+                    let dy = hy - cy;
+                    let dist = (dx * dx + dy * dy).sqrt();
+                    if dist >= (radius - thickness * 0.9).max(2.0) && dist <= radius + thickness * 0.9 {
+                        let mut deg = dy.atan2(dx).to_degrees() + 90.0;
+                        if deg < 0.0 {
+                            deg += 360.0;
+                        }
+                        let mut acc = 0.0f32;
+                        for (i, &(val, _)) in segments.iter().enumerate() {
+                            let sweep = (val / total) * 356.0;
+                            if deg >= acc && deg <= acc + sweep + 1.5 {
+                                hovered_slice = Some(i);
+                                break;
+                            }
+                            acc += sweep + 1.5;
+                        }
+                    } else if side_legend {
+                        let lx = donut_box.right() + 10.0;
+                        if hx >= lx && hx <= visual.right() {
+                            let row_h = 18.0;
+                            let max_rows = ((visual.h / row_h).floor() as usize).max(1);
+                            let start_y = visual.y
+                                + ((visual.h - (legend_labels.len().min(max_rows) as f32 * row_h))
+                                    .max(0.0)
+                                    * 0.5);
+                            if hy >= start_y {
+                                let idx = ((hy - start_y) / row_h).floor() as usize;
+                                if idx < segments.len().min(max_rows) {
+                                    hovered_slice = Some(idx);
+                                }
+                            }
+                        }
+                    }
+                }
                 d2d_session(engine, |e| {
-                    GlassDonutChart::draw(e, cx, cy, radius, thickness, &segments);
+                    let draw_segments: Vec<(f32, ColorF)> = segments
+                        .iter()
+                        .enumerate()
+                        .map(|(i, &(v, c))| {
+                            let col = match hovered_slice {
+                                Some(hi) if hi != i => c.with_alpha(0.45),
+                                _ => c,
+                            };
+                            (v, col)
+                        })
+                        .collect();
+                    GlassDonutChart::draw(e, cx, cy, radius, thickness, &draw_segments);
+                    if let Some(hi) = hovered_slice {
+                        let (val, col) = segments[hi];
+                        let pct = (val / total * 100.0).round();
+                        let center_r = Rect::new(
+                            cx - radius * 0.72,
+                            cy - 18.0,
+                            radius * 1.44,
+                            36.0,
+                        );
+                        Text::new(&format!("{pct:.0}%"))
+                            .size(13.0)
+                            .weight(FontWeight::Bold)
+                            .color(col)
+                            .centered()
+                            .draw(e, Rect::new(center_r.x, center_r.y, center_r.w, 19.0));
+                        let sub = legend_labels
+                            .get(hi)
+                            .filter(|s| !s.is_empty())
+                            .cloned()
+                            .unwrap_or_else(|| format_chart_num(val, options.unit.as_deref()));
+                        Text::new(&sub)
+                            .size(9.5)
+                            .weight(FontWeight::Regular)
+                            .color(ctx.txt_secondary())
+                            .centered()
+                            .draw(e, Rect::new(center_r.x, center_r.y + 18.0, center_r.w, 15.0));
+                    }
+                    if side_legend {
+                        let lx = donut_box.right() + 10.0;
+                        draw_chart_legend_strip(
+                            e,
+                            ctx,
+                            Rect::new(lx, visual.y, (visual.right() - lx).max(0.0), visual.h),
+                            &legend_labels,
+                            &palette,
+                            true,
+                            hovered_slice,
+                        );
+                    } else if bottom_legend {
+                        draw_chart_legend_strip(
+                            e,
+                            ctx,
+                            Rect::new(visual.x, donut_box.bottom() + 2.0, visual.w, 18.0),
+                            &legend_labels,
+                            &palette,
+                            false,
+                            hovered_slice,
+                        );
+                    }
                 });
             }
             if !enabled {

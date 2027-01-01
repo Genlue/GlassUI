@@ -75,9 +75,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.offset
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import top.yukonga.glassui.kmp.basic.Icon
 import top.yukonga.glassui.kmp.basic.IconButton
 import top.yukonga.glassui.kmp.basic.SearchClearButton
@@ -241,12 +238,42 @@ fun GlassSearchOverlay(
             keyboard?.hide()
         }
     }
+    if (LocalGlassOverlayHost.current != null && !LocalInsideGlassOverlayHost.current) {
+        val overlayKey = remember { Any() }
+        GlassOverlayRegistration(
+            key = overlayKey,
+            layer = GlassOverlayLayer.FullScreenCover,
+            active = active,
+            onDismissRequest = if (expanded) onDismissRequest else null,
+        ) { _ ->
+            GlassSearchOverlay(
+                expanded = expanded,
+                onDismissRequest = onDismissRequest,
+                scrollMaterialThreshold = scrollMaterialThreshold,
+                modifier = modifier,
+                horizontalInsetsModifier = horizontalInsetsModifier,
+                label = label,
+                scrollOffset = scrollOffset,
+                topInsets = topInsets,
+                searchTopPadding = searchTopPadding,
+                blurEnabled = blurEnabled,
+                material = material,
+                shadow = shadow,
+                searchIcon = searchIcon,
+                closeIcon = closeIcon,
+                queryState = queryState,
+                content = content,
+            )
+        }
+        return
+    }
     if (!active) return
-    NavigationBackHandler(
-        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-        isBackEnabled = expanded,
-        onBackCompleted = onDismissRequest,
-    )
+    if (!LocalInsideGlassOverlayHost.current) {
+        GlassOverlayBackHandler(
+            enabled = expanded,
+            onDismissRequest = onDismissRequest,
+        )
+    }
     val colors = GlassTheme.colorScheme
     val hintColor = colors.onSurfaceContainerHigh
     Box(

@@ -310,7 +310,10 @@ fun GlassHeatmapChart(
                             .clip(LiquidSquircleShape(CornerSize(6.dp), LiquidGlassTokens.CornerSmoothing))
                             .background(cellBg)
                             .border(if (isSel) 1.5.dp else 0.dp, cellBorder, LiquidSquircleShape(CornerSize(6.dp), LiquidGlassTokens.CornerSmoothing))
-                            .clickable { picked = if (isSel) null else (r to c) },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { picked = if (isSel) null else (r to c) },
                     )
                 }
             }

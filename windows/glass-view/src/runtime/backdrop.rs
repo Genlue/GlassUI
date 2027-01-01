@@ -37,6 +37,9 @@ fn primitive_kind(kind: &ElementKind) -> Option<&'static str> {
         ElementKind::Stack(StackDir::Z) => "zstack",
         ElementKind::Stack(StackDir::V) => "vstack",
         ElementKind::Stack(StackDir::H) => "hstack",
+        ElementKind::Grid { .. } => "grid",
+        ElementKind::Wrap => "wrap",
+        ElementKind::ListRow { .. } => "list_row",
         ElementKind::Scroll => "scroll_view",
         ElementKind::Group => "group",
         ElementKind::Spacer => "spacer",
@@ -163,7 +166,12 @@ fn collect_primitives(
     });
     if matches!(
         node.el.kind,
-        ElementKind::Stack(_) | ElementKind::Group | ElementKind::Scroll
+        ElementKind::Stack(_)
+            | ElementKind::Grid { .. }
+            | ElementKind::Wrap
+            | ElementKind::ListRow { .. }
+            | ElementKind::Group
+            | ElementKind::Scroll
     ) {
         for &c in &node.children {
             collect_primitives(nodes, states, c, out);

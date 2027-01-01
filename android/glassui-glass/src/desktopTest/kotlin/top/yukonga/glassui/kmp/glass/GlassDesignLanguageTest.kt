@@ -210,19 +210,19 @@ class GlassDesignLanguageTest {
         }
         val darkCard = LiquidGlassTokens.DarkCardBg
         val lightCard = LiquidGlassTokens.LightCardBg
-        val darkGreyGlass = Color(0xFF8E8E8E)
+        val darkCharcoalGlass = Color(0xFF262629)
 
         assertTrue(contrast(LiquidGlassTokens.primaryInk(false), lightCard) >= 4.5f, "Light primary ink on solid card")
         assertTrue(contrast(LiquidGlassTokens.primaryInk(true), darkCard) >= 4.5f, "Dark primary ink on solid card")
         val darkSecondaryOnCard = LiquidGlassTokens.secondaryInk(true).compositeOver(darkCard)
         assertTrue(contrast(darkSecondaryOnCard, darkCard) >= 4.5f, "Dark secondary ink on solid card")
-        assertTrue(contrast(Color(0xFF111114), darkGreyGlass) >= 4.5f, "Dark chrome ink on grey glass")
+        assertTrue(contrast(LiquidGlassTokens.primaryInk(true), darkCharcoalGlass) >= 4.5f, "Light ink on dark charcoal glass")
         assertTrue(
-            contrast(Color(0xFF111114), darkGreyGlass) > contrast(Color(0xFFF5F5F7), darkGreyGlass),
-            "Near-black ink must beat near-white ink on dark grey glass",
+            contrast(LiquidGlassTokens.primaryInk(true), darkCharcoalGlass) > contrast(Color(0xFF111114), darkCharcoalGlass),
+            "Near-white ink must beat near-black ink on dark charcoal glass",
         )
-        val chromeSecondary = Color(0xE6111114).compositeOver(darkGreyGlass)
-        assertTrue(contrast(chromeSecondary, darkGreyGlass) >= 4.5f, "Chrome secondary ink on grey glass")
+        val chromeSecondary = LiquidGlassTokens.secondaryInk(true).compositeOver(darkCharcoalGlass)
+        assertTrue(contrast(chromeSecondary, darkCharcoalGlass) >= 4.5f, "Chrome secondary ink on dark charcoal glass")
     }
 
     @Test

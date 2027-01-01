@@ -2,7 +2,7 @@
 
 A 100% declarative, SwiftUI 27-aligned Liquid Glass component library for Compose Multiplatform (Android, Desktop JVM, iOS, macOS, Web).
 
-> **Optical source:** `AppleGlass-17` only (full-resolution Gaussian blur via `RenderEffect.createBlurEffect`, SDF rim refraction, single `agGlassFaceToneTinted` face for every glass surface — role tint folded into the clarity-driven veil, no second/legacy path — specular highlight & side darkening). Floating roles share one neutral grey tint family (`#F2F2F7` light / `#8E8E8E` dark).  
+> **Optical source:** `AppleGlass-17` only (full-resolution separable AGSL Gaussian blur via `glassui-blur`'s `RuntimeShader` pipeline — zero HWUI `RenderEffect.createBlurEffect` calls — SDF rim refraction, single `agGlassFaceToneTinted` face for every glass surface, specular highlight & side darkening). Floating roles share one neutral grey tint family (`#F2F2F7` light / `#262629` dark charcoal).  
 > **Design token source:** Windows `windows/glass-core/src/tokens.rs` (synced via `python tools/sync_glass_tokens.py`).
 
 ## Design Language (SwiftUI 27)

@@ -7,6 +7,7 @@ use std::cell::RefCell;
 
 use glass_view::layout::layout_elements;
 use glass_view::prelude::*;
+use glass_view::{Rect};
 use glass_view::runtime::Runtime;
 
 mod common;

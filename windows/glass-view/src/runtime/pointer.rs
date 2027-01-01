@@ -64,7 +64,7 @@ impl Runtime {
                     // and is swallowed so the click does not leak to the tree underneath.
                     return HitTarget::Blocked { overlay: oi, dismiss: true };
                 }
-                OverlayKind::Sheet { .. } => {
+                OverlayKind::Sheet { .. } | OverlayKind::FullScreenCover { .. } => {
                     if rect_contains(rect, x, y) {
                         if let Some(id) = self.hit_node_in(ov.root, x, y) {
                             return HitTarget::Node(id);
@@ -201,8 +201,27 @@ impl Runtime {
             HitTarget::Node(id) => {
                 self.menu_hover = None;
                 self.shell_hover(None, None);
-                if let Some(st) = self.states.get_mut(&id) {
-                    st.hover_pos = Some((x, y));
+                let pos_changed = self
+                    .states
+                    .get_mut(&id)
+                    .map(|st| {
+                        let prev = st.hover_pos;
+                        st.hover_pos = Some((x, y));
+                        prev != st.hover_pos
+                    })
+                    .unwrap_or(false);
+                if pos_changed {
+                    if let Some(node) = self.node_by_id(id) {
+                        if matches!(
+                            node.el.kind,
+                            ElementKind::BarChart { .. }
+                                | ElementKind::AreaChart { .. }
+                                | ElementKind::DonutChart { .. }
+                                | ElementKind::RadioGroup { .. }
+                        ) {
+                            self.needs_redraw = true;
+                        }
+                    }
                 }
                 self.update_hover(Some(id));
             }
@@ -331,6 +350,58 @@ impl Runtime {
     pub fn pointer_up_with_engine(&mut self, engine: &GlassEngine, x: f32, y: f32) {
         self.use_engine_measure(engine);
         self.pointer_up(x, y);
+    }
+
+    /// Secondary-button click (`WM_RBUTTONUP`) with live DirectWrite metrics installed.
+    pub fn right_click_with_engine(&mut self, engine: &GlassEngine, x: f32, y: f32) {
+        self.use_engine_measure(engine);
+        self.right_click(x, y);
+    }
+
+    /// Secondary-button click at `(x, y)` (host `WM_RBUTTONUP` / tests / `--right-click`).
+    ///
+    /// Dismisses an outside popover / menu / picker just like a left click; otherwise walks
+    /// from the topmost hit node up its ancestor chain within the same tree to find the
+    /// nearest enabled node carrying `.on_right_click` / `.on_right_click_cx` and runs it.
+    pub fn right_click(&mut self, x: f32, y: f32) {
+        self.sync_internal();
+        self.cursor = (x, y);
+        match self.resolve_hit(x, y) {
+            HitTarget::PickerBlocked { dismiss: true } => {
+                self.close_picker();
+                return;
+            }
+            HitTarget::Blocked {
+                overlay,
+                dismiss: true,
+            } => {
+                self.dismiss_overlay(overlay);
+                return;
+            }
+            HitTarget::Node(id) => {
+                let mut cur = self.node_index_by_id(id);
+                while let Some(idx) = cur {
+                    let node = &self.nodes[idx];
+                    let enabled = self
+                        .states
+                        .get(&node.id)
+                        .map(|s| s.eff_enabled)
+                        .unwrap_or(node.el.props.enabled);
+                    if enabled
+                        && (node.el.props.on_right_click.is_some()
+                            || node.el.props.on_right_click_cx.is_some())
+                    {
+                        let on_rc = node.el.props.on_right_click.clone();
+                        let on_rc_cx = node.el.props.on_right_click_cx.clone();
+                        self.run_callbacks(on_rc, on_rc_cx);
+                        self.needs_redraw = true;
+                        return;
+                    }
+                    cur = node.parent;
+                }
+            }
+            _ => {}
+        }
     }
 
     pub fn pointer_down(&mut self, x: f32, y: f32) {

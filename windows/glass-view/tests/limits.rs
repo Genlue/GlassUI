@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use glass_view::prelude::*;
+use glass_view::{Rect};
 use glass_view::render::{
     h_scrollbar_thumb, h_scrollbar_thumb_hit, resolve_appearance, scrollbar_drag_horizontal,
     scrollbar_drag_vertical, scrollbar_thumb, scrollbar_thumb_hit,

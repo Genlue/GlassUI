@@ -686,6 +686,26 @@ pub(crate) struct Ghost {
     pub prev_paths: Vec<String>,
 }
 
+/// Tag identifying runtime-drawn overlays that carry an automatic enter/exit spring.
+pub(crate) fn runtime_overlay_tag(kind: &OverlayKind) -> Option<u8> {
+    match kind {
+        OverlayKind::Menu { .. } => Some(1),
+        OverlayKind::Alert { .. } => Some(2),
+        OverlayKind::ActionSheet { .. } => Some(3),
+        _ => None,
+    }
+}
+
+/// Snapshot of a closing runtime-drawn overlay (`Menu` / `Alert` / `ActionSheet`) kept alive
+/// briefly to play its fade + scale exit transition without blocking pointer or keyboard hits.
+pub(crate) struct ExitingOverlay {
+    pub key: (u32, u8),
+    pub kind: OverlayKind,
+    pub rect: Rect,
+    pub dark: Option<bool>,
+    pub progress: SpringValue,
+}
+
 /// Identity of a blocking overlay scope in a rebuild (used to save / restore focus around
 /// overlay open / close; one stack entry per open blocking overlay).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -780,6 +800,10 @@ pub struct Runtime {
     gesture_drag: Option<GestureDrag>,
     /// Subtrees animating out after being removed from the tree.
     pub(crate) ghosts: Vec<Ghost>,
+    /// Per-overlay enter/settle spring (`0.0 -> 1.0`) for runtime-drawn `Menu` / `Alert` / `ActionSheet`.
+    pub(crate) overlay_anims: HashMap<(u32, u8), SpringValue>,
+    /// Closing runtime-drawn overlays animating out (`1.0 -> 0.0`, non-hittable).
+    pub(crate) exiting_overlays: Vec<ExitingOverlay>,
     /// Toasts waiting for a visible slot (FIFO).
     toast_queue: std::collections::VecDeque<ToastPayload>,
     /// Maximum simultaneously visible toasts (default 3, see `TOAST_MAX_VISIBLE`).
@@ -925,6 +949,8 @@ impl Runtime {
             text_drag: None,
             gesture_drag: None,
             ghosts: Vec::new(),
+            overlay_anims: HashMap::new(),
+            exiting_overlays: Vec::new(),
             toast_queue: std::collections::VecDeque::new(),
             toast_max_visible,
             alert_focus: None,
@@ -968,7 +994,7 @@ impl Runtime {
         let waker = self.waker.clone();
         let mut hooks = std::mem::take(&mut self.hooks);
         let shared = self.shared.clone();
-        let element = {
+        let mut element = {
             let app = &mut self.app;
             let mut cx = Cx {
                 hooks: &mut hooks,
@@ -976,8 +1002,25 @@ impl Runtime {
                 viewport: self.viewport,
                 shared: &shared,
             };
-            track(waker, || app.body(&mut cx))
+            track(waker.clone(), || app.body(&mut cx))
         };
+        // SwiftUI 27 `.preferred_color_scheme(Some(dark))`: declaratively sync window dark mode
+        // from the root element without imperative `cx.set_dark(...)` side effects in `App::body`.
+        if let Some(want_dark) = element.props.preferred_dark {
+            if self.dark != want_dark {
+                self.dark = want_dark;
+                self.shared.dark.set(want_dark);
+                self.needs_redraw = true;
+                let app = &mut self.app;
+                let mut cx = Cx {
+                    hooks: &mut hooks,
+                    index: 0,
+                    viewport: self.viewport,
+                    shared: &shared,
+                };
+                element = track(waker, || app.body(&mut cx));
+            }
+        }
         self.hooks = hooks;
 
         // App-declared window backdrop: evaluated here (rebuild phase, inside the state
@@ -1016,6 +1059,63 @@ impl Runtime {
             }
         }
         self.main_len = main_len;
+        // ---- runtime-drawn overlay enter/exit springs (Menu / Alert / ActionSheet) ----
+        let old_overlays = std::mem::take(&mut self.overlays);
+        let mut active_overlay_keys: HashSet<(u32, u8)> = HashSet::new();
+        for ov in &overlays {
+            if let (Some(tag), Some(anchor_id)) = (
+                runtime_overlay_tag(&ov.kind),
+                nodes.get(ov.anchor).map(|n| n.id),
+            ) {
+                active_overlay_keys.insert((anchor_id, tag));
+            }
+        }
+        if !first_build {
+            for (oi, ov) in old_overlays.into_iter().enumerate() {
+                let Some(tag) = runtime_overlay_tag(&ov.kind) else {
+                    continue;
+                };
+                let Some(anchor_id) = self.nodes.get(ov.anchor).map(|n| n.id) else {
+                    continue;
+                };
+                let key = (anchor_id, tag);
+                if active_overlay_keys.contains(&key) {
+                    continue;
+                }
+                let rect = self.overlay_rects.get(oi).copied().unwrap_or_default();
+                let mut progress = self
+                    .overlay_anims
+                    .remove(&key)
+                    .unwrap_or_else(|| SpringValue::new(1.0));
+                progress.target = 0.0;
+                if rect.w > 0.0 && rect.h > 0.0 && progress.value > 0.02 {
+                    self.exiting_overlays.push(ExitingOverlay {
+                        key,
+                        kind: ov.kind,
+                        rect,
+                        dark: ov.dark,
+                        progress,
+                    });
+                }
+            }
+            while self.exiting_overlays.len() > 8 {
+                self.exiting_overlays.remove(0);
+            }
+        }
+        self.overlay_anims.retain(|k, _| active_overlay_keys.contains(k));
+        for key in &active_overlay_keys {
+            if let Some(sp) = self.overlay_anims.get_mut(key) {
+                sp.target = 1.0;
+            } else if let Some(ei) = self.exiting_overlays.iter().position(|e| e.key == *key) {
+                let mut sp = self.exiting_overlays.remove(ei).progress;
+                sp.target = 1.0;
+                self.overlay_anims.insert(*key, sp);
+            } else {
+                let mut sp = SpringValue::new(if first_build { 1.0 } else { 0.0 });
+                sp.target = 1.0;
+                self.overlay_anims.insert(*key, sp);
+            }
+        }
         self.overlays = overlays;
         // Menu keyboard / hover state is keyed by overlay index: reset when the set changes.
         self.menu_hover = None;
@@ -1278,6 +1378,8 @@ fn segmented_cell_at(track: Rect, count: usize, x: f32) -> Option<usize> {
 pub(crate) fn node_interactive(node: &Node) -> bool {
     node.el.props.on_click.is_some()
         || node.el.props.on_click_cx.is_some()
+        || node.el.props.on_right_click.is_some()
+        || node.el.props.on_right_click_cx.is_some()
         || node.el.props.on_hover.is_some()
         || node.el.props.on_hover_cx.is_some()
         || node.el.props.on_press.is_some()
@@ -1298,6 +1400,9 @@ pub(crate) fn node_interactive(node: &Node) -> bool {
                 | ElementKind::DisclosureHeader { .. }
                 | ElementKind::TextInput { .. }
                 | ElementKind::TextArea { .. }
+                | ElementKind::BarChart { .. }
+                | ElementKind::AreaChart { .. }
+                | ElementKind::DonutChart { .. }
         )
 }
 

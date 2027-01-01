@@ -72,7 +72,7 @@ class GlassTokenParityTest {
         )
         for (role in floating) {
             assertEquals(0xF2F2F7L, role.lightRgb, "$role light tint must stay in the unified neutral grey family")
-            assertEquals(0x8E8E8EL, role.darkRgb, "$role dark tint must stay in the unified neutral grey family")
+            assertEquals(0x262629L, role.darkRgb, "$role dark tint must stay in the unified deep charcoal family")
         }
     }
 

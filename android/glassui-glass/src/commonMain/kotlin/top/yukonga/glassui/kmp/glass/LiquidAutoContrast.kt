@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -31,6 +32,7 @@ import kotlinx.coroutines.isActive
 import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.blur.BackdropEffectScope
 import top.yukonga.glassui.kmp.blur.LayerBackdrop
+import top.yukonga.glassui.kmp.blur.resolveBackdropPosition
 import top.yukonga.glassui.kmp.blur.backdropInputTextureSize
 import top.yukonga.glassui.kmp.blur.backdropTextureOrigin
 import top.yukonga.glassui.kmp.blur.drawBackdrop
@@ -216,11 +218,8 @@ private fun computeSampleRect(
     val ew = el.size.width.toFloat()
     val eh = el.size.height.toFloat()
     if (ew <= 0f || eh <= 0f) return null
-    val origin = try {
-        layerCoords.localPositionOf(el)
-    } catch (_: Exception) {
-        el.positionInWindow() - layerCoords.positionInWindow()
-    }
+    val origin = resolveBackdropPosition(layerCoords, el)
+        ?: (el.positionInWindow() - layerCoords.positionInWindow())
     val padX = ew * 0.15f
     val padY = eh * 0.15f
     val left = (origin.x - padX).coerceIn(0f, lw)
@@ -241,6 +240,30 @@ private fun computeSampleRect(
  * For temporally-stabilized (anti-flicker) contrast during scrolling, prefer
  * [rememberAutoContrastInkColor] paired with a sibling processed [LayerBackdrop].
  */
+/**
+ * Auto-contrast content modifier automatically sampling the enclosing [GlassEffectContainer] or
+ * [GlassScene] backdrop.
+ */
+fun Modifier.liquidAutoContrastContent(
+    glassTint: Color,
+    enabled: Boolean = true,
+    alpha: Float = 0.92f,
+    isDarkTheme: Boolean = glassTint.luminance() < 0.5f,
+    perPixel: Boolean = false,
+    alreadyProcessed: Boolean = false,
+): Modifier = composed {
+    val autoBackdrop = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current
+    liquidAutoContrastContent(
+        backdrop = autoBackdrop,
+        glassTint = glassTint,
+        enabled = enabled,
+        alpha = alpha,
+        isDarkTheme = isDarkTheme,
+        perPixel = perPixel,
+        alreadyProcessed = alreadyProcessed,
+    )
+}
+
 fun Modifier.liquidAutoContrastContent(
     backdrop: Backdrop?,
     glassTint: Color,

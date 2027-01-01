@@ -209,11 +209,12 @@ internal fun GlassButtonSurface(
                 ),
         )
         if (interactionSource != null) {
-            val indication = remember(pressedOverlay) {
+            val indication = remember(pressedOverlay, shape) {
                 GlassIndication(
                     color = pressedOverlay.copy(alpha = 1f),
                     pressAlpha = pressedOverlay.alpha,
                     hoverAlpha = 0f,
+                    shape = shape,
                 )
             }
             Box(

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.basic.ButtonColors
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
+import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.squircle.squircleSurface
 import top.yukonga.glassui.kmp.theme.GlassTheme
 import top.yukonga.glassui.kmp.theme.LocalContentColor
@@ -71,8 +72,12 @@ fun GlassDialogButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val indication = remember(pressedColor) {
-        GlassIndication(color = pressedColor.copy(alpha = 1f), pressAlpha = pressedColor.alpha)
+    val indication = remember(pressedColor, cornerRadius) {
+        GlassIndication(
+            color = pressedColor.copy(alpha = 1f),
+            pressAlpha = pressedColor.alpha,
+            shape = LiquidSquircleShape(cornerRadius),
+        )
     }
     val containerColor = if (enabled) colors.color else colors.disabledColor
     val contentColor = if (enabled) colors.contentColor else colors.disabledContentColor

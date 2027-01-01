@@ -53,7 +53,7 @@ import top.yukonga.glassui.kmp.theme.GlassTheme
  * [LocalAppearsActive] once via [resolveForEnvironment].
  */
 fun Modifier.glass(
-    backdrop: Backdrop,
+    backdrop: Backdrop? = null,
     shape: Shape,
     glass: LiquidGlass = LiquidGlass.Regular,
     alpha: Float = 1f,
@@ -63,6 +63,7 @@ fun Modifier.glass(
     minBlurRadius: Dp = 0.dp,
 ): Modifier = composed {
     if (!enabled || glass.isIdentity) return@composed this
+    val resolvedBackdrop = backdrop ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current
     val clarity = LocalGlassClarity.current
     val reduceTransparency = LocalReduceTransparency.current
     val appearsActive = LocalAppearsActive.current
@@ -77,7 +78,7 @@ fun Modifier.glass(
     } else {
         Color.Transparent
     }
-    if (resolved.isSolidFallback || !isRuntimeShaderSupported()) {
+    if (resolvedBackdrop == null || resolved.isSolidFallback || !isRuntimeShaderSupported()) {
         val fill = if (resolved.tintColor != Color.Unspecified) {
             resolved.tintColor
         } else if (isDark) {
@@ -97,7 +98,7 @@ fun Modifier.glass(
             )
     } else {
         this.drawBackdrop(
-            backdrop = backdrop,
+            backdrop = resolvedBackdrop,
             pipeline = LiquidGlassPipeline(
                 shape = shape,
                 glass = glass,

@@ -4,6 +4,7 @@
 package top.yukonga.glassui.kmp.blur
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.isSpecified
@@ -20,6 +21,7 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.node.traverseDescendants
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import top.yukonga.glassui.kmp.blur.internal.activeBackdropRecordings
@@ -84,17 +86,24 @@ internal class LayerBackdropNode(
 
     private var backdrop: LayerBackdrop = backdrop
     val graphicsLayer: GraphicsLayer get() = backdrop.graphicsLayer
+    internal var isDetaching: Boolean = false
+        private set
 
     private var stopObservingResets: (() -> Unit)? = null
     private var resumeJob: Job? = null
     private var coordinates: LayoutCoordinates? = null
+    private var lastScreenPosition: Offset = Offset.Unspecified
+    private var lastSize: IntSize = IntSize.Zero
 
     fun updateBackdrop(backdrop: LayerBackdrop) {
         if (this.backdrop === backdrop) return
+        val oldBackdrop = this.backdrop
         val layerChanged = graphicsLayer !== backdrop.graphicsLayer
-        this.backdrop.layerCoordinates = null
+        oldBackdrop.layerCoordinates = null
+        oldBackdrop.notifyInvalidation(geometryChanged = true)
         this.backdrop = backdrop
         backdrop.layerCoordinates = coordinates
+        backdrop.notifyInvalidation(geometryChanged = true)
         if (layerChanged) invalidateBackdropDescendants()
         invalidateDraw()
     }
@@ -122,6 +131,7 @@ internal class LayerBackdropNode(
     }
 
     override fun onAttach() {
+        isDetaching = false
         sideEffect { invalidateBackdropDescendants() }
         val ownerLifecycle = graphicsResourceLifecycle() ?: return
         stopObservingResets = observeGraphicsResourceResets(ownerLifecycle) { generation ->
@@ -149,6 +159,7 @@ internal class LayerBackdropNode(
     }
 
     override fun ContentDrawScope.draw() {
+        val isTopLevel = activeBackdropRecordings.isEmpty()
         val underlay = backdrop.onDrawUnderlay()
         if (underlay == null) {
             recordBackdropLayer(graphicsLayer, defaultRecordBlock)
@@ -164,23 +175,37 @@ internal class LayerBackdropNode(
                 activeUnderlay = null
             }
         }
+        if (isTopLevel) {
+            backdrop.notifyInvalidation(geometryChanged = false)
+        }
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         if (coordinates.isAttached) {
             this.coordinates = coordinates
             backdrop.layerCoordinates = coordinates
+            val screenPos = coordinates.safeScreenPosition()
+            val newSize = coordinates.size
+            if (screenPos != lastScreenPosition || newSize != lastSize) {
+                lastScreenPosition = screenPos
+                lastSize = newSize
+                backdrop.notifyInvalidation(geometryChanged = true)
+            }
         }
     }
 
     override fun onDetach() {
+        isDetaching = true
         invalidateBackdropDescendants()
         resumeJob?.cancel()
         resumeJob = null
         stopObservingResets?.invoke()
         stopObservingResets = null
         coordinates = null
+        lastScreenPosition = Offset.Unspecified
+        lastSize = IntSize.Zero
         backdrop.layerCoordinates = null
+        backdrop.notifyInvalidation(geometryChanged = true)
         releaseContentLayer()
         activeUnderlay = null
     }

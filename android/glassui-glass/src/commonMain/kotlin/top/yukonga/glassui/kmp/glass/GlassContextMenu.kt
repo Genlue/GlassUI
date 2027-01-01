@@ -68,6 +68,7 @@ import top.yukonga.glassui.kmp.material.GlassSurfaceRole
 import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
+import top.yukonga.glassui.kmp.material.LocalReduceTransparency
 import top.yukonga.glassui.kmp.material.glassConcentricShape
 import top.yukonga.glassui.kmp.symbol.VariableSymbol
 import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
@@ -118,12 +119,13 @@ fun GlassContextMenu(
 ) {
     if (items.isEmpty()) return
     val overlayHost = LocalGlassOverlayHost.current
-    if (overlayHost != null) {
+    if (overlayHost != null && !LocalInsideGlassOverlayHost.current) {
         val key = remember { Any() }
-        GlassOverlayRegistration(
+        GlassAnimatedOverlayRegistration(
             key = key,
             layer = GlassOverlayLayer.ContextMenu,
-            active = expanded,
+            visible = expanded,
+            onDismissRequest = onDismissRequest,
         ) { compositedBackdrop ->
             AnchoredOverlayContainer(
                 anchorBoundsInWindow = anchorBoundsInWindow,
@@ -145,6 +147,29 @@ fun GlassContextMenu(
                     transformOrigin = transformOrigin,
                 )
             }
+        }
+        return
+    }
+    if (LocalInsideGlassOverlayHost.current) {
+        AnchoredOverlayContainer(
+            anchorBoundsInWindow = anchorBoundsInWindow,
+            preferredEdge = preferredEdge,
+            offset = offset,
+            dismissContentDescription = "Dismiss context menu",
+            onDismissRequest = onDismissRequest,
+        ) { transformOrigin ->
+            AnimatedContextMenuPanel(
+                visible = expanded,
+                items = items,
+                onDismissRequest = onDismissRequest,
+                backdrop = backdrop,
+                modifier = modifier,
+                minWidth = minWidth,
+                maxWidth = maxWidth,
+                cornerRadius = cornerRadius,
+                glass = glass,
+                transformOrigin = transformOrigin,
+            )
         }
         return
     }
@@ -302,8 +327,9 @@ private fun AnimatedContextMenuPanel(
     glass: LiquidGlass,
     transformOrigin: TransformOrigin = TransformOrigin.Center,
 ) {
-    val visibleState = remember { MutableTransitionState(false) }
-    LaunchedEffect(visible) { visibleState.targetState = visible }
+    val visibleState = LocalGlassOverlayVisibleState.current ?: remember { MutableTransitionState(false) }.also {
+        it.targetState = visible
+    }
     AnimatedVisibility(
         visibleState = visibleState,
         enter = fadeIn(GlassMotion.contentFadeIn()) +
@@ -344,8 +370,9 @@ private fun ContextMenuSurface(
         LiquidSquircleShape(CornerSize(cornerRadius), LiquidGlassTokens.CornerSmoothing)
     }
     val primary = GlassTheme.colorScheme.primary
-    val primaryInk = LiquidGlassTokens.primaryInk(isDark)
-    val secondaryInk = LiquidGlassTokens.secondaryInk(isDark)
+    val primaryInk = glassOnChromeInk(isDark)
+    val secondaryInk = glassOnChromeSecondaryInk(isDark)
+    val destructiveInk = LiquidGlassTokens.DestructiveColor
     val hoverBg = LiquidGlassTokens.selectionBlock(primary)
     val dividerColor = LiquidGlassTokens.hairline(isDark)
 
@@ -375,7 +402,7 @@ private fun ContextMenuSurface(
                 val highlightedInk = if (hoverBg.luminance() > 0.58f) Color(0xFF111111) else Color.White
                 val rowFg = when {
                     highlighted -> highlightedInk
-                    item.destructive -> LiquidGlassTokens.DestructiveColor.copy(alpha = contentAlpha)
+                    item.destructive -> destructiveInk.copy(alpha = contentAlpha)
                     else -> primaryInk.copy(alpha = contentAlpha)
                 }
 

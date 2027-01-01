@@ -4,6 +4,7 @@
 
 use glass_view::layout::layout_elements;
 use glass_view::prelude::*;
+use glass_view::{RuntimeOptions, Rect};
 use glass_view::runtime::Runtime;
 use glass_view::shell::{shell_sidebar_layout, sidebar_toggle_rect, traffic_light_rects};
 

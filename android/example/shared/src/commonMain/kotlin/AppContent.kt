@@ -105,6 +105,7 @@ import top.yukonga.glassui.kmp.glass.GlassNavigationItem
 import top.yukonga.glassui.kmp.glass.GlassNavigationRail
 import top.yukonga.glassui.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.glassui.kmp.glass.GlassNavigationRailState
+import top.yukonga.glassui.kmp.glass.GlassScene
 import top.yukonga.glassui.kmp.glass.ProvideGlassSwitch
 import top.yukonga.glassui.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.glassui.kmp.icon.GlassIcons
@@ -329,82 +330,90 @@ fun AppContent(
                 else -> NavTransitions.GlassDefault
             }
 
-            // Keep overlays above page content and the glass rail.
-            Scaffold(
-                containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets(0),
-            ) {
-                CompositionLocalProvider(LocalTopLayer provides topLayer) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            if (hasNavigationRail && !useGlassSidebar) {
-                                PersistentNavigationRail(
-                                    navigationItems = navigationItems,
-                                    mainPagerState = mainPagerState,
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    // Plain rails consume the inset; glass rails reserve it in page content.
-                                    .then(
-                                        if (hasNavigationRail && !useGlassSidebar) {
-                                            Modifier.consumeWindowInsets(
-                                                pageInsets.windowInsets.only(WindowInsetsSides.Start),
+            // Root GlassScene owns the app-level overlay host above both GlassNavigationBar
+            // (portrait) and PersistentGlassNavigationRail (wide screen), so every modal,
+            // sheet, alert, confirmation dialog, popover, and menu renders above chrome and
+            // samples the composited scene including navigation bars underneath.
+            GlassScene(
+                modifier = Modifier.fillMaxSize(),
+                pageContent = {
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets(0),
+                    ) {
+                        CompositionLocalProvider(LocalTopLayer provides topLayer) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    if (hasNavigationRail && !useGlassSidebar) {
+                                        PersistentNavigationRail(
+                                            navigationItems = navigationItems,
+                                            mainPagerState = mainPagerState,
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            // Plain rails consume the inset; glass rails reserve it in page content.
+                                            .then(
+                                                if (hasNavigationRail && !useGlassSidebar) {
+                                                    Modifier.consumeWindowInsets(
+                                                        pageInsets.windowInsets.only(WindowInsetsSides.Start),
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                },
                                             )
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .then(
+                                            .then(
+                                                if (useGlassSidebar) {
+                                                    Modifier.background(GlassTheme.colorScheme.surface)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .then(if (isWideScreen) Modifier.clipToBounds() else Modifier),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .then(
+                                                    if (sidebarBackdrop != null) {
+                                                        Modifier.layerBackdrop(sidebarBackdrop)
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                ),
+                                        ) {
+                                            AppNavHost(
+                                                modifier = Modifier.fillMaxSize(),
+                                                backStack = backStack,
+                                                navigator = navigator,
+                                                transition = navTransition,
+                                                effects = effects,
+                                                swipeBackDirection = swipeBackDirection,
+                                                padding = pageInsets.safeInsets.asPaddingValues(),
+                                                navigationItems = navigationItems,
+                                                mainPagerState = mainPagerState,
+                                                primaryTitleAlpha = primaryTitleAlpha,
+                                            )
+                                        }
                                         if (useGlassSidebar) {
-                                            Modifier.background(GlassTheme.colorScheme.surface)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .then(if (isWideScreen) Modifier.clipToBounds() else Modifier),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .then(
-                                            if (sidebarBackdrop != null) {
-                                                Modifier.layerBackdrop(sidebarBackdrop)
-                                            } else {
-                                                Modifier
-                                            },
-                                        ),
-                                ) {
-                                    AppNavHost(
-                                        modifier = Modifier.fillMaxSize(),
-                                        backStack = backStack,
-                                        navigator = navigator,
-                                        transition = navTransition,
-                                        effects = effects,
-                                        swipeBackDirection = swipeBackDirection,
-                                        padding = pageInsets.safeInsets.asPaddingValues(),
-                                        navigationItems = navigationItems,
-                                        mainPagerState = mainPagerState,
-                                        primaryTitleAlpha = primaryTitleAlpha,
-                                    )
+                                            PersistentGlassNavigationRail(
+                                                navigationItems = navigationItems,
+                                                mainPagerState = mainPagerState,
+                                                backdrop = sidebarBackdrop,
+                                                state = sidebarState,
+                                                onBeforeNavigate = { suppressNavTransition = true },
+                                            )
+                                        }
+                                    }
                                 }
-                                if (useGlassSidebar) {
-                                    PersistentGlassNavigationRail(
-                                        navigationItems = navigationItems,
-                                        mainPagerState = mainPagerState,
-                                        backdrop = sidebarBackdrop,
-                                        state = sidebarState,
-                                        onBeforeNavigate = { suppressNavTransition = true },
-                                    )
-                                }
+                                TopLayerHost(topLayer)
                             }
                         }
-                        TopLayerHost(topLayer)
                     }
-                }
-            }
+                },
+            )
         }
 
         CapturedAnimatedVisibility(

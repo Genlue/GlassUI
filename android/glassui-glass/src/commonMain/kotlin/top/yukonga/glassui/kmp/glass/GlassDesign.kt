@@ -239,23 +239,21 @@ object GlassSolidSurface {
 }
 
 /**
- * Ink for text drawn directly on floating grey glass chrome / modal surfaces.
+ * Ink for text drawn directly on floating glass chrome / modal surfaces.
  *
- * In dark mode the floating glass is neutral mid-grey (`#8E8E8E`), where near-white ink only
- * reaches ~3.0:1; near-black ink (`#111114`) reaches ~5.8:1 and stays legible. When Reduce
- * Transparency collapses the glass to its dark matte fallback (`#2C2C2E`) the regular light ink
- * is restored.
+ * Dark floating glass uses deep translucent charcoal (`#262629`), where crisp light ink (`#F5F5F7`)
+ * achieves > 13:1 contrast and matches SwiftUI 27 dark mode aesthetics.
  */
 @Composable
 @ReadOnlyComposable
 fun glassOnChromeInk(isDark: Boolean = isGlassDarkTheme()): Color =
-    if (isDark && !LocalReduceTransparency.current) Color(0xFF111114) else LiquidGlassTokens.primaryInk(isDark)
+    LiquidGlassTokens.primaryInk(isDark)
 
-/** Secondary variant of [glassOnChromeInk] for captions/messages on floating grey glass. */
+/** Secondary variant of [glassOnChromeInk] for captions/messages on floating glass. */
 @Composable
 @ReadOnlyComposable
 fun glassOnChromeSecondaryInk(isDark: Boolean = isGlassDarkTheme()): Color =
-    if (isDark && !LocalReduceTransparency.current) Color(0xE6111114) else LiquidGlassTokens.secondaryInk(isDark)
+    LiquidGlassTokens.secondaryInk(isDark)
 
 /**
  * SwiftUI 27 top bar: frosted chrome bar with a **centered, large, bold inline title** flanked by

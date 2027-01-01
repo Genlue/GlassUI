@@ -210,6 +210,7 @@ fun GlassSearchField(
             if (value.isEmpty()) {
                 Text(placeholder, fontSize = 16.sp, color = muted)
             }
+            @Suppress("DEPRECATION")
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
@@ -325,7 +326,6 @@ fun GlassSecureField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "Enter password",
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     accentColor: Color = GlassTheme.colorScheme.primary,
 ) {
     val isDark = isGlassDarkTheme()
@@ -353,6 +353,7 @@ fun GlassSecureField(
             if (value.isEmpty()) {
                 Text(placeholder, fontSize = 16.sp, color = muted)
             }
+            @Suppress("DEPRECATION")
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
@@ -461,7 +462,6 @@ fun GlassTextEditor(
     placeholder: String = "Enter text...",
     minHeight: Dp = 96.dp,
     cornerRadius: Dp = GlassTextFieldDefaults.CornerRadius,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     accentColor: Color = GlassTheme.colorScheme.primary,
 ) {
     val isDark = isGlassDarkTheme()
@@ -489,6 +489,7 @@ fun GlassTextEditor(
         if (value.isEmpty()) {
             Text(placeholder, fontSize = 16.sp, color = muted)
         }
+        @Suppress("DEPRECATION")
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -510,14 +511,12 @@ fun GlassSearchScopeBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
 ) {
     GlassSegmentedPicker(
         options = scopes,
         selectedIndex = selectedIndex,
         onSelect = onSelect,
         modifier = modifier,
-        backdrop = backdrop,
         height = 32.dp,
     )
 }

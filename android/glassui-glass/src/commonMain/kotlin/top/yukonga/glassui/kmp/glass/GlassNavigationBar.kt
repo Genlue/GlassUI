@@ -675,7 +675,7 @@ fun GlassNavigationBar(
             // Layer 2c: Pressed active lens with 7-band chromatic dispersion, magnifier refraction,
             // scale-up and caustics. Deliberately drawn BEHIND the icon/label row so glyphs stay
             // razor-sharp on top while the lens refracts the page backdrop underneath.
-            if (tabWidthPx > 0f && useLiquidShader && backdrop != null && pressProgress > 0.001f) {
+            if (tabWidthPx > 0f && useLiquidShader && pressProgress > 0.001f) {
                 val pillWidthDp = with(density) { tabWidthPx.toDp() }
                 Box(
                     modifier = Modifier

@@ -70,6 +70,7 @@ import top.yukonga.glassui.kmp.material.GlassSurfaceRole
 import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
+import top.yukonga.glassui.kmp.material.LocalReduceTransparency
 import top.yukonga.glassui.kmp.theme.GlassTheme
 
 /**
@@ -363,14 +364,16 @@ fun GlassToast(
     backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassSceneBackdrop.current,
 ) {
     val isDark = isGlassDarkTheme()
-    val ink = LiquidGlassTokens.primaryInk(isDark)
+    val reduced = LocalReduceTransparency.current
+    val ink = glassOnChromeInk(isDark)
     // High-contrast semantic accents calibrated against the neutral grey AppleGlass toast face
     // so icons & action pills always pass WCAG contrast over vivid/dark backdrops.
+    val darkOnGrey = isDark && !reduced
     val accent = when (data.kind) {
-        GlassToastKind.Info -> GlassTheme.colorScheme.primary
-        GlassToastKind.Success -> if (isDark) Color(0xFF34C759) else Color(0xFF15803D)
-        GlassToastKind.Warning -> if (isDark) Color(0xFFFF9F0A) else Color(0xFFB45309)
-        GlassToastKind.Error -> if (isDark) Color(0xFFFF453A) else Color(0xFFDC2626)
+        GlassToastKind.Info -> if (darkOnGrey) Color(0xFF0A4DA2) else GlassTheme.colorScheme.primary
+        GlassToastKind.Success -> if (darkOnGrey) Color(0xFF14532D) else if (isDark) Color(0xFF34C759) else Color(0xFF15803D)
+        GlassToastKind.Warning -> if (darkOnGrey) Color(0xFF92400E) else if (isDark) Color(0xFFFF9F0A) else Color(0xFFB45309)
+        GlassToastKind.Error -> if (darkOnGrey) Color(0xFF991B1B) else if (isDark) Color(0xFFFF453A) else Color(0xFFDC2626)
     }
     val shape = remember {
         LiquidSquircleShape(CornerSize(GlassSurfaceRole.Toast.cornerRadiusDp.dp), LiquidGlassTokens.CornerSmoothing)

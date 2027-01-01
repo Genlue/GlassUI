@@ -4,6 +4,7 @@
 package top.yukonga.glassui.kmp.glass
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -79,6 +80,7 @@ import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.utils.GlassIndication
 import kotlin.math.roundToInt
 
 /**
@@ -99,7 +101,34 @@ fun GlassPopover(
     preferredEdge: GlassAnchorEdge = GlassAnchorEdge.Bottom,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (!visible) return
+    if (LocalGlassOverlayHost.current != null && !LocalInsideGlassOverlayHost.current) {
+        val overlayKey = remember { Any() }
+        GlassAnimatedOverlayRegistration(
+            key = overlayKey,
+            layer = GlassOverlayLayer.Popover,
+            visible = visible,
+            onDismissRequest = onDismissRequest,
+        ) { hostBackdrop ->
+            GlassPopover(
+                visible = visible,
+                onDismissRequest = onDismissRequest,
+                modifier = modifier,
+                backdrop = hostBackdrop ?: backdrop,
+                cornerRadius = cornerRadius,
+                anchorBoundsInWindow = anchorBoundsInWindow,
+                preferredEdge = preferredEdge,
+                content = content,
+            )
+        }
+        return
+    }
+    val visibleState = LocalGlassOverlayVisibleState.current ?: remember { MutableTransitionState(false) }.also {
+        it.targetState = visible
+    }
+    if (!visible && !visibleState.currentState && visibleState.isIdle) return
+    if (!LocalInsideGlassOverlayHost.current) {
+        GlassOverlayBackHandler(enabled = visible, onDismissRequest = onDismissRequest)
+    }
     AnchoredOverlayContainer(
         anchorBoundsInWindow = anchorBoundsInWindow,
         preferredEdge = preferredEdge,
@@ -107,7 +136,7 @@ fun GlassPopover(
         onDismissRequest = onDismissRequest,
     ) { transformOrigin ->
         AnimatedVisibility(
-            visible = visible,
+            visibleState = visibleState,
             enter = fadeIn(GlassMotion.smooth(0.16f)) +
                 scaleIn(GlassMotion.smooth(0.20f), initialScale = 0.88f, transformOrigin = transformOrigin),
             exit = fadeOut(GlassMotion.smooth(0.12f)) +
@@ -158,6 +187,38 @@ fun GlassSheet(
     trailingAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (LocalGlassOverlayHost.current != null && !LocalInsideGlassOverlayHost.current) {
+        val overlayKey = remember { Any() }
+        GlassAnimatedOverlayRegistration(
+            key = overlayKey,
+            layer = GlassOverlayLayer.Sheet,
+            visible = visible,
+            onDismissRequest = onDismissRequest,
+        ) { hostBackdrop ->
+            GlassSheet(
+                visible = visible,
+                onDismissRequest = onDismissRequest,
+                modifier = modifier,
+                title = title,
+                detent = detent,
+                showDetentToggle = showDetentToggle,
+                backdrop = hostBackdrop ?: backdrop,
+                cornerRadius = cornerRadius,
+                doneLabel = doneLabel,
+                leadingAction = leadingAction,
+                trailingAction = trailingAction,
+                content = content,
+            )
+        }
+        return
+    }
+    val visibleState = LocalGlassOverlayVisibleState.current ?: remember { MutableTransitionState(false) }.also {
+        it.targetState = visible
+    }
+    if (!visible && !visibleState.currentState && visibleState.isIdle) return
+    if (!LocalInsideGlassOverlayHost.current) {
+        GlassOverlayBackHandler(enabled = visible, onDismissRequest = onDismissRequest)
+    }
     val isDark = isGlassDarkTheme()
     val ink = glassOnChromeInk(isDark)
     val scrimColor = LiquidGlassTokens.modalScrim(isDark)
@@ -176,7 +237,7 @@ fun GlassSheet(
         val largeHeight = minOf(maxOf(availableHeight - minTopScrim, 280.dp), 620.dp)
         val mediumHeight = minOf(maxOf(availableHeight * 0.5f, 280.dp), 360.dp)
         AnimatedVisibility(
-            visible = visible,
+            visibleState = visibleState,
             enter = fadeIn(GlassMotion.contentFadeIn()),
             exit = fadeOut(GlassMotion.contentFadeOut()),
         ) {
@@ -193,7 +254,7 @@ fun GlassSheet(
             )
         }
         AnimatedVisibility(
-            visible = visible,
+            visibleState = visibleState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing),
@@ -248,7 +309,11 @@ fun GlassSheet(
                             .clip(CircleShape)
                             .background(if (isDark) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.20f))
                             .semantics { contentDescription = "Toggle sheet size" }
-                            .clickable(enabled = showDetentToggle && detent != GlassSheetDetent.Auto) {
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                enabled = showDetentToggle && detent != GlassSheetDetent.Auto,
+                            ) {
                                 currentDetent = if (currentDetent == GlassSheetDetent.Medium) GlassSheetDetent.Large else GlassSheetDetent.Medium
                             },
                     )
@@ -317,6 +382,42 @@ fun GlassAlert(
     backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
+    if (LocalGlassOverlayHost.current != null && !LocalInsideGlassOverlayHost.current) {
+        val overlayKey = remember { Any() }
+        GlassAnimatedOverlayRegistration(
+            key = overlayKey,
+            layer = GlassOverlayLayer.Alert,
+            visible = visible,
+            onDismissRequest = onDismissRequest,
+        ) { hostBackdrop ->
+            GlassAlert(
+                visible = visible,
+                title = title,
+                message = message,
+                confirmText = confirmText,
+                onConfirm = onConfirm,
+                onDismissRequest = onDismissRequest,
+                modifier = modifier,
+                cancelText = cancelText,
+                onCancel = onCancel,
+                destructive = destructive,
+                inputState = inputState,
+                inputValue = inputValue,
+                onInputValueChange = onInputValueChange,
+                inputPlaceholder = inputPlaceholder,
+                backdrop = hostBackdrop ?: backdrop,
+                content = content,
+            )
+        }
+        return
+    }
+    val visibleState = LocalGlassOverlayVisibleState.current ?: remember { MutableTransitionState(false) }.also {
+        it.targetState = visible
+    }
+    if (!visible && !visibleState.currentState && visibleState.isIdle) return
+    if (!LocalInsideGlassOverlayHost.current) {
+        GlassOverlayBackHandler(enabled = visible, onDismissRequest = onDismissRequest)
+    }
     val isDark = isGlassDarkTheme()
     val ink = glassOnChromeInk(isDark)
     val secondaryInk = glassOnChromeSecondaryInk(isDark)
@@ -324,7 +425,7 @@ fun GlassAlert(
     val shape = remember { LiquidSquircleShape(CornerSize(GlassSurfaceRole.Modal.cornerRadiusDp.dp), LiquidGlassTokens.CornerSmoothing) }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        AnimatedVisibility(visible = visible, enter = fadeIn(GlassMotion.contentFadeIn()), exit = fadeOut(GlassMotion.contentFadeOut())) {
+        AnimatedVisibility(visibleState = visibleState, enter = fadeIn(GlassMotion.contentFadeIn()), exit = fadeOut(GlassMotion.contentFadeOut())) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -338,7 +439,7 @@ fun GlassAlert(
             )
         }
         AnimatedVisibility(
-            visible = visible,
+            visibleState = visibleState,
             enter = fadeIn(GlassMotion.contentFadeIn()) + scaleIn(GlassMotion.alertEnter(), initialScale = 0.92f),
             exit = fadeOut(GlassMotion.contentFadeOut()) + scaleOut(GlassMotion.alertExit(), targetScale = 0.95f),
         ) {
@@ -440,6 +541,33 @@ fun GlassConfirmationDialog(
     cancelText: String = "Cancel",
     backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
 ) {
+    if (LocalGlassOverlayHost.current != null && !LocalInsideGlassOverlayHost.current) {
+        val overlayKey = remember { Any() }
+        GlassAnimatedOverlayRegistration(
+            key = overlayKey,
+            layer = GlassOverlayLayer.ConfirmationDialog,
+            visible = visible,
+            onDismissRequest = onDismissRequest,
+        ) { hostBackdrop ->
+            GlassConfirmationDialog(
+                visible = visible,
+                title = title,
+                actions = actions,
+                onDismissRequest = onDismissRequest,
+                modifier = modifier,
+                cancelText = cancelText,
+                backdrop = hostBackdrop ?: backdrop,
+            )
+        }
+        return
+    }
+    val visibleState = LocalGlassOverlayVisibleState.current ?: remember { MutableTransitionState(false) }.also {
+        it.targetState = visible
+    }
+    if (!visible && !visibleState.currentState && visibleState.isIdle) return
+    if (!LocalInsideGlassOverlayHost.current) {
+        GlassOverlayBackHandler(enabled = visible, onDismissRequest = onDismissRequest)
+    }
     val isDark = isGlassDarkTheme()
     val secondaryInk = glassOnChromeSecondaryInk(isDark)
     val scrimColor = LiquidGlassTokens.modalScrim(isDark)
@@ -450,7 +578,7 @@ fun GlassConfirmationDialog(
     val shape = remember { LiquidSquircleShape(CornerSize(GlassSurfaceRole.Modal.cornerRadiusDp.dp), LiquidGlassTokens.CornerSmoothing) }
 
     Box(modifier = modifier.fillMaxSize()) {
-        AnimatedVisibility(visible = visible, enter = fadeIn(GlassMotion.smooth(0.18f)), exit = fadeOut(GlassMotion.smooth(0.14f))) {
+        AnimatedVisibility(visibleState = visibleState, enter = fadeIn(GlassMotion.smooth(0.18f)), exit = fadeOut(GlassMotion.smooth(0.14f))) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -464,7 +592,7 @@ fun GlassConfirmationDialog(
             )
         }
         AnimatedVisibility(
-            visible = visible,
+            visibleState = visibleState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing),
@@ -496,13 +624,39 @@ fun GlassConfirmationDialog(
                             color = secondaryInk,
                             modifier = Modifier.padding(vertical = 10.dp),
                         )
-                        actions.forEach { action ->
+                        val rowPressColor = LiquidGlassTokens.pressVeil(isDark)
+                        val modalCorner = GlassSurfaceRole.Modal.cornerRadiusDp.dp
+                        actions.forEachIndexed { idx, action ->
                             GlassDivider()
+                            val isLast = idx == actions.lastIndex
+                            val rowShape = remember(isLast, modalCorner) {
+                                if (isLast) {
+                                    LiquidSquircleShape(
+                                        topStart = 0.dp,
+                                        topEnd = 0.dp,
+                                        bottomEnd = modalCorner,
+                                        bottomStart = modalCorner,
+                                        smoothing = LiquidGlassTokens.CornerSmoothing,
+                                    )
+                                } else {
+                                    LiquidSquircleShape(0.dp)
+                                }
+                            }
+                            val rowIndication = remember(rowPressColor, rowShape) {
+                                GlassIndication(
+                                    color = rowPressColor.copy(alpha = 1f),
+                                    pressAlpha = rowPressColor.alpha,
+                                    shape = rowShape,
+                                )
+                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .semantics { contentDescription = action.title }
-                                    .clickable {
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = rowIndication,
+                                    ) {
                                         action.onClick()
                                         onDismissRequest()
                                     }
@@ -540,7 +694,6 @@ fun GlassDisclosureGroup(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val isDark = isGlassDarkTheme()
@@ -600,10 +753,36 @@ fun GlassFullScreenCover(
     backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (LocalGlassOverlayHost.current != null && !LocalInsideGlassOverlayHost.current) {
+        val overlayKey = remember { Any() }
+        GlassAnimatedOverlayRegistration(
+            key = overlayKey,
+            layer = GlassOverlayLayer.FullScreenCover,
+            visible = visible,
+            onDismissRequest = onDismissRequest,
+        ) { hostBackdrop ->
+            GlassFullScreenCover(
+                visible = visible,
+                title = title,
+                onDismissRequest = onDismissRequest,
+                modifier = modifier,
+                backdrop = hostBackdrop ?: backdrop,
+                content = content,
+            )
+        }
+        return
+    }
+    val visibleState = LocalGlassOverlayVisibleState.current ?: remember { MutableTransitionState(false) }.also {
+        it.targetState = visible
+    }
+    if (!visible && !visibleState.currentState && visibleState.isIdle) return
+    if (!LocalInsideGlassOverlayHost.current) {
+        GlassOverlayBackHandler(enabled = visible, onDismissRequest = onDismissRequest)
+    }
     val isDark = isGlassDarkTheme()
     val ink = LiquidGlassTokens.primaryInk(isDark)
     AnimatedVisibility(
-        visible = visible,
+        visibleState = visibleState,
         modifier = modifier.fillMaxSize(),
         enter = slideInVertically(GlassMotion.sheetEnter()) { it } + fadeIn(GlassMotion.contentFadeIn()),
         exit = slideOutVertically(GlassMotion.sheetExit()) { it } + fadeOut(GlassMotion.contentFadeOut()),

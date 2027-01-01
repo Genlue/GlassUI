@@ -370,7 +370,6 @@ pub fn with_dialogs(root: Element, app: &StarterApp, dark: bool) -> Element {
         let title_s = app.sheet_title.clone();
         let priority_s = app.sheet_priority.clone();
         let open_s = app.sheet_open.clone();
-        let flash = app.flash.clone();
         move || {
             let can_add = !title_s.get().trim().is_empty(); // 校验：空标题 → 禁用「添加」
             let prio = model::priority_of(priority_s.get());
@@ -381,7 +380,7 @@ pub fn with_dialogs(root: Element, app: &StarterApp, dark: bool) -> Element {
             });
             let add = button("添加").style(GlassButtonStyle::Prominent).key("sheet-add")
                 .enabled(can_add)
-                .on_click(move || {
+                .on_click_cx(move |acx| {
                     let title = title_s.peek();
                     let priority = model::priority_of(priority_s.peek());
                     let mut list = tasks.peek();
@@ -390,8 +389,7 @@ pub fn with_dialogs(root: Element, app: &StarterApp, dark: bool) -> Element {
                         title_s.set(String::new());
                         priority_s.set(0.5);
                         open_s.set(false);
-                        // 普通回调没有 ActionCx：消息放进 flash，由 App::body 用 cx.toast 发出
-                        flash.set(Some(format!("已添加「{}」", title.trim())));
+                        acx.toast(format!("已添加「{}」", title.trim()));
                     }
                 });
             glass_panel(vstack(vec![
@@ -417,19 +415,18 @@ pub fn with_dialogs(root: Element, app: &StarterApp, dark: bool) -> Element {
         }
     };
 
-    // ---- 清除已完成 Alert：Cancel 恒在最左、Destructive 红色；清完把提示放进 flash ----
+    // ---- 清除已完成 Alert：Cancel 恒在最左、Destructive 红色，直接通过 ActionCx 发 toast ----
     let done_now = model::stats(&app.tasks.get()).done;
     let options = AlertOptions::new("清除已完成的任务？")
         .message(format!("将移除 {done_now} 项已完成任务，此操作无法撤销。"))
         .buttons(vec![
-            AlertButton::destructive("清除", {
+            AlertButton::destructive_cx("清除", {
                 let tasks = app.tasks.clone();
-                let flash = app.flash.clone();
-                move || {
+                move |acx| {
                     let mut list = tasks.peek();
                     let removed = model::clear_done(&mut list);
                     tasks.set(list);
-                    flash.set(Some(format!("已清除 {removed} 项已完成任务")));
+                    acx.toast(format!("已清除 {removed} 项已完成任务"));
                 }
             }),
             AlertButton::cancel("取消", || {}),

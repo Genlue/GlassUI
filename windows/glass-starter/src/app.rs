@@ -37,8 +37,6 @@ pub struct StarterApp {
     pub(crate) details_open: State<bool>,
     /// 高级选项：每周目标（0..=20）。
     pub(crate) goal: State<f32>,
-    /// 一次性提示：Sheet / Alert 的普通回调拿不到 `ActionCx`，把消息放这里，由 `body` 用 `cx.toast` 发出。
-    pub(crate) flash: State<Option<String>>,
     /// 启动时的系统外观（主题选「跟随系统」时回到它；`--dark` 也计入其中）。
     system_dark: bool,
 }
@@ -64,32 +62,21 @@ impl App for StarterApp {
             app_title: cx.use_state(|| "GlassUI".to_string()),
             details_open: cx.use_state(|| startup.details),
             goal: cx.use_state(|| 8.0_f32),
-            flash: cx.use_state(|| None::<String>),
             system_dark,
         }
     }
 
     fn body(&mut self, cx: &mut Cx) -> Element {
-        // ① 一次性提示：`flash` 里有消息就用 `Cx::toast` 发出（运行时计时、底部居中、非模态）。
-        if let Some(msg) = self.flash.get() {
-            self.flash.set(None);
-            cx.toast(msg);
-        }
-        // ② 主题偏好 → 全局明暗：偏好页的 segmented 只写 `theme`，这里把它同步给运行时。
+        // ① 页面分发：body 保持 100% 纯「状态 → Element」（零命令式副作用）。
+        //    主题偏好通过根节点的 `.preferred_color_scheme(Some(want_dark))` 声明式驱动。
         let want_dark = self.want_dark();
-        if cx.dark() != want_dark {
-            cx.set_dark(want_dark);
-        }
-        // ③ 页面分发：body 只是「状态 → Element」。detail = 三页之一；根节点用标准窗口外壳
-        //     `window_shell(侧栏描述, detail)`：贴左缘通高的高浓玻璃侧栏 + 交通灯 / 切换胶囊
-        //    + 导航，右侧 detail 填满剩余宽度。.sheet / .alert 浮层挂在 shell 根节点上。
         let detail = match self.page.get() {
             Page::Blank => pages::blank_page(cx),
             Page::Tasks => pages::tasks_page(self, cx),
             Page::Prefs => pages::prefs_page(self, cx),
         };
         let root = window_shell(pages::sidebar_spec(self), detail);
-        pages::with_dialogs(root, self, cx.dark())
+        pages::with_dialogs(root, self, want_dark).preferred_color_scheme(Some(want_dark))
     }
 
     fn on_key(&mut self, _cx: &mut Cx, key: KeyEvent) -> bool {

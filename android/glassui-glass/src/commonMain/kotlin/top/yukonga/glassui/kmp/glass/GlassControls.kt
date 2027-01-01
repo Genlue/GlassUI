@@ -618,7 +618,6 @@ fun GlassSegmentedPicker(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     height: Dp = 40.dp,
     accentColor: Color = GlassTheme.colorScheme.primary,
 ) {

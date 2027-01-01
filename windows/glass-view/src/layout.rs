@@ -593,6 +593,9 @@ fn stretch_width(kind: &ElementKind) -> bool {
             | ElementKind::TextInput { .. }
             | ElementKind::TextArea { .. }
             | ElementKind::Stack(_)
+            | ElementKind::Grid { .. }
+            | ElementKind::Wrap
+            | ElementKind::ListRow { .. }
             | ElementKind::Panel(_)
             | ElementKind::Card { .. }
             | ElementKind::Scroll
@@ -609,6 +612,8 @@ fn stretch_height(kind: &ElementKind) -> bool {
     matches!(
         kind,
         ElementKind::Stack(_)
+            | ElementKind::Grid { .. }
+            | ElementKind::Wrap
             | ElementKind::Panel(_)
             | ElementKind::Card { .. }
             | ElementKind::Scroll
@@ -642,6 +647,44 @@ struct Layout<'a> {
 }
 
 impl<'a> Layout<'a> {
+    /// Whether `idx` (or one of its descendants inside a non-fixed-width container) requests
+    /// horizontal flex / full-width expansion (e.g. `.fill()`, `divider()`, `spacer()`,
+    /// `flex > 0` inside an `HStack`, `grid`, `wrap`, or `list_row`).
+    ///
+    /// Used by `VStack` under `Align::Start` / `Center` / `End` so intrinsic compact controls
+    /// (buttons, short labels, checkboxes, icons) keep their natural width while rows
+    /// containing `spacer()` / `.flex(..)` / `.fill()` / `divider()` still span the available
+    /// content width.
+    fn has_horizontal_flex(&self, idx: usize) -> bool {
+        let node = &self.nodes[idx];
+        let el = &node.el;
+        if el.props.width.is_some() {
+            return false;
+        }
+        if el.props.fill {
+            return true;
+        }
+        match &el.kind {
+            ElementKind::Spacer
+            | ElementKind::Divider(_)
+            | ElementKind::Grid { .. }
+            | ElementKind::Wrap
+            | ElementKind::ListRow { .. } => true,
+            ElementKind::Stack(StackDir::H) => node.children.iter().any(|&c| {
+                let cel = &self.nodes[c].el;
+                matches!(cel.kind, ElementKind::Spacer)
+                    || cel.props.flex > 0.0
+                    || cel.props.fill
+                    || self.has_horizontal_flex(c)
+            }),
+            ElementKind::Stack(StackDir::V | StackDir::Z)
+            | ElementKind::Panel(_)
+            | ElementKind::Card { .. }
+            | ElementKind::Group => node.children.iter().any(|&c| self.has_horizontal_flex(c)),
+            _ => false,
+        }
+    }
+
     fn clamp_size(
         &self,
         idx: usize,
@@ -834,9 +877,23 @@ impl<'a> Layout<'a> {
             ),
             ElementKind::ProgressRing { size, .. } => (*size, *size),
             ElementKind::Gauge { .. } => (GAUGE_W, GAUGE_H),
-            ElementKind::BarChart { .. } => (BAR_CHART_W, BAR_CHART_H),
-            ElementKind::AreaChart { .. } => (AREA_CHART_W, AREA_CHART_H),
-            ElementKind::DonutChart { .. } => (DONUT_CHART_SIZE, DONUT_CHART_SIZE),
+            ElementKind::BarChart { options, .. } => {
+                let extra_h = (if !options.x_labels.is_empty() { 18.0 } else { 0.0 })
+                    + (if options.show_legend { 20.0 } else { 0.0 });
+                (BAR_CHART_W, BAR_CHART_H + extra_h)
+            }
+            ElementKind::AreaChart { options, .. } => {
+                let extra_h = (if !options.x_labels.is_empty() { 18.0 } else { 0.0 })
+                    + (if options.show_legend { 20.0 } else { 0.0 });
+                (AREA_CHART_W, AREA_CHART_H + extra_h)
+            }
+            ElementKind::DonutChart { options, .. } => {
+                if options.show_legend {
+                    (DONUT_CHART_SIZE + 110.0, DONUT_CHART_SIZE)
+                } else {
+                    (DONUT_CHART_SIZE, DONUT_CHART_SIZE)
+                }
+            }
             ElementKind::Sparkline { .. } => (SPARKLINE_W, SPARKLINE_H),
             ElementKind::DisclosureHeader { title, .. } => {
                 let m = self.measure.measure(&TextRequest {
@@ -889,33 +946,157 @@ impl<'a> Layout<'a> {
                     StackDir::V | StackDir::H => 8.0,
                     StackDir::Z => 0.0,
                 });
-                let mut max_w = 0.0f32;
-                let mut max_h = 0.0f32;
-                let mut sum_w = 0.0f32;
-                let mut sum_h = 0.0f32;
                 let n = node.children.len();
-                for &c in &node.children {
-                    let (w, h) = self.measure_node(c, cw, ch);
-                    match dir {
-                        StackDir::V => {
+                let gaps = spacing * n.saturating_sub(1) as f32;
+                match dir {
+                    StackDir::V => {
+                        let mut max_w = 0.0f32;
+                        let mut sum_h = 0.0f32;
+                        for &c in &node.children {
+                            let (w, h) = self.measure_node(c, cw, ch);
                             max_w = max_w.max(w);
                             sum_h += h;
                         }
-                        StackDir::H => {
+                        (max_w + pad * 2.0, sum_h + gaps + pad * 2.0)
+                    }
+                    StackDir::H => {
+                        let mut sizes: Vec<(f32, f32)> = Vec::with_capacity(n);
+                        let mut flexes: Vec<f32> = Vec::with_capacity(n);
+                        let mut sum_w = 0.0f32;
+                        let mut max_h = 0.0f32;
+                        for &c in &node.children {
+                            let (w, h) = self.measure_node(c, cw, ch);
                             sum_w += w;
                             max_h = max_h.max(h);
+                            sizes.push((w, h));
+                            flexes.push(self.nodes[c].el.props.flex.max(0.0));
                         }
-                        StackDir::Z => {
+                        let total_flex: f32 = flexes.iter().sum();
+                        if total_flex > 0.0 && cw < INF * 0.5 {
+                            let remaining = cw - sum_w - gaps;
+                            max_h = 0.0;
+                            for i in 0..n {
+                                let mut h = sizes[i].1;
+                                if flexes[i] > 0.0 {
+                                    let c = node.children[i];
+                                    let cp = &self.nodes[c].el.props;
+                                    let grown = (sizes[i].0 + remaining * flexes[i] / total_flex)
+                                        .max(0.0);
+                                    let final_w = clamp_flex(cp.min_width, cp.max_width, grown);
+                                    if (final_w - sizes[i].0).abs() > 0.5 {
+                                        let (_, re_h) = self.measure_node(c, final_w, ch);
+                                        h = re_h;
+                                    }
+                                }
+                                max_h = max_h.max(h);
+                            }
+                        }
+                        (sum_w + gaps + pad * 2.0, max_h + pad * 2.0)
+                    }
+                    StackDir::Z => {
+                        let mut max_w = 0.0f32;
+                        let mut max_h = 0.0f32;
+                        for &c in &node.children {
+                            let (w, h) = self.measure_node(c, cw, ch);
                             max_w = max_w.max(w);
                             max_h = max_h.max(h);
                         }
+                        (max_w + pad * 2.0, max_h + pad * 2.0)
                     }
                 }
-                let gaps = spacing * n.saturating_sub(1) as f32;
-                match dir {
-                    StackDir::V => (max_w + pad * 2.0, sum_h + gaps + pad * 2.0),
-                    StackDir::H => (sum_w + gaps + pad * 2.0, max_h + pad * 2.0),
-                    StackDir::Z => (max_w + pad * 2.0, max_h + pad * 2.0),
+            }
+            ElementKind::Grid { columns } => {
+                let cols = (*columns).max(1);
+                let pad = p.padding;
+                let gap = p.spacing.unwrap_or(8.0);
+                let cw = (avail_w - pad * 2.0).max(0.0);
+                let ch = (avail_h - pad * 2.0).max(0.0);
+                let n = node.children.len();
+                if n == 0 {
+                    (pad * 2.0, pad * 2.0)
+                } else if cw < INF * 0.5 {
+                    let cell_w = ((cw - gap * (cols - 1) as f32) / cols as f32).max(0.0);
+                    let mut sum_h = 0.0f32;
+                    let mut rows = 0usize;
+                    for chunk in node.children.chunks(cols) {
+                        let mut row_h = 0.0f32;
+                        for &c in chunk {
+                            let (_, h) = self.measure_node(c, cell_w, ch);
+                            row_h = row_h.max(h);
+                        }
+                        sum_h += row_h;
+                        rows += 1;
+                    }
+                    let row_gaps = gap * rows.saturating_sub(1) as f32;
+                    (avail_w, sum_h + row_gaps + pad * 2.0)
+                } else {
+                    let mut max_cw = 0.0f32;
+                    let mut sum_h = 0.0f32;
+                    let mut rows = 0usize;
+                    for chunk in node.children.chunks(cols) {
+                        let mut row_h = 0.0f32;
+                        for &c in chunk {
+                            let (w, h) = self.measure_node(c, INF, ch);
+                            max_cw = max_cw.max(w);
+                            row_h = row_h.max(h);
+                        }
+                        sum_h += row_h;
+                        rows += 1;
+                    }
+                    let col_gaps = gap * (cols - 1) as f32;
+                    let row_gaps = gap * rows.saturating_sub(1) as f32;
+                    (
+                        max_cw * cols as f32 + col_gaps + pad * 2.0,
+                        sum_h + row_gaps + pad * 2.0,
+                    )
+                }
+            }
+            ElementKind::Wrap => {
+                let pad = p.padding;
+                let gap = p.spacing.unwrap_or(8.0);
+                let cw = (avail_w - pad * 2.0).max(0.0);
+                let ch = (avail_h - pad * 2.0).max(0.0);
+                let bounded = cw < INF * 0.5;
+                let mut max_line_w = 0.0f32;
+                let mut sum_h = 0.0f32;
+                let mut line_w = 0.0f32;
+                let mut line_h = 0.0f32;
+                let mut lines = 0usize;
+                let mut in_line = false;
+                for &c in &node.children {
+                    let (w, h) = self.measure_node(c, cw, ch);
+                    if in_line && bounded && line_w + gap + w > cw + 0.01 {
+                        max_line_w = max_line_w.max(line_w);
+                        sum_h += line_h;
+                        lines += 1;
+                        line_w = w;
+                        line_h = h;
+                    } else {
+                        if in_line {
+                            line_w += gap;
+                        }
+                        line_w += w;
+                        line_h = line_h.max(h);
+                        in_line = true;
+                    }
+                }
+                if in_line {
+                    max_line_w = max_line_w.max(line_w);
+                    sum_h += line_h;
+                    lines += 1;
+                }
+                let row_gaps = gap * lines.saturating_sub(1) as f32;
+                (max_line_w + pad * 2.0, sum_h + row_gaps + pad * 2.0)
+            }
+            ElementKind::ListRow { .. } => {
+                let pad = p.padding;
+                let cw = (avail_w - pad * 2.0).max(0.0);
+                let ch = (avail_h - pad * 2.0).max(0.0);
+                if let Some(&c) = node.children.first() {
+                    let (w, h) = self.measure_node(c, cw, ch);
+                    (w + pad * 2.0, (h + pad * 2.0).max(36.0))
+                } else {
+                    (pad * 2.0, 36.0)
                 }
             }
             ElementKind::Panel(_) | ElementKind::Card { .. } => {
@@ -939,7 +1120,42 @@ impl<'a> Layout<'a> {
                     (max_w + pad * 2.0, max_h + pad * 2.0)
                 }
             }
-            ElementKind::Scroll => (200.0, 160.0),
+            ElementKind::Scroll => {
+                // Bounded measurement: measure the child against the offered width (or INF for
+                // horizontal scroll) and cap to the available viewport bounds so a scroll_view
+                // adapts to its content and container instead of collapsing to a fixed 200x160.
+                // When offered an unbounded axis (e.g. nested inside another scroll_view), fall
+                // back to sensible caps so the scroll viewport stays finite.
+                let pad = p.padding;
+                let bounded_w = avail_w < INF * 0.5;
+                let bounded_h = avail_h < INF * 0.5;
+                if let Some(&c) = node.children.first() {
+                    let cw = if p.horizontal || !bounded_w {
+                        INF
+                    } else {
+                        (avail_w - pad * 2.0).max(0.0)
+                    };
+                    let (child_w, child_h) = self.measure_node(c, cw, INF);
+                    let nat_w = child_w + pad * 2.0;
+                    let nat_h = child_h + pad * 2.0;
+                    let w = if bounded_w {
+                        nat_w.min(avail_w)
+                    } else {
+                        nat_w.min(200.0)
+                    };
+                    let h = if bounded_h {
+                        nat_h.min(avail_h)
+                    } else {
+                        nat_h.min(160.0)
+                    };
+                    (w, h)
+                } else {
+                    (
+                        if bounded_w { 0.0 } else { 200.0 },
+                        if bounded_h { 0.0 } else { 160.0 },
+                    )
+                }
+            }
             // Standard window shell: fills whatever space it is offered (sidebar + detail).
             ElementKind::WindowShell(_) => (avail_w, avail_h),
             // Solid rectangle: no intrinsic size at all. Explicit `.width/.height` win via
@@ -1011,6 +1227,26 @@ impl<'a> Layout<'a> {
                 StackDir::H => self.arrange_stack_h(idx, content, child_clip),
                 StackDir::Z => self.arrange_stack_z(idx, content, child_clip),
             },
+            ElementKind::Grid { columns } => {
+                self.arrange_grid(idx, *columns, content, child_clip)
+            }
+            ElementKind::Wrap => self.arrange_wrap(idx, content, child_clip),
+            ElementKind::ListRow { .. } => {
+                if let Some(&c) = nodes[idx].children.first() {
+                    let child = &nodes[c].el;
+                    let (w, h) = self.measure_node(c, content.w, content.h);
+                    let cw = if child.props.width.is_none()
+                        && (stretch_width(&child.kind) || child.props.fill)
+                    {
+                        content.w
+                    } else {
+                        w.min(content.w)
+                    };
+                    let ch = h.min(content.h);
+                    let cy = content.y + (content.h - ch) * 0.5;
+                    self.arrange_node(c, Rect::new(content.x, cy, cw, ch), child_clip);
+                }
+            }
             // Window shell: docked sidebar on the left (full height, animated width) and the
             // single detail child filling the remaining width on the right.
             ElementKind::WindowShell(spec) => {
@@ -1041,6 +1277,9 @@ impl<'a> Layout<'a> {
                             );
                         }
                         ElementKind::Stack(_)
+                        | ElementKind::Grid { .. }
+                        | ElementKind::Wrap
+                        | ElementKind::ListRow { .. }
                         | ElementKind::Panel(_)
                         | ElementKind::Card { .. }
                         | ElementKind::Scroll
@@ -1202,9 +1441,25 @@ impl<'a> Layout<'a> {
                 if flexes[i] > 0.0 {
                     // The flex share is clamped to the node's own [min_width, max_width] so a
                     // `.max_width(..)` also bounds the final size after flex distribution.
-                    let cp = &self.nodes[kids[i]].el.props;
-                    let grown = (sizes[i].0 + remaining * flexes[i] / total_flex).max(0.0);
-                    sizes[i].0 = clamp_flex(cp.min_width, cp.max_width, grown);
+                    let c = kids[i];
+                    let orig_w = sizes[i].0;
+                    let cp = &self.nodes[c].el.props;
+                    let grown = (orig_w + remaining * flexes[i] / total_flex).max(0.0);
+                    let final_w = clamp_flex(cp.min_width, cp.max_width, grown);
+                    sizes[i].0 = final_w;
+                    // Phase-2 re-measure: once flex assigns / shrinks the final width, re-measure
+                    // wrapped height at `final_w` so multi-line text / nested stacks match their
+                    // real height and never collide with siblings.
+                    if (final_w - orig_w).abs() > 0.5 {
+                        let (_, mut re_h) = self.measure_node(c, final_w, content.h);
+                        if cross == Align::Stretch
+                            && cp.height.is_none()
+                            && stretch_height(&self.nodes[c].el.kind)
+                        {
+                            re_h = content.h;
+                        }
+                        sizes[i].1 = re_h;
+                    }
                 }
             }
         }
@@ -1223,6 +1478,100 @@ impl<'a> Layout<'a> {
             };
             self.arrange_node(kids[i], Rect::new(x, y, w, h), clip);
             x += w + spacing;
+        }
+    }
+
+    fn arrange_grid(&mut self, idx: usize, columns: usize, content: Rect, clip: Option<Rect>) {
+        let cols = columns.max(1);
+        let p = &self.nodes[idx].el.props;
+        let gap = p.spacing.unwrap_or(8.0);
+        let cross = p.align.unwrap_or(Align::Stretch);
+        let kids = self.nodes[idx].children.clone();
+        if kids.is_empty() {
+            return;
+        }
+        let cell_w = ((content.w - gap * (cols - 1) as f32) / cols as f32).max(0.0);
+        let mut y = content.y;
+        for chunk in kids.chunks(cols) {
+            let mut measured: Vec<(f32, f32)> = Vec::with_capacity(chunk.len());
+            let mut row_h = 0.0f32;
+            for &c in chunk {
+                let (w, h) = self.measure_node(c, cell_w, content.h);
+                row_h = row_h.max(h);
+                measured.push((w, h));
+            }
+            for (col, &c) in chunk.iter().enumerate() {
+                let x = content.x + col as f32 * (cell_w + gap);
+                let cp = &self.nodes[c].el.props;
+                let h = if cross == Align::Stretch
+                    && cp.height.is_none()
+                    && (stretch_height(&self.nodes[c].el.kind) || cp.fill)
+                {
+                    row_h
+                } else {
+                    measured[col].1.min(row_h)
+                };
+                let cy = match cross {
+                    Align::Start | Align::Stretch => y,
+                    Align::Center => y + (row_h - h) * 0.5,
+                    Align::End => y + (row_h - h),
+                };
+                self.arrange_node(c, Rect::new(x, cy, cell_w, h), clip);
+            }
+            y += row_h + gap;
+        }
+    }
+
+    fn arrange_wrap(&mut self, idx: usize, content: Rect, clip: Option<Rect>) {
+        let p = &self.nodes[idx].el.props;
+        let gap = p.spacing.unwrap_or(8.0);
+        let cross = p.align.unwrap_or(Align::Center);
+        let main = p.main_align.unwrap_or(Align::Start);
+        let kids = self.nodes[idx].children.clone();
+        if kids.is_empty() {
+            return;
+        }
+        let mut lines: Vec<(Vec<(usize, f32, f32)>, f32, f32)> = Vec::new();
+        let mut cur: Vec<(usize, f32, f32)> = Vec::new();
+        let mut line_w = 0.0f32;
+        let mut line_h = 0.0f32;
+        for c in kids {
+            let (w, h) = self.measure_node(c, content.w, content.h);
+            let w = w.min(content.w);
+            if !cur.is_empty() && line_w + gap + w > content.w + 0.01 {
+                lines.push((std::mem::take(&mut cur), line_w, line_h));
+                line_w = w;
+                line_h = h;
+                cur.push((c, w, h));
+            } else {
+                if !cur.is_empty() {
+                    line_w += gap;
+                }
+                line_w += w;
+                line_h = line_h.max(h);
+                cur.push((c, w, h));
+            }
+        }
+        if !cur.is_empty() {
+            lines.push((cur, line_w, line_h));
+        }
+        let mut y = content.y;
+        for (items, lw, lh) in lines {
+            let mut x = match main {
+                Align::Start | Align::Stretch => content.x,
+                Align::Center => content.x + (content.w - lw) * 0.5,
+                Align::End => content.x + (content.w - lw),
+            };
+            for (c, w, h) in items {
+                let cy = match cross {
+                    Align::Start | Align::Stretch => y,
+                    Align::Center => y + (lh - h) * 0.5,
+                    Align::End => y + (lh - h),
+                };
+                self.arrange_node(c, Rect::new(x, cy, w, h), clip);
+                x += w + gap;
+            }
+            y += lh + gap;
         }
     }
 
@@ -1246,8 +1595,23 @@ impl<'a> Layout<'a> {
             let el = &self.nodes[c].el;
             let cp = &el.props;
             let (mut w, h) = self.measure_node(c, content.w, content.h);
-            if cross == Align::Stretch && cp.width.is_none() && stretch_width(&el.kind) {
-                w = content.w;
+            let should_expand = cp.width.is_none()
+                && match cross {
+                    Align::Stretch => stretch_width(&el.kind) || cp.fill,
+                    Align::Start | Align::Center | Align::End => {
+                        cp.fill
+                            || matches!(
+                                el.kind,
+                                ElementKind::Divider(_)
+                                    | ElementKind::Grid { .. }
+                                    | ElementKind::Wrap
+                                    | ElementKind::ListRow { .. }
+                            )
+                            || self.has_horizontal_flex(c)
+                    }
+                };
+            if should_expand {
+                w = clamp_flex(cp.min_width, cp.max_width, content.w);
             }
             let flex = cp.flex.max(0.0);
             sum_h += h;
@@ -1295,6 +1659,8 @@ fn overlay_place(kind: &OverlayKind, anchor: Rect, size: (f32, f32), viewport: (
     let clamp_x = |x: f32| x.max(MARGIN).min((vw - w - MARGIN).max(MARGIN));
     let clamp_y = |y: f32| y.max(MARGIN).min((vh - h - MARGIN).max(MARGIN));
     match kind {
+        // Full-screen cover occupies the entire viewport above all chrome.
+        OverlayKind::FullScreenCover { .. } => Rect::new(0.0, 0.0, vw, vh),
         // Sheets and alerts are centered in the viewport (the scrim covers the whole viewport).
         OverlayKind::Sheet { .. } | OverlayKind::Alert { .. } => Rect::new(
             ((vw - w) * 0.5).max(0.0),
@@ -1365,13 +1731,18 @@ fn overlay_place(kind: &OverlayKind, anchor: Rect, size: (f32, f32), viewport: (
             y = clamp_y(y);
             Rect::new(x, y, w, h)
         }
-        OverlayKind::Menu { .. } => {
+        OverlayKind::Menu { align, .. } => {
             const GAP: f32 = 4.0;
+            let raw_x = match align {
+                Align::Start | Align::Stretch => anchor.x,
+                Align::Center => anchor.x + (anchor.w - w) * 0.5,
+                Align::End => anchor.right() - w,
+            };
             let mut y = anchor.bottom() + GAP;
             if y + h > vh - MARGIN && anchor.y - GAP - h >= MARGIN {
                 y = anchor.y - GAP - h;
             }
-            Rect::new(clamp_x(anchor.x), clamp_y(y), w, h)
+            Rect::new(clamp_x(raw_x), clamp_y(y), w, h)
         }
     }
 }
@@ -1692,6 +2063,8 @@ pub(crate) fn compute(
     let root_is_box = matches!(
         root.el.kind,
         ElementKind::Stack(_)
+            | ElementKind::Grid { .. }
+            | ElementKind::Wrap
             | ElementKind::Panel(_)
             | ElementKind::Card { .. }
             | ElementKind::Scroll
@@ -1724,6 +2097,7 @@ pub(crate) fn compute(
         let max_w = (w - inset * 2.0).max(0.0);
         let max_h = (h - inset * 2.0).max(0.0);
         let size = match &ov.kind {
+            OverlayKind::FullScreenCover { .. } => (w, h),
             OverlayKind::Menu { items, .. } => (
                 menu_panel_width(measure, items).min(max_w),
                 menu_panel_height(items).min(max_h),

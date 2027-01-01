@@ -178,18 +178,14 @@ impl App for DemoApp {
             self.flash.set(None);
             cx.toast_with(flash.message, ToastOptions::new().kind(flash.kind));
         }
-        // ② 外观单一数据源：theme（设置页 segmented / 材质页开关）→ 全局明暗。
-        //    用 cx.set_dark 后 cx.dark() 立即反映，后续页面构建直接读到新外观。
+        // ② 外观单一数据源：theme（设置页 segmented / 材质页开关）→ 根节点 `.preferred_color_scheme` 声明式同步。
         let want_dark = self.theme.get() == 1;
-        if cx.dark() != want_dark {
-            cx.set_dark(want_dark);
-        }
         // ③ 页面分发 + 标准窗口外壳：
         //    window_shell(侧栏描述, detail) = 贴左缘通高的浓玻璃侧栏（交通灯 + 切换胶囊 + 导航；footer 可选声明）
         //    右侧 detail = 四个页面之一；.sheet / .alert / .action_sheet 挂在 shell 根节点上。
         let detail = pages::page(self, cx);
         let root = window_shell(pages::sidebar_spec(self), detail);
-        pages::with_overlays(root, self, cx.dark())
+        pages::with_overlays(root, self, want_dark).preferred_color_scheme(Some(want_dark))
     }
 
     fn backdrop(&mut self, cx: &mut Cx) -> Option<Element> {

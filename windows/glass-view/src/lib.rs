@@ -35,13 +35,16 @@ pub use shell::{
 };
 
 pub use element::{
-    area_chart, badge, bar_chart, button, card, checkbox, disclosure, divider, donut_chart,
-    for_each, gauge, glass_panel, hstack, icon, icon_button, if_else, optional, picker, progress,
-    progress_ring, radio_group, rectangle, scroll_view, search_field, secure_field, segmented,
-    slider, slider_range, sparkline, spacer, stepper, text, text_editor, text_field, top_bar,
-    toggle, vstack, zstack, ActionSheetOptions, AlertButton, AlertButtonStyle, AlertOptions,
-    DragPhase, Element, KeyEvent, MenuItem, PopoverPlacement, SpringSpec, TextAlign,
+    area_chart, badge, bar_chart, button, card, checkbox, color_picker, date_picker, disclosure,
+    divider, donut_chart, for_each, gauge, glass_panel, gregorian_days_in_month,
+    gregorian_first_day_weekday, grid, heatmap_chart, hstack, icon, icon_button, if_else,
+    list_row, optional, picker, progress, progress_ring, radio_group, rectangle, scatter_chart,
+    scroll_view, search_field, secure_field, segmented, selectable_list, slider, slider_range,
+    sparkline, spacer, stepper, table, text, text_editor, text_field, top_bar, toggle, tree_view,
+    vstack, wrap, zstack, ActionSheetOptions, AlertButton, AlertButtonStyle, AlertOptions,
+    DragPhase, Element, KeyEvent, MenuItem, PopoverPlacement, SpringSpec, TextAlign, TreeNode,
 };
+pub use render::chart_palette;
 pub use layout::{
     layout_elements, Align, ApproxTextMeasure, ElementLayout, EngineTextMeasure, FakeTextMeasure,
     Measured, TextMeasure, TextRequest,
@@ -57,17 +60,20 @@ pub use state::{AppCx, Binding, State};
 pub use glass_core::{ColorF, GlassSurfaceRole, IconScale, Rect, TypeScale};
 pub use glass_ui::{FontWeight, GlassButtonStyle, Icon};
 
-/// Convenience imports: `use glass_view::prelude::*;`.
+/// Convenience imports for declarative application code: `use glass_view::prelude::*;`.
+///
+/// Intentionally excludes low-level layout geometry (`Rect`, `shell_*_rect`), test measurers
+/// (`FakeTextMeasure`), and host runtime internals (`Runtime`, `RuntimeOptions`), which remain
+/// available under `glass_view::{layout, runtime, shell}` for tests and custom hosts.
 pub mod prelude {
     pub use crate::element::*;
-    pub use crate::shell::*;
-    pub use crate::layout::{
-        Align, ApproxTextMeasure, FakeTextMeasure, Measured, TextMeasure, TextRequest,
+    pub use crate::render::chart_palette;
+    pub use crate::shell::{
+        window_shell, SidebarItem, SidebarSpec, SHELL_HEADER_HEIGHT_DP, SIDEBAR_WIDTH_DP,
     };
-    pub use crate::runtime::{
-        ActionCx, App, Cx, Runtime, RuntimeOptions, ToastKind, ToastOptions, WindowAction,
-    };
+    pub use crate::layout::Align;
+    pub use crate::runtime::{ActionCx, App, Cx, ToastKind, ToastOptions, WindowAction};
     pub use crate::state::{AppCx, Binding, State};
-    pub use glass_core::{ColorF, GlassSurfaceRole, IconScale, Rect, TypeScale};
+    pub use glass_core::{ColorF, GlassSurfaceRole, IconScale, TypeScale};
     pub use glass_ui::{FontWeight, GlassButtonStyle, Icon};
 }

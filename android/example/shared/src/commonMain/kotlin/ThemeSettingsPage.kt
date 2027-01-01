@@ -3,6 +3,7 @@
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,8 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import component.AccentColorPreferenceRow
 import top.yukonga.glassui.kmp.basic.Text
-import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
-import top.yukonga.glassui.kmp.glass.GlassAlert
 import top.yukonga.glassui.kmp.glass.GlassDivider
 import top.yukonga.glassui.kmp.glass.GlassFormSection
 import top.yukonga.glassui.kmp.glass.GlassIconButton
@@ -57,7 +56,7 @@ import top.yukonga.glassui.kmp.glass.GlassToggle
 import top.yukonga.glassui.kmp.glass.GlassIconSize
 import top.yukonga.glassui.kmp.glass.GlassTopBar
 import top.yukonga.glassui.kmp.glass.GlassType
-import top.yukonga.glassui.kmp.glass.LocalGlassChromeBackdrop
+import top.yukonga.glassui.kmp.glass.glassAlert
 import top.yukonga.glassui.kmp.glass.isGlassDarkTheme
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
@@ -92,7 +91,6 @@ fun ThemeSettingsPage(padding: PaddingValues) {
     val navigator = LocalNavigator.current
     val onPredictiveBackChange = LocalOnPredictiveBackChange.current
 
-    val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
     var showScaleAlert by remember { mutableStateOf(false) }
     var scaleDraft by remember { mutableStateOf("") }
@@ -112,12 +110,29 @@ fun ThemeSettingsPage(padding: PaddingValues) {
     }
 
     GlassScene(
-        backdrop = backdrop,
         modifier = Modifier.fillMaxSize().background(pageBg),
         pageContent = {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .glassAlert(
+                        visible = showScaleAlert,
+                        title = "全局缩放",
+                        message = "输入 80–110 之间的缩放百分比",
+                        confirmText = "确定",
+                        cancelText = "取消",
+                        inputValue = scaleDraft,
+                        onInputValueChange = { scaleDraft = it.filter(Char::isDigit).take(3) },
+                        inputPlaceholder = "100",
+                        onConfirm = {
+                            scaleDraft.toIntOrNull()?.let { pct ->
+                                val next = normalizeDensityScale(pct / 100f)
+                                updateAppState { s -> s.copy(densityScale = next) }
+                            }
+                        },
+                        onDismissRequest = { showScaleAlert = false },
+                    ),
                 contentPadding = PaddingValues(
                     top = padding.calculateTopPadding() + 64.dp,
                     bottom = padding.calculateBottomPadding() + 28.dp,
@@ -283,7 +298,6 @@ fun ThemeSettingsPage(padding: PaddingValues) {
                                     options = PagerGestureModeOptions,
                                     selectedIndex = appState.pagerInterceptionMode.coerceIn(0, PagerGestureModeOptions.lastIndex),
                                     onSelect = { updateAppState { s -> s.copy(pagerInterceptionMode = it) } },
-                                    backdrop = backdrop,
                                     ink = ink,
                                 )
                             }
@@ -300,7 +314,6 @@ fun ThemeSettingsPage(padding: PaddingValues) {
                                 options = NavTransitionStyleOptions,
                                 selectedIndex = appState.navTransitionStyle.coerceIn(0, NavTransitionStyleOptions.lastIndex),
                                 onSelect = { updateAppState { s -> s.copy(navTransitionStyle = it) } },
-                                backdrop = backdrop,
                                 ink = ink,
                             )
                             GlassDivider()
@@ -347,7 +360,6 @@ fun ThemeSettingsPage(padding: PaddingValues) {
             GlassTopBar(
                 title = "主题设置",
                 modifier = Modifier.align(Alignment.TopCenter),
-                backdrop = backdrop,
                 blurRadius = 22f,
                 showDivider = scrolled,
                 applyDefaultInsets = false,
@@ -358,25 +370,6 @@ fun ThemeSettingsPage(padding: PaddingValues) {
                     bottom = 8.dp,
                 ),
                 onBack = { navigator.pop() },
-            )
-
-            GlassAlert(
-                visible = showScaleAlert,
-                title = "全局缩放",
-                message = "输入 80–110 之间的缩放百分比",
-                confirmText = "确定",
-                cancelText = "取消",
-                inputValue = scaleDraft,
-                onInputValueChange = { scaleDraft = it.filter(Char::isDigit).take(3) },
-                inputPlaceholder = "100",
-                onConfirm = {
-                    scaleDraft.toIntOrNull()?.let { pct ->
-                        val next = normalizeDensityScale(pct / 100f)
-                        updateAppState { s -> s.copy(densityScale = next) }
-                    }
-                },
-                onDismissRequest = { showScaleAlert = false },
-                backdrop = backdrop,
             )
         },
     )
@@ -412,7 +405,6 @@ private fun PickerSettingRow(
     options: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    backdrop: top.yukonga.glassui.kmp.blur.Backdrop?,
     ink: Color,
 ) {
     Row(
@@ -425,7 +417,6 @@ private fun PickerSettingRow(
             options = options,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
-            backdrop = backdrop,
         )
     }
 }
@@ -443,7 +434,11 @@ private fun ThemeModePreview(
     Column(
         modifier = modifier
             .clip(LiquidSquircleShape(22.dp))
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
             .semantics(mergeDescendants = true) {
                 role = Role.RadioButton
                 selected = isSelected

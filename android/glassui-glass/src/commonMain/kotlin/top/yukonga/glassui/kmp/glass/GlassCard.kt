@@ -3,7 +3,6 @@
 
 package top.yukonga.glassui.kmp.glass
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -29,10 +28,12 @@ import top.yukonga.glassui.kmp.basic.CardColors
 import top.yukonga.glassui.kmp.basic.CardDefaults
 import top.yukonga.glassui.kmp.interfaces.HoldDownObserver
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
+import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.squircle.squircleBorder
 import top.yukonga.glassui.kmp.squircle.squircleSurface
 import top.yukonga.glassui.kmp.theme.GlassTheme
 import top.yukonga.glassui.kmp.theme.LocalContentColor
+import top.yukonga.glassui.kmp.utils.GlassIndication
 import top.yukonga.glassui.kmp.utils.PressFeedbackType
 import top.yukonga.glassui.kmp.utils.SinkFeedback
 import top.yukonga.glassui.kmp.utils.TiltFeedback
@@ -136,7 +137,19 @@ fun GlassCard(
         }
     }
     val usedInteractionSource = if (pressFeedback != null) interactionSource else null
-    val indicationToUse = if (showIndication) LocalIndication.current else null
+    val isDark = isGlassDarkTheme()
+    val cardPressColor = LiquidGlassTokens.pressVeil(isDark)
+    val indicationToUse = if (showIndication) {
+        remember(cardPressColor, cornerRadius) {
+            GlassIndication(
+                color = cardPressColor.copy(alpha = 1f),
+                pressAlpha = cardPressColor.alpha,
+                shape = LiquidSquircleShape(cornerRadius),
+            )
+        }
+    } else {
+        null
+    }
     val clickableModifier = remember(isClickable, hasLongPress, interactionSource, indicationToUse) {
         if (isClickable && interactionSource != null) {
             Modifier.combinedClickable(

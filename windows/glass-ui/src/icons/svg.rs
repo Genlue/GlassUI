@@ -500,7 +500,7 @@ mod tests {
     fn test_factory() -> windows::Win32::Graphics::Direct2D::ID2D1Factory1 {
         use windows::core::Interface;
         use windows::Win32::Graphics::Direct2D::{
-            ID2D1Factory, ID2D1Factory1, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+            ID2D1Factory, D2D1_FACTORY_TYPE_SINGLE_THREADED,
         };
         unsafe {
             let f: ID2D1Factory =

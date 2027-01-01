@@ -5,6 +5,7 @@
 use std::cell::{Cell, RefCell};
 
 use glass_view::prelude::*;
+use glass_view::{Rect};
 use glass_view::runtime::Runtime;
 use glass_view::layout::layout_elements;
 

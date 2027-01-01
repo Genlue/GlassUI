@@ -343,7 +343,7 @@ impl Default for ThemeConfig {
             top_blur_strength: 1.0,
             top_blur_veil_alpha: 0.5,
             top_blur_tint_light: 0xF2F2F7,
-            top_blur_tint_dark: 0x525255,
+            top_blur_tint_dark: 0x1E1E22,
             cursor_light_enabled: false,
             appears_active: true,
         }

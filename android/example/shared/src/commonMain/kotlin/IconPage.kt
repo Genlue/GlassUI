@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,8 +59,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.glassui.kmp.basic.Text
-import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
-import top.yukonga.glassui.kmp.glass.GlassAlert
 import top.yukonga.glassui.kmp.glass.GlassDivider
 import top.yukonga.glassui.kmp.glass.GlassFormSection
 import top.yukonga.glassui.kmp.glass.GlassIconButton
@@ -73,7 +72,7 @@ import top.yukonga.glassui.kmp.glass.GlassSymbols
 import top.yukonga.glassui.kmp.glass.GlassIconSize
 import top.yukonga.glassui.kmp.glass.GlassTopBar
 import top.yukonga.glassui.kmp.glass.GlassType
-import top.yukonga.glassui.kmp.glass.LocalGlassChromeBackdrop
+import top.yukonga.glassui.kmp.glass.glassAlert
 import top.yukonga.glassui.kmp.glass.isGlassDarkTheme
 import top.yukonga.glassui.kmp.icon.GlassIcons
 import top.yukonga.glassui.kmp.icon.symbol.Close1
@@ -147,7 +146,6 @@ fun IconsPage(padding: PaddingValues) {
     val muted = LiquidGlassTokens.secondaryInk(isDark)
 
     val appState = LocalAppState.current
-    val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
     val gridColumns = remember { Ref<Int>().apply { value = 4 } }
     val scope = rememberCoroutineScope()
@@ -194,10 +192,79 @@ fun IconsPage(padding: PaddingValues) {
     val searchResultPadding = pageBottomPadding(padding)
 
     GlassScene(
-        backdrop = backdrop,
         modifier = Modifier.fillMaxSize().background(pageBg),
         pageContent = {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .glassAlert(
+                        visible = showWeightAlert && selectedSymbol != null,
+                        title = selectedSymbol?.name.orEmpty(),
+                        confirmText = "关闭",
+                        cancelText = "复制",
+                        onConfirm = { showWeightAlert = false },
+                        onCancel = {
+                            selectedSymbol?.name?.let(copyIconName)
+                            showWeightAlert = false
+                        },
+                        onDismissRequest = { showWeightAlert = false },
+                    ) {
+                        if (selectedSymbol != null) {
+                            var dialogWeight by remember(safeIconIndex, showWeightAlert) { mutableFloatStateOf(symbolWeight) }
+                            val dialogFraction = ((dialogWeight - SymbolWeights.Min) / (SymbolWeights.Max - SymbolWeights.Min)).coerceIn(0f, 1f)
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Symbol(
+                                    symbol = selectedSymbol,
+                                    contentDescription = selectedSymbol.name,
+                                    weight = { dialogWeight },
+                                    tint = { if (selectedSymbol.defaultColor != Color.Unspecified) Color.Unspecified else ink },
+                                    modifier = Modifier.size(56.dp),
+                                )
+                                Text(
+                                    text = "字重 ${dialogWeight.roundToInt()}",
+                                    fontSize = 12.sp,
+                                    color = muted,
+                                )
+                                GlassSlider(
+                                    value = dialogFraction,
+                                    onValueChange = { f ->
+                                        dialogWeight = SymbolWeights.Min + f * (SymbolWeights.Max - SymbolWeights.Min)
+                                    },
+                                )
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    SymbolPresetWeights.forEach { (label, preset) ->
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(IconCellShape)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClick = { dialogWeight = preset },
+                                                )
+                                                .padding(vertical = 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Symbol(
+                                                symbol = selectedSymbol,
+                                                contentDescription = "${selectedSymbol.name} ($label)",
+                                                weight = preset,
+                                                tint = if (selectedSymbol.defaultColor != Color.Unspecified) Color.Unspecified else ink,
+                                                modifier = Modifier.size(24.dp),
+                                            )
+                                            Text(label, fontSize = 11.sp, color = muted, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+            ) {
                 val columns = remember(maxWidth) { ((maxWidth - 48.dp) / 80.dp).toInt().coerceIn(3, 8) }
                 gridColumns.value = columns
                 val sectionRows = remember(columns) { VariableSymbolCatalog.sectionRowsFor(columns) }
@@ -263,6 +330,8 @@ fun IconsPage(padding: PaddingValues) {
                                                             .weight(1f)
                                                             .clip(IconCellShape)
                                                             .combinedClickable(
+                                                                interactionSource = remember { MutableInteractionSource() },
+                                                                indication = null,
                                                                 onClick = {
                                                                     selectedIconIndex = iconIndex
                                                                     showWeightAlert = true
@@ -312,7 +381,6 @@ fun IconsPage(padding: PaddingValues) {
             GlassTopBar(
                 title = "图标",
                 modifier = Modifier.align(Alignment.TopCenter),
-                backdrop = backdrop,
                 blurRadius = 22f,
                 showDivider = scrolled,
                 titleAlpha = { if (scrolledPastTitle) 1f else 0f },
@@ -324,10 +392,8 @@ fun IconsPage(padding: PaddingValues) {
                     bottom = 8.dp,
                 ),
                 trailing = {
-                    val chromeBackdrop = LocalGlassChromeBackdrop.current ?: backdrop
                     GlassIconButton(
                         onClick = { searchExpanded = true },
-                        backdrop = chromeBackdrop,
                         contentDescription = "搜索图标",
                         size = GlassIconSize.TouchTarget,
                     ) {
@@ -351,71 +417,6 @@ fun IconsPage(padding: PaddingValues) {
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     Text(toastMessage.orEmpty(), fontSize = 13.sp, color = Color.White)
-                }
-            }
-
-            GlassAlert(
-                visible = showWeightAlert && selectedSymbol != null,
-                title = selectedSymbol?.name.orEmpty(),
-                confirmText = "关闭",
-                cancelText = "复制",
-                onConfirm = { showWeightAlert = false },
-                onCancel = {
-                    selectedSymbol?.name?.let(copyIconName)
-                    showWeightAlert = false
-                },
-                onDismissRequest = { showWeightAlert = false },
-                backdrop = backdrop,
-            ) {
-                if (selectedSymbol != null) {
-                    var dialogWeight by remember(safeIconIndex, showWeightAlert) { mutableFloatStateOf(symbolWeight) }
-                    val dialogFraction = ((dialogWeight - SymbolWeights.Min) / (SymbolWeights.Max - SymbolWeights.Min)).coerceIn(0f, 1f)
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Symbol(
-                            symbol = selectedSymbol,
-                            contentDescription = selectedSymbol.name,
-                            weight = { dialogWeight },
-                            tint = { if (selectedSymbol.defaultColor != Color.Unspecified) Color.Unspecified else ink },
-                            modifier = Modifier.size(56.dp),
-                        )
-                        Text(
-                            text = "字重 ${dialogWeight.roundToInt()}",
-                            fontSize = 12.sp,
-                            color = muted,
-                        )
-                        GlassSlider(
-                            value = dialogFraction,
-                            onValueChange = { f ->
-                                dialogWeight = SymbolWeights.Min + f * (SymbolWeights.Max - SymbolWeights.Min)
-                            },
-                        )
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            SymbolPresetWeights.forEach { (label, preset) ->
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(IconCellShape)
-                                        .clickable { dialogWeight = preset }
-                                        .padding(vertical = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Symbol(
-                                        symbol = selectedSymbol,
-                                        contentDescription = "${selectedSymbol.name} ($label)",
-                                        weight = preset,
-                                        tint = if (selectedSymbol.defaultColor != Color.Unspecified) Color.Unspecified else ink,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                    Text(label, fontSize = 11.sp, color = muted, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
                 }
             }
 

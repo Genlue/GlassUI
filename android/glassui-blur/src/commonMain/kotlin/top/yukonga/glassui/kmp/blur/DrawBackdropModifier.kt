@@ -34,7 +34,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
@@ -265,7 +264,7 @@ private class BackdropPipelineElement(
         val pipelineChanged = oldPipeline != pipeline
         val effectsChanged = oldPipeline == null || !oldPipeline.hasSameBackdropEffects(pipeline)
         val blendChanged = node.contentBlendMode != contentBlendMode
-        node.backdrop = backdrop
+        node.updateBackdrop(backdrop)
         if (pipelineChanged) {
             node.updatePipeline(pipeline)
         }
@@ -347,7 +346,7 @@ private class DrawBackdropElement(
 
     override fun update(node: DrawBackdropNode) {
         val enabledChanged = node.enabled != enabled
-        node.backdrop = backdrop
+        node.updateBackdrop(backdrop)
         node.updateDrawing(shape, onDrawFront)
         node.effects = effects
         node.layerBlock = layerBlock
@@ -444,8 +443,11 @@ private class DrawBackdropNode(
             backdropAncestorsDirty = false
             backdropAncestors?.clear()
             traverseAncestors(LayerBackdropNode.Key) { ancestor ->
-                val captures = backdropAncestors ?: ArrayList<GraphicsLayer>().also { backdropAncestors = it }
-                captures.add((ancestor as LayerBackdropNode).graphicsLayer)
+                val node = ancestor as LayerBackdropNode
+                if (!node.isDetaching && node.isAttached) {
+                    val captures = backdropAncestors ?: ArrayList<GraphicsLayer>().also { backdropAncestors = it }
+                    captures.add(node.graphicsLayer)
+                }
                 true
             }
         }
@@ -803,8 +805,31 @@ private class DrawBackdropNode(
     }
 
     private var layoutCoordinates: LayoutCoordinates? = null
-    private var lastPositionInWindow: Offset = Offset.Unspecified
+    private var lastScreenPosition: Offset = Offset.Unspecified
     private var drawVersion by mutableIntStateOf(0)
+    private var isDrawing = false
+    private var unregisterBackdropListener: (() -> Unit)? = null
+
+    private fun attachBackdropListener() {
+        unregisterBackdropListener?.invoke()
+        unregisterBackdropListener = backdrop.registerInvalidationListener { geometryChanged ->
+            if (!isAttached || !enabled || isDrawing) return@registerInvalidationListener
+            if ((backdrop as? LayerBackdrop)?.isCurrentlyRecording() == true) return@registerInvalidationListener
+            if (geometryChanged) {
+                requestDraw()
+            } else {
+                invalidateDraw()
+            }
+        }
+    }
+
+    fun updateBackdrop(newBackdrop: Backdrop) {
+        if (backdrop === newBackdrop) return
+        backdrop = newBackdrop
+        if (isAttached) {
+            attachBackdropListener()
+        }
+    }
 
     fun requestDraw() {
         Snapshot.withoutReadObservation { drawVersion++ }
@@ -1104,11 +1129,7 @@ private class DrawBackdropNode(
         if (!effectScope.progressiveRampActive || effectScope.progressivePreEffect != null || layerBlock != null) return
         val layerCoords = backdrop.backdropCoordinates ?: return
         val coords = layoutCoordinates?.takeIf { it.isAttached } ?: return
-        val pos = try {
-            layerCoords.localPositionOf(coords)
-        } catch (_: Exception) {
-            return
-        }
+        val pos = resolveBackdropPosition(layerCoords, coords) ?: return
         val layerW = layerCoords.size.width.toFloat()
         val layerH = layerCoords.size.height.toFloat()
         val availL = pos.x.fastCoerceAtLeast(0f)
@@ -1133,11 +1154,7 @@ private class DrawBackdropNode(
         val layerCoords = if (layerBlock == null) backdrop.backdropCoordinates else null
         val coords = layoutCoordinates?.takeIf { it.isAttached }
         val pos = if (layerCoords != null && coords != null) {
-            try {
-                layerCoords.localPositionOf(coords)
-            } catch (_: Exception) {
-                null
-            }
+            resolveBackdropPosition(layerCoords, coords)
         } else {
             null
         }
@@ -1195,21 +1212,26 @@ private class DrawBackdropNode(
         }
         releaseTiledSurfaceLayer()
 
-        drawSurface()
-        if (contentBlendMode == BlendMode.SrcOver) {
-            drawContent()
-        } else {
-            val w = size.width
-            val h = size.height
-            val bounds = contentBoundsRect?.takeIf { it.right == w && it.bottom == h } ?: Rect(0f, 0f, w, h).also { contentBoundsRect = it }
-            contentPaint.blendMode = contentBlendMode
-            val canvas = drawContext.canvas
-            canvas.saveLayer(bounds, contentPaint)
-            drawContent()
-            canvas.restore()
-        }
+        isDrawing = true
+        try {
+            drawSurface()
+            if (contentBlendMode == BlendMode.SrcOver) {
+                drawContent()
+            } else {
+                val w = size.width
+                val h = size.height
+                val bounds = contentBoundsRect?.takeIf { it.right == w && it.bottom == h } ?: Rect(0f, 0f, w, h).also { contentBoundsRect = it }
+                contentPaint.blendMode = contentBlendMode
+                val canvas = drawContext.canvas
+                canvas.saveLayer(bounds, contentPaint)
+                drawContent()
+                canvas.restore()
+            }
 
-        onDrawFront?.invoke(this)
+            onDrawFront?.invoke(this)
+        } finally {
+            isDrawing = false
+        }
     }
 
     private fun DrawScope.drawSurface() {
@@ -1311,15 +1333,15 @@ private class DrawBackdropNode(
         if (coordinates.isAttached) {
             layoutCoordinates = coordinates
             if (backdrop.isCoordinatesDependent) {
-                val pos = coordinates.positionInWindow()
-                if (pos != lastPositionInWindow) {
-                    lastPositionInWindow = pos
+                val pos = coordinates.safeScreenPosition()
+                if (pos != lastScreenPosition) {
+                    lastScreenPosition = pos
                     if (enabled) {
                         requestDraw()
                     }
                 }
             } else {
-                lastPositionInWindow = Offset.Unspecified
+                lastScreenPosition = Offset.Unspecified
             }
         }
     }
@@ -1532,14 +1554,10 @@ private class DrawBackdropNode(
         var padB = progBasePadBottom
         if (pre == null && layerBlock == null) {
             Snapshot.withoutReadObservation {
-                val layerCoords = (backdrop as? LayerBackdrop)?.layerCoordinates?.takeIf { it.isAttached }
+                val layerCoords = backdrop.backdropCoordinates
                 val coords = layoutCoordinates?.takeIf { it.isAttached }
                 if (layerCoords != null && coords != null) {
-                    val pos = try {
-                        layerCoords.localPositionOf(coords)
-                    } catch (_: Exception) {
-                        null
-                    }
+                    val pos = resolveBackdropPosition(layerCoords, coords)
                     if (pos != null) {
                         val layerW = layerCoords.size.width.toFloat()
                         val layerH = layerCoords.size.height.toFloat()
@@ -1674,6 +1692,7 @@ private class DrawBackdropNode(
 
     override fun onAttach() {
         backdropAncestorsDirty = true
+        attachBackdropListener()
         if (enabled) observeEffects()
     }
 
@@ -1801,11 +1820,13 @@ private class DrawBackdropNode(
     }
 
     override fun onDetach() {
+        unregisterBackdropListener?.invoke()
+        unregisterBackdropListener = null
         backdropAncestors?.clear()
         stopObservingLifecycle()
         releaseGraphicsLayers()
         layoutCoordinates = null
-        lastPositionInWindow = Offset.Unspecified
+        lastScreenPosition = Offset.Unspecified
         providedShaderCache = null
     }
 }

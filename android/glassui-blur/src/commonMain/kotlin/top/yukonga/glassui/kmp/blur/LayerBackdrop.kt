@@ -14,18 +14,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Density
 import top.yukonga.glassui.kmp.blur.internal.InverseLayerScope
 import top.yukonga.glassui.kmp.blur.internal.activeBackdropRecordings
 import top.yukonga.glassui.kmp.material.internal.InternalGraphicsResourceApi
 import top.yukonga.glassui.kmp.material.internal.rememberGraphicsResourceGeneration
+import kotlin.math.abs
 
 /**
  * Creates and remembers a [LayerBackdrop] over [graphicsLayer].
@@ -80,7 +81,23 @@ class LayerBackdrop internal constructor(
         internal set
 
     private var inverseLayerScope: InverseLayerScope? = null
+    private var inverseMatrix: Matrix? = null
     private var reportedSelfSampling = false
+    private val invalidationListeners = mutableListOf<(Boolean) -> Unit>()
+
+    override fun registerInvalidationListener(listener: (geometryChanged: Boolean) -> Unit): () -> Unit {
+        invalidationListeners.add(listener)
+        return { invalidationListeners.remove(listener) }
+    }
+
+    internal fun notifyInvalidation(geometryChanged: Boolean) {
+        if (invalidationListeners.isEmpty()) return
+        for (i in invalidationListeners.lastIndex downTo 0) {
+            if (i < invalidationListeners.size) {
+                invalidationListeners[i].invoke(geometryChanged)
+            }
+        }
+    }
 
     /** Returns true while this backdrop's layer is actively being recorded (self-sampling hazard). */
     fun isCurrentlyRecording(): Boolean = isRecording()
@@ -108,37 +125,45 @@ class LayerBackdrop internal constructor(
         layerBlock: (GraphicsLayerScope.() -> Unit)?,
         downscaleFactor: Float,
     ) {
-        val coordinates = coordinates ?: return
-        val layerCoordinates = layerCoordinates ?: return
+        val coordinates = coordinates?.takeIf { it.isAttached } ?: return
+        val layerCoordinates = layerCoordinates?.takeIf { it.isAttached } ?: return
         if (shouldSkipSampling(density as? BackdropEffectScopeImpl)) return
 
-        val offset = try {
-            layerCoordinates.localPositionOf(coordinates)
-        } catch (_: Exception) {
-            coordinates.positionInWindow() - layerCoordinates.positionInWindow()
-        }
-
+        val rel = resolveBackdropTransform(layerCoordinates, coordinates) ?: return
+        val offset = rel.origin
         val consumerSize = (density as? BackdropEffectScope)?.size ?: size
 
+        offsetResidualX = 0f
+        offsetResidualY = 0f
+
         withTransform({
-            if (layerBlock != null) {
-                with(obtainInverseLayerScope()) { inverseTransform(density, consumerSize, layerBlock) }
-            }
             if (downscaleFactor > 1f) {
                 val inv = 1f / downscaleFactor
-                val scaledX = offset.x * inv
-                val scaledY = offset.y * inv
-                // Keep moving surfaces continuous. Snapping this origin and compensating only
-                // after filtering changes the sampled pixels abruptly at each grid boundary.
-                offsetResidualX = 0f
-                offsetResidualY = 0f
-                translate(-scaledX, -scaledY)
                 scale(inv, inv, Offset.Zero)
-            } else {
-                offsetResidualX = 0f
-                offsetResidualY = 0f
-                translate(-offset.x, -offset.y)
             }
+            if (!rel.isIdentityLinear) {
+                if (rel.isAxisAligned) {
+                    val sx = rel.basisX.x
+                    val sy = rel.basisY.y
+                    if (abs(sx) > 1e-4f && abs(sy) > 1e-4f) {
+                        scale(1f / sx, 1f / sy, Offset.Zero)
+                    }
+                } else {
+                    val det = rel.basisX.x * rel.basisY.y - rel.basisY.x * rel.basisX.y
+                    if (abs(det) > 1e-4f) {
+                        val invDet = 1f / det
+                        val m = (inverseMatrix ?: Matrix().also { inverseMatrix = it }).apply { reset() }
+                        m[0, 0] = rel.basisY.y * invDet
+                        m[0, 1] = -rel.basisX.y * invDet
+                        m[1, 0] = -rel.basisY.x * invDet
+                        m[1, 1] = rel.basisX.x * invDet
+                        transform(m)
+                    }
+                }
+            } else if (layerBlock != null) {
+                with(obtainInverseLayerScope()) { inverseTransform(density, consumerSize, layerBlock) }
+            }
+            translate(-offset.x, -offset.y)
         }) {
             drawLayer(graphicsLayer)
         }

@@ -74,6 +74,7 @@ import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
 import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.utils.GlassIndication
 
 /**
  * Standard iOS-style list row with press highlight, optional badge icon, trailing value, and chevron.
@@ -197,12 +198,24 @@ private fun GlassTreeNodeRow(
     val isSelected = node.id == selectedId
     val rot by animateFloatAsState(if (isExpanded) 90f else 0f, GlassMotion.disclosure(), label = "treeRot${node.id}")
 
+    val treeRowShape = remember { LiquidSquircleShape(CornerSize(10.dp), LiquidGlassTokens.CornerSmoothing) }
+    val treePressColor = LiquidGlassTokens.pressVeil(isDark)
+    val treeIndication = remember(treePressColor, treeRowShape) {
+        GlassIndication(
+            color = treePressColor.copy(alpha = 1f),
+            pressAlpha = treePressColor.alpha,
+            shape = treeRowShape,
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(LiquidSquircleShape(CornerSize(10.dp), LiquidGlassTokens.CornerSmoothing))
+            .clip(treeRowShape)
             .background(if (isSelected) accent.copy(alpha = if (isDark) 0.24f else 0.14f) else Color.Transparent)
-            .clickable {
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = treeIndication,
+            ) {
                 if (hasChildren) expandedIds[node.id] = !isExpanded
                 onSelect(node)
             }
@@ -316,10 +329,26 @@ fun GlassTable(
             .glassBackgroundFill(shape, LiquidGlassTokens.cardBackground(isDark))
             .border(0.6.dp, LiquidGlassTokens.cardBorder(isDark), shape),
     ) {
+        val headerShape = remember(displayedRows.isEmpty()) {
+            if (displayedRows.isEmpty()) {
+                shape
+            } else {
+                LiquidSquircleShape(
+                    topStart = 18.dp,
+                    topEnd = 18.dp,
+                    bottomEnd = 0.dp,
+                    bottomStart = 0.dp,
+                    smoothing = LiquidGlassTokens.CornerSmoothing,
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
+                .background(
+                    color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f),
+                    shape = headerShape,
+                )
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -328,9 +357,12 @@ fun GlassTable(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
+                        .clip(CircleShape)
                         .toggleable(
                             value = allSelected,
                             role = Role.Checkbox,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
                             onValueChange = { checked ->
                                 updateSelection(if (checked) rows.indices.toSet() else emptySet())
                             },
@@ -365,7 +397,11 @@ fun GlassTable(
                                         else -> "Descending"
                                     }
                                 }
-                                .clickable(role = Role.Button) {
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button,
+                                ) {
                                     if (sortActive) {
                                         ascending = !ascending
                                     } else {
@@ -403,9 +439,31 @@ fun GlassTable(
                 }
             }
         }
-        displayedRows.forEach { rowIndex ->
+        val tablePressColor = LiquidGlassTokens.pressVeil(isDark)
+        displayedRows.forEachIndexed { displayIdx, rowIndex ->
             val row = rows.getOrNull(rowIndex).orEmpty()
             val isRowSelected = rowIndex in selection || rowIndex == selectedRowIndex
+            val isLastRow = displayIdx == displayedRows.lastIndex
+            val rowShape = remember(isLastRow) {
+                if (isLastRow) {
+                    LiquidSquircleShape(
+                        topStart = 0.dp,
+                        topEnd = 0.dp,
+                        bottomEnd = 18.dp,
+                        bottomStart = 18.dp,
+                        smoothing = LiquidGlassTokens.CornerSmoothing,
+                    )
+                } else {
+                    LiquidSquircleShape(0.dp)
+                }
+            }
+            val rowIndication = remember(tablePressColor, rowShape) {
+                GlassIndication(
+                    color = tablePressColor.copy(alpha = 1f),
+                    pressAlpha = tablePressColor.alpha,
+                    shape = rowShape,
+                )
+            }
             val rowBackground by animateColorAsState(
                 targetValue = if (isRowSelected) accent.copy(alpha = if (isDark) 0.22f else 0.12f) else Color.Transparent,
                 animationSpec = GlassMotion.smooth(0.2f),
@@ -415,8 +473,11 @@ fun GlassTable(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(rowBackground)
-                    .clickable {
+                    .background(rowBackground, rowShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = rowIndication,
+                    ) {
                         onRowClick(rowIndex)
                         if (selectable) {
                             updateSelection(if (rowIndex in selection) selection - rowIndex else selection + rowIndex)
@@ -431,9 +492,12 @@ fun GlassTable(
                     Box(
                         modifier = Modifier
                             .size(28.dp)
+                            .clip(CircleShape)
                             .toggleable(
                                 value = checked,
                                 role = Role.Checkbox,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
                                 onValueChange = { next ->
                                     updateSelection(if (next) selection + rowIndex else selection - rowIndex)
                                 },

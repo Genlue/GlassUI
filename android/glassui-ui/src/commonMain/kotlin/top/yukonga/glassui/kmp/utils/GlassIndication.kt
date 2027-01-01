@@ -16,6 +16,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.node.DelegatableNode
@@ -59,7 +62,10 @@ internal fun rememberGlassIndication(
 }
 
 /**
- * GlassUI default [Indication] that draws a rectangular overlay when pressed.
+ * GlassUI default [Indication] that draws a shape-matched overlay when pressed/hovered/focused.
+ *
+ * Pass [shape] to conform the feedback overlay to squircles, capsules, or circles without clipping
+ * press scale or drop shadows on the outer container.
  */
 @Immutable
 class GlassIndication(
@@ -67,8 +73,10 @@ class GlassIndication(
     private val pressAlpha: Float = LIGHT_PRESS_ALPHA_DELTA,
     private val hoverAlpha: Float = LIGHT_HOVER_ALPHA_DELTA,
     private val focusAlpha: Float = LIGHT_FOCUS_ALPHA_DELTA,
+    private val shape: Shape = RectangleShape,
 ) : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = GlassIndicationInstance(interactionSource, color, pressAlpha, hoverAlpha, focusAlpha)
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        GlassIndicationInstance(interactionSource, color, pressAlpha, hoverAlpha, focusAlpha, shape)
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -76,7 +84,8 @@ class GlassIndication(
         return color == other.color &&
             pressAlpha == other.pressAlpha &&
             hoverAlpha == other.hoverAlpha &&
-            focusAlpha == other.focusAlpha
+            focusAlpha == other.focusAlpha &&
+            shape == other.shape
     }
 
     override fun hashCode(): Int {
@@ -84,6 +93,7 @@ class GlassIndication(
         result = 31 * result + pressAlpha.hashCode()
         result = 31 * result + hoverAlpha.hashCode()
         result = 31 * result + focusAlpha.hashCode()
+        result = 31 * result + shape.hashCode()
         return result
     }
 
@@ -93,6 +103,7 @@ class GlassIndication(
         private val pressAlpha: Float,
         private val hoverAlpha: Float,
         private val focusAlpha: Float,
+        private val shape: Shape,
     ) : Modifier.Node(),
         DrawModifierNode {
         private var isPressed = false
@@ -189,7 +200,15 @@ class GlassIndication(
         override fun ContentDrawScope.draw() {
             val alpha = animatedAlpha.value
             if (alpha > 0f) {
-                drawRect(color = color, alpha = alpha, size = size)
+                if (shape === RectangleShape) {
+                    drawRect(color = color, alpha = alpha, size = size)
+                } else {
+                    drawOutline(
+                        outline = shape.createOutline(size, layoutDirection, this),
+                        color = color,
+                        alpha = alpha,
+                    )
+                }
             }
             drawContent()
         }

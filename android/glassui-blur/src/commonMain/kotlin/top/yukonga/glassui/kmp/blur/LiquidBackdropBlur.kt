@@ -10,10 +10,9 @@ import androidx.compose.ui.graphics.Shape
 /**
  * Applies LiquidTab's crisp vibrancy + Gaussian blur material to this [BackdropEffectScope].
  *
- * - On Android: uses `android.graphics.RenderEffect` with `ColorMatrix.setSaturation` and
- *   `createBlurEffect(..., CLAMP)` at `downscaleFactor = 1f` (zero coarse downscale shimmer),
- *   mirroring LiquidTab's `NativeBackdropBlur.kt`.
- * - On Skiko (Desktop/Windows/iOS/Web): uses `colorControls` + `blur` for consistent clarity.
+ * Uses `glassui-blur`'s cross-platform AGSL/SkSL `colorControls` and separable Gaussian `blur`
+ * pipeline on both Android (API 33+) and Skiko (Desktop/Windows/iOS/Web), keeping a single texture
+ * for downstream SDF lens refraction and AppleGlass-17 edge shading.
  *
  * @param radiusPx Gaussian blur radius in pixels (0 disables blur while retaining vibrancy).
  * @param saturation Saturation multiplier (LiquidTab default = 1.5f).
@@ -24,12 +23,8 @@ expect fun BackdropEffectScope.liquidVibrancyBlur(
 )
 
 /**
- * Applies a high-resolution uniform frosted backdrop blur suitable for top bars and edge bands.
- *
- * Unlike [textureBlur] (which aggressively downscales large radii to a coarse pyramid grid),
- * this uses Android's native full-resolution `RenderEffect.createBlurEffect` (`downscaleFactor = 1f`)
- * with equivalent sigma (`radiusDp * density * BLUR_RADIUS_TO_SIGMA`), and falls back to the higher-
- * resolution SkSL Gaussian pipeline on Skiko.
+ * Applies a uniform frosted backdrop blur suitable for top bars and edge bands using the
+ * cross-platform AGSL/SkSL Gaussian pipeline.
  */
 expect fun BackdropEffectScope.frostedBackdropBlur(
     radiusDp: Float,

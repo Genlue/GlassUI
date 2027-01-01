@@ -25,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.glassui.kmp.basic.Text
-import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.glass.GlassDivider
 import top.yukonga.glassui.kmp.glass.GlassFormSection
 import top.yukonga.glassui.kmp.glass.GlassScene
@@ -74,7 +73,6 @@ fun TextStylePage(padding: PaddingValues) {
         )
     }
 
-    val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
     val scrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8 }
@@ -84,7 +82,6 @@ fun TextStylePage(padding: PaddingValues) {
     }
 
     GlassScene(
-        backdrop = backdrop,
         modifier = Modifier.fillMaxSize().background(pageBg),
         pageContent = {
             LazyColumn(
@@ -118,7 +115,6 @@ fun TextStylePage(padding: PaddingValues) {
             GlassTopBar(
                 title = "排版",
                 modifier = Modifier.align(Alignment.TopCenter),
-                backdrop = backdrop,
                 blurRadius = 22f,
                 showDivider = scrolled,
                 titleAlpha = { if (scrolledPastTitle) 1f else 0f },

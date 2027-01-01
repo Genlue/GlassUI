@@ -18,7 +18,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -911,7 +910,7 @@ private fun NavigationRailRow(
                 layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(x, y) }
             }
             .clip(CircleShape)
-            .indication(interactionSource, LocalIndication.current)
+            .indication(interactionSource, remember { top.yukonga.glassui.kmp.utils.GlassIndication(shape = CircleShape) })
             .hoverable(interactionSource, enabled = expanded)
             .semantics(mergeDescendants = true) {
                 role = Role.Tab
@@ -1089,6 +1088,8 @@ private fun SecondaryNavigationRailRow(
             }
             .clip(CircleShape)
             .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = remember { top.yukonga.glassui.kmp.utils.GlassIndication(shape = CircleShape) },
                 enabled = expanded,
                 role = Role.Tab,
                 onClick = onClick,

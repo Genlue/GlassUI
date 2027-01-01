@@ -38,12 +38,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -72,6 +76,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -85,6 +90,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -96,6 +105,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -136,7 +146,6 @@ fun GlassStepper(
     modifier: Modifier = Modifier,
     valueRange: IntRange = 0..100,
     step: Int = 1,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
 ) {
     val isDark = isGlassDarkTheme()
     val ink = LiquidGlassTokens.primaryInk(isDark)
@@ -274,6 +283,8 @@ fun GlassPicker(
     val ink = LiquidGlassTokens.primaryInk(isDark)
     var expanded by remember { mutableStateOf(false) }
     val safeIdx = selectedIndex.coerceIn(0, options.lastIndex)
+    var anchoredIdx by remember { mutableIntStateOf(safeIdx) }
+    var immediateDismiss by remember { mutableStateOf(false) }
     val triggerInteraction = remember { MutableInteractionSource() }
     val triggerPressed by triggerInteraction.collectIsPressedAsState()
     val triggerScale by animateFloatAsState(
@@ -283,7 +294,7 @@ fun GlassPicker(
     )
     val triggerAlpha by animateFloatAsState(
         targetValue = if (expanded) 0f else 1f,
-        animationSpec = GlassMotion.smooth(0.14f),
+        animationSpec = if (immediateDismiss && !expanded) androidx.compose.animation.core.snap() else GlassMotion.smooth(0.14f),
         label = "pickerTriggerAlpha",
     )
     val chevronRot by animateFloatAsState(
@@ -300,9 +311,184 @@ fun GlassPicker(
     val edgeMarginPx = with(density) { 12.dp.roundToPx() }
     val rowHeightPx = with(density) { rowHeightDp.toPx() }
     val padPx = with(density) { padDp.toPx() }
-    val selCenterOffsetPx = padPx + safeIdx * rowHeightPx + rowHeightPx * 0.5f
+    // Freeze the menu's vertical anchor & pivot to the index latched at open time so selecting
+    // a different option never repositions or flickers the popup mid-dismiss.
+    val latchedIdx = anchoredIdx.coerceIn(0, options.lastIndex)
+    val selCenterOffsetPx = padPx + latchedIdx * rowHeightPx + rowHeightPx * 0.5f
+    val overlayHost = LocalGlassOverlayHost.current
+    var triggerBounds by remember { mutableStateOf<Rect?>(null) }
 
-    Box(modifier = modifier) {
+    val menuRadius = GlassSurfaceRole.ContextMenu.cornerRadiusDp.dp
+    val shape = remember(menuRadius) { LiquidSquircleShape(menuRadius) }
+    val rowShape = remember(menuRadius, padDp) { glassConcentricShape(menuRadius, padDp) }
+    val pivotFractionY = ((latchedIdx + 0.5f) / options.size.toFloat()).coerceIn(0f, 1f)
+    val menuInk = glassOnChromeInk(isDark)
+
+    @Composable
+    fun PickerMenuSurface(surfaceBackdrop: Backdrop?) {
+        if (!expanded && immediateDismiss) return
+        val effectiveVisibleState = LocalGlassOverlayVisibleState.current ?: menuVisibleState
+        AnimatedVisibility(
+            visibleState = effectiveVisibleState,
+            enter = fadeIn(GlassMotion.contentFadeIn()) +
+                scaleIn(GlassMotion.menuEnter(), initialScale = 0.90f, transformOrigin = TransformOrigin(0.5f, pivotFractionY)),
+            exit = fadeOut(GlassMotion.contentFadeOut()) +
+                scaleOut(GlassMotion.menuExit(), targetScale = 0.94f, transformOrigin = TransformOrigin(0.5f, pivotFractionY)),
+        ) {
+            GlassLayeredSurface(
+                backdrop = surfaceBackdrop,
+                shape = shape,
+                glass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.ContextMenu),
+                modifier = Modifier
+                    .width(188.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                contentModifier = Modifier.padding(padDp),
+            ) {
+                Column {
+                    options.forEachIndexed { idx, opt ->
+                        val selected = idx == safeIdx
+                        val rowInteraction = remember { MutableInteractionSource() }
+                        val rowPressed by rowInteraction.collectIsPressedAsState()
+                        val rowBg by animateColorAsState(
+                            targetValue = when {
+                                rowPressed -> LiquidGlassTokens.selectionBlock(accentColor)
+                                selected -> LiquidGlassTokens.rowSelectedFill(accentColor, isDark)
+                                else -> Color.Transparent
+                            },
+                            animationSpec = GlassMotion.smooth(0.14f),
+                            label = "pickerRowBg$idx",
+                        )
+                        val rowFg = when {
+                            rowPressed -> if (accentColor.luminance() > 0.58f) Color(0xFF111111) else Color.White
+                            selected -> accentColor
+                            else -> menuInk
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(rowHeightDp)
+                                .glassBackgroundFill(rowShape, rowBg)
+                                .clickable(
+                                    interactionSource = rowInteraction,
+                                    indication = null,
+                                    onClick = {
+                                        immediateDismiss = true
+                                        expanded = false
+                                        onSelect(idx)
+                                    },
+                                )
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = opt,
+                                fontSize = 16.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = rowFg,
+                            )
+                            if (selected) {
+                                Canvas(Modifier.size(12.dp)) {
+                                    val p = Path().apply {
+                                        moveTo(size.width * 0.12f, size.height * 0.52f)
+                                        lineTo(size.width * 0.40f, size.height * 0.80f)
+                                        lineTo(size.width * 0.88f, size.height * 0.22f)
+                                    }
+                                    drawPath(p, rowFg, style = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (overlayHost != null) {
+        val overlayKey = remember { Any() }
+        GlassAnimatedOverlayRegistration(
+            key = overlayKey,
+            layer = GlassOverlayLayer.ContextMenu,
+            visible = expanded,
+            onDismissRequest = {
+                immediateDismiss = false
+                expanded = false
+            },
+            immediateExit = immediateDismiss,
+        ) { compositedBackdrop ->
+            if (!expanded && immediateDismiss) return@GlassAnimatedOverlayRegistration
+            val safePadding = WindowInsets.safeDrawing.asPaddingValues()
+            val topSafePx = with(density) { safePadding.calculateTopPadding().roundToPx() + edgeMarginPx }
+            val bottomSafePx = with(density) { safePadding.calculateBottomPadding().roundToPx() + edgeMarginPx }
+            var containerOrigin by remember { mutableStateOf(Offset.Zero) }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) containerOrigin = coords.positionInWindow()
+                    },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { contentDescription = "Dismiss picker menu" }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {
+                                immediateDismiss = false
+                                expanded = false
+                            },
+                        ),
+                )
+                Layout(
+                    modifier = Modifier.fillMaxSize(),
+                    content = { PickerMenuSurface(compositedBackdrop ?: backdrop) },
+                ) { measurables, constraints ->
+                    val loose = Constraints(
+                        minWidth = 0,
+                        minHeight = 0,
+                        maxWidth = constraints.maxWidth,
+                        maxHeight = constraints.maxHeight,
+                    )
+                    val placeable = measurables.firstOrNull()?.measure(loose)
+                    val w = constraints.maxWidth
+                    val h = constraints.maxHeight
+                    layout(w, h) {
+                        if (placeable != null) {
+                            val localAnchor = windowBoundsToLocal(triggerBounds, containerOrigin)
+                            if (localAnchor != null) {
+                                val anchorCenterY = localAnchor.top + localAnchor.height * 0.5f
+                                val targetY = (anchorCenterY - selCenterOffsetPx).roundToInt()
+                                val maxY = (h - placeable.height - bottomSafePx).coerceAtLeast(topSafePx)
+                                val clampedY = targetY.coerceIn(topSafePx, maxY)
+                                val maxX = (w - placeable.width - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+                                val preferredX = if (localAnchor.left + placeable.width <= w - edgeMarginPx) {
+                                    localAnchor.left.roundToInt()
+                                } else {
+                                    (localAnchor.right - placeable.width).roundToInt()
+                                }
+                                val clampedX = preferredX.coerceIn(edgeMarginPx, maxX)
+                                placeable.place(clampedX, clampedY)
+                            } else {
+                                placeable.place((w - placeable.width) / 2, (h - placeable.height) / 2)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier.onGloballyPositioned { coords ->
+            if (coords.isAttached) triggerBounds = coords.boundsInWindow()
+        },
+    ) {
         Row(
             modifier = Modifier
                 .graphicsLayer {
@@ -321,7 +507,16 @@ fun GlassPicker(
                 .clickable(
                     interactionSource = triggerInteraction,
                     indication = null,
-                    onClick = { expanded = !expanded },
+                    onClick = {
+                        if (!expanded) {
+                            anchoredIdx = safeIdx
+                            immediateDismiss = false
+                            expanded = true
+                        } else {
+                            immediateDismiss = false
+                            expanded = false
+                        }
+                    },
                 )
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -352,7 +547,7 @@ fun GlassPicker(
             }
         }
 
-        if (expanded || menuVisibleState.currentState) {
+        if (overlayHost == null && (expanded || (!immediateDismiss && menuVisibleState.currentState))) {
             val positionProvider = remember(edgeMarginPx, selCenterOffsetPx) {
                 object : PopupPositionProvider {
                     override fun calculatePosition(
@@ -368,92 +563,23 @@ fun GlassPicker(
                         val maxY = (windowSize.height - popupContentSize.height - edgeMarginPx).coerceAtLeast(edgeMarginPx)
                         val clampedY = targetY.coerceIn(edgeMarginPx, maxY)
                         val maxX = (windowSize.width - popupContentSize.width - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-                        val clampedX = anchorBounds.left.coerceIn(edgeMarginPx, maxX)
+                        val preferredX = if (anchorBounds.left + popupContentSize.width <= windowSize.width - edgeMarginPx) {
+                            anchorBounds.left
+                        } else {
+                            anchorBounds.right - popupContentSize.width
+                        }
+                        val clampedX = preferredX.coerceIn(edgeMarginPx, maxX)
                         return IntOffset(clampedX, clampedY)
                     }
                 }
             }
-            val menuRadius = GlassSurfaceRole.ContextMenu.cornerRadiusDp.dp
-            val shape = remember(menuRadius) { LiquidSquircleShape(menuRadius) }
-            val rowShape = remember(menuRadius, padDp) { glassConcentricShape(menuRadius, padDp) }
-            val pivotFractionY = ((safeIdx + 0.5f) / options.size.toFloat()).coerceIn(0f, 1f)
 
             Popup(
                 popupPositionProvider = positionProvider,
                 onDismissRequest = { expanded = false },
-                properties = PopupProperties(focusable = true),
+                properties = PopupProperties(focusable = false, dismissOnClickOutside = true, dismissOnBackPress = true),
             ) {
-                AnimatedVisibility(
-                    visibleState = menuVisibleState,
-                    enter = fadeIn(GlassMotion.contentFadeIn()) +
-                        scaleIn(GlassMotion.menuEnter(), initialScale = 0.90f, transformOrigin = TransformOrigin(0.5f, pivotFractionY)),
-                    exit = fadeOut(GlassMotion.contentFadeOut()) +
-                        scaleOut(GlassMotion.menuExit(), targetScale = 0.94f, transformOrigin = TransformOrigin(0.5f, pivotFractionY)),
-                ) {
-                    GlassLayeredSurface(
-                        backdrop = backdrop,
-                        shape = shape,
-                        glass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.ContextMenu),
-                        modifier = Modifier.width(188.dp),
-                        contentModifier = Modifier.padding(padDp),
-                    ) {
-                        Column {
-                            options.forEachIndexed { idx, opt ->
-                                val selected = idx == safeIdx
-                                val rowInteraction = remember { MutableInteractionSource() }
-                                val rowPressed by rowInteraction.collectIsPressedAsState()
-                                val rowBg by animateColorAsState(
-                                    targetValue = when {
-                                        rowPressed -> LiquidGlassTokens.selectionBlock(accentColor)
-                                        selected -> LiquidGlassTokens.rowSelectedFill(accentColor, isDark)
-                                        else -> Color.Transparent
-                                    },
-                                    animationSpec = GlassMotion.smooth(0.14f),
-                                    label = "pickerRowBg$idx",
-                                )
-                                val rowFg = when {
-                                    rowPressed -> if (accentColor.luminance() > 0.58f) Color(0xFF111111) else Color.White
-                                    selected -> accentColor
-                                    else -> ink
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(rowHeightDp)
-                                        .glassBackgroundFill(rowShape, rowBg)
-                                        .clickable(
-                                            interactionSource = rowInteraction,
-                                            indication = null,
-                                            onClick = {
-                                                onSelect(idx)
-                                                expanded = false
-                                            },
-                                        )
-                                        .padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = opt,
-                                        fontSize = 16.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = rowFg,
-                                    )
-                                    if (selected) {
-                                        Canvas(Modifier.size(12.dp)) {
-                                            val p = Path().apply {
-                                                moveTo(size.width * 0.12f, size.height * 0.52f)
-                                                lineTo(size.width * 0.40f, size.height * 0.80f)
-                                                lineTo(size.width * 0.88f, size.height * 0.22f)
-                                            }
-                                            drawPath(p, rowFg, style = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                PickerMenuSurface(backdrop)
             }
         }
     }
@@ -632,7 +758,6 @@ fun GlassNumberPicker(
     range: IntRange,
     modifier: Modifier = Modifier,
     label: String? = null,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
 ) {
     val items = remember(range.first, range.last) { range.map { it.toString() } }
     val selectedIdx = (value - range.first).coerceIn(0, (items.size - 1).coerceAtLeast(0))
@@ -713,7 +838,11 @@ fun GlassColorPicker(
                 .heightIn(min = 44.dp)
                 .clip(CircleShape)
                 .background(LiquidGlassTokens.inputFill(isDark))
-                .clickable(role = Role.Button) { expanded = !expanded }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                ) { expanded = !expanded }
                 .semantics(mergeDescendants = true) {}
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -768,7 +897,11 @@ fun GlassColorPicker(
                                 contentDescription = labels.eyedropper
                                 selected = eyedropperMode
                             }
-                            .clickable(role = Role.Button) { eyedropperMode = !eyedropperMode },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                            ) { eyedropperMode = !eyedropperMode },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -794,7 +927,11 @@ fun GlassColorPicker(
                                     contentDescription = "${labels.presets} ${preset.toGlassHex()}"
                                     selected = active
                                 }
-                                .clickable(role = Role.Button) {
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button,
+                                ) {
                                     onColorSelected(preset)
                                     if (eyedropperMode) eyedropperMode = false
                                 },
@@ -1004,6 +1141,21 @@ private fun GlassGradientSlider(
     }
 }
 
+/** Exact Gregorian calendar day-of-week for the 1st of `(year, month)` (`0 = Sun .. 6 = Sat`). */
+internal fun gregorianFirstDayWeekday(year: Int, month: Int): Int {
+    val t = intArrayOf(0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4)
+    val y = if (month < 3) year - 1 else year
+    val m = month.coerceIn(1, 12)
+    return ((y + y / 4 - y / 100 + y / 400 + t[m - 1] + 1) % 7 + 7) % 7
+}
+
+/** Exact number of days in Gregorian `(year, month)`. */
+internal fun gregorianDaysInMonth(year: Int, month: Int): Int = when (month) {
+    4, 6, 9, 11 -> 30
+    2 -> if ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) 29 else 28
+    else -> 31
+}
+
 /**
  * Mirrors SwiftUI 27 `DatePicker` (compact month grid inside liquid glass surface).
  */
@@ -1014,14 +1166,14 @@ fun GlassDatePicker(
     modifier: Modifier = Modifier,
     year: Int = 2026,
     month: Int = 12,
-    daysInMonth: Int = 31,
-    firstDayWeekdayOffset: Int = 2, // 0 = Sun
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
+    daysInMonth: Int = gregorianDaysInMonth(year, month),
+    firstDayWeekdayOffset: Int = gregorianFirstDayWeekday(year, month), // 0 = Sun
     accentColor: Color = GlassTheme.colorScheme.primary,
     weekdayLabels: List<String> = defaultWeekdayLabels,
     monthTitle: (year: Int, month: Int) -> String = { y, m -> "$y-$m" },
     previousMonthLabel: String = "Previous month",
     nextMonthLabel: String = "Next month",
+    onDateSelected: ((year: Int, month: Int, day: Int) -> Unit)? = null,
 ) {
     val isDark = isGlassDarkTheme()
     val ink = LiquidGlassTokens.primaryInk(isDark)
@@ -1030,15 +1182,16 @@ fun GlassDatePicker(
     val weekdays = if (weekdayLabels.size == 7) weekdayLabels else defaultWeekdayLabels
     var curYear by remember(year) { mutableIntStateOf(year) }
     var curMonth by remember(month) { mutableIntStateOf(month) }
-    val monthDays = remember(curYear, curMonth) {
-        when (curMonth) {
-            4, 6, 9, 11 -> 30
-            2 -> if ((curYear % 4 == 0 && curYear % 100 != 0) || curYear % 400 == 0) 29 else 28
-            else -> 31
-        }
+    val monthDays = remember(curYear, curMonth, year, month, daysInMonth) {
+        if (curYear == year && curMonth == month) daysInMonth else gregorianDaysInMonth(curYear, curMonth)
     }
-    val offset = remember(curYear, curMonth) {
-        ((firstDayWeekdayOffset + (curMonth - month) * 3 + (curYear - year) * 365) % 7 + 7) % 7
+    val offset = remember(curYear, curMonth, year, month, firstDayWeekdayOffset) {
+        if (curYear == year && curMonth == month) {
+            ((firstDayWeekdayOffset % 7) + 7) % 7
+        } else {
+            val baseDelta = firstDayWeekdayOffset - gregorianFirstDayWeekday(year, month)
+            ((gregorianFirstDayWeekday(curYear, curMonth) + baseDelta) % 7 + 7) % 7
+        }
     }
     val totalCells = offset + monthDays
     val rows = (totalCells + 6) / 7
@@ -1067,7 +1220,10 @@ fun GlassDatePicker(
                         .size(36.dp)
                         .clip(controlShape)
                         .background(LiquidGlassTokens.inputFill(isDark))
-                        .clickable {
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
                             if (curMonth == 1) {
                                 curMonth = 12
                                 curYear--
@@ -1083,7 +1239,10 @@ fun GlassDatePicker(
                         .size(36.dp)
                         .clip(controlShape)
                         .background(LiquidGlassTokens.inputFill(isDark))
-                        .clickable {
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
                             if (curMonth == 12) {
                                 curMonth = 1
                                 curYear++
@@ -1137,7 +1296,13 @@ fun GlassDatePicker(
                                         .padding(2.dp)
                                         .clip(CircleShape)
                                         .background(dayBg)
-                                        .clickable { onDaySelected(day) },
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                        ) {
+                                            onDaySelected(day)
+                                            onDateSelected?.invoke(curYear, curMonth, day)
+                                        },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -1170,7 +1335,6 @@ fun GlassMultiDatePicker(
     month: Int = 12,
     daysInMonth: Int = 31,
     firstDayWeekdayOffset: Int = 2,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     accentColor: Color = GlassTheme.colorScheme.primary,
     weekdayLabels: List<String> = emptyList(),
     headerText: (year: Int, month: Int, selectedCount: Int) -> String = { y, m, count -> "$y-$m · $count selected" },
@@ -1228,7 +1392,10 @@ fun GlassMultiDatePicker(
                                 .padding(2.dp)
                                 .clip(CircleShape)
                                 .background(dayBg)
-                                .clickable { onToggleDay(day) },
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { onToggleDay(day) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -1256,7 +1423,6 @@ fun GlassTimePicker(
     minute: Int,
     onTimeChange: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     hourLabel: String = "Hour",
     minuteLabel: String = "Minute",
 ) {
@@ -1267,9 +1433,9 @@ fun GlassTimePicker(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        GlassNumberPicker(hour, { onTimeChange(it, minute) }, 0..23, label = hourLabel, backdrop = backdrop)
+        GlassNumberPicker(hour, { onTimeChange(it, minute) }, 0..23, label = hourLabel)
         Text(":", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink)
-        GlassNumberPicker(minute, { onTimeChange(hour, it) }, 0..59, label = minuteLabel, backdrop = backdrop)
+        GlassNumberPicker(minute, { onTimeChange(hour, it) }, 0..59, label = minuteLabel)
     }
 }
 
@@ -1371,7 +1537,6 @@ fun GlassGauge(
     label: String = "",
     valueFormatter: (Float) -> String = { it.toInt().toString() },
     size: Dp = 84.dp,
-    backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     accentColor: Color = GlassTheme.colorScheme.primary,
 ) {
     val isDark = isGlassDarkTheme()

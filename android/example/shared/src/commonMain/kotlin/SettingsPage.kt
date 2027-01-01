@@ -24,7 +24,6 @@ import component.AccentColorPreferenceRow
 import misc.VersionInfo
 import navigation.Route
 import top.yukonga.glassui.kmp.basic.Text
-import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.glass.GlassDivider
 import top.yukonga.glassui.kmp.glass.GlassFormSection
 import top.yukonga.glassui.kmp.glass.GlassListRow
@@ -48,7 +47,6 @@ fun SettingsPage(padding: PaddingValues) {
     val updateAppState = LocalUpdateAppState.current
     val navigator = LocalNavigator.current
 
-    val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
     val scrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8 }
@@ -58,7 +56,6 @@ fun SettingsPage(padding: PaddingValues) {
     }
 
     GlassScene(
-        backdrop = backdrop,
         modifier = Modifier.fillMaxSize().background(pageBg),
         pageContent = {
             LazyColumn(
@@ -148,7 +145,6 @@ fun SettingsPage(padding: PaddingValues) {
             GlassTopBar(
                 title = "设置",
                 modifier = Modifier.align(Alignment.TopCenter),
-                backdrop = backdrop,
                 blurRadius = 22f,
                 showDivider = scrolled,
                 titleAlpha = { if (scrolledPastTitle) 1f else 0f },

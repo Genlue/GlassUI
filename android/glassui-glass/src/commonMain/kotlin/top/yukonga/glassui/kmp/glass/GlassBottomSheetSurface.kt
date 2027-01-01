@@ -71,7 +71,7 @@ object GlassBottomSheetDefaults {
  */
 @Composable
 fun glassBottomSheetSurface(
-    backdrop: Backdrop?,
+    backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     material: LiquidGlass = GlassBottomSheetDefaults.material(),
     containerColor: Color = GlassBottomSheetDefaults.containerColor(),
 ): @Composable BottomSheetSurfaceScope.() -> Modifier = {

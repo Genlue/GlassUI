@@ -92,15 +92,15 @@ class GlassSwiftUI27FinalPolishTest {
         assertTrue(modal.blurMinDp >= 16f, "Modal clarity=0 blur floor must stay frosted: ${modal.blurMinDp}")
         assertTrue(modal.blurMaxDp >= 30f, "Modal clarity=1 blur must stay heavy: ${modal.blurMaxDp}")
         assertTrue(modal.tintMinLight >= 0.76f, "Light modal veil floor too weak: ${modal.tintMinLight}")
-        assertTrue(modal.tintMinDark >= 0.76f, "Dark modal veil floor too weak: ${modal.tintMinDark}")
-        assertTrue(modal.tintMaxLight >= 0.95f && modal.tintMaxDark >= 0.95f)
+        assertTrue(modal.tintMinDark >= 0.60f, "Dark modal veil floor too weak: ${modal.tintMinDark}")
+        assertTrue(modal.tintMaxLight >= 0.95f && modal.tintMaxDark >= 0.80f)
         val lightScrim = LiquidGlassTokens.modalScrim(isDark = false)
         val darkScrim = LiquidGlassTokens.modalScrim(isDark = true)
         assertTrue(lightScrim.alpha >= 0.26f, "Light modal scrim too weak: ${lightScrim.alpha}")
         assertTrue(darkScrim.alpha >= 0.48f, "Dark modal scrim too weak: ${darkScrim.alpha}")
         assertTrue(
-            modal.resolve(clarity = 0f, isDark = true).tintAlpha >= 0.76f,
-            "Dark modal clarity=0 must hide underlying text",
+            modal.resolve(clarity = 0f, isDark = true).tintAlpha >= 0.60f,
+            "Dark modal clarity=0 must keep legible charcoal frost",
         )
     }
 

@@ -34,10 +34,6 @@ internal fun BackdropEffectScope.liquidLensEffect(
 ) {
     if (!isRuntimeShaderSupported() || refractionHeightPx <= 0f || refractionAmountPx <= 0f) return
     if (size.width <= 0f || size.height <= 0f) return
-    if (top.yukonga.glassui.kmp.blur.GlassDebug.on("nolens") || top.yukonga.glassui.kmp.blur.GlassDebug.on("noshader")) return
-    if (top.yukonga.glassui.kmp.blur.GlassDebug.on("log")) {
-        println("GlassUI-DBG lens size=$size density=$density pad=${padding} downscale=$downscaleFactor refrH=$refractionHeightPx refrA=$refractionAmountPx origin=$backdropTextureOrigin")
-    }
     // Prevent low-clarity / low-blur surfaces from violently displacing sharp underlying text into slices.
     val opticalCap = if (depthEffect && chromaticAberration > 0.01f) {
         refractionAmountPx
@@ -89,7 +85,6 @@ internal fun BackdropEffectScope.appleGlassEdgeEffect(
 ) {
     if (!isRuntimeShaderSupported() || edgeAlpha <= 0.001f) return
     if (size.width <= 0f || size.height <= 0f) return
-    if (top.yukonga.glassui.kmp.blur.GlassDebug.on("noedge") || top.yukonga.glassui.kmp.blur.GlassDebug.on("noshader")) return
     val cornerShape = shape as? CornerBasedShape
     val maxRadius = size.minDimension * 0.5f
     val isLtr = layoutDirection == LayoutDirection.Ltr
@@ -113,7 +108,7 @@ internal fun BackdropEffectScope.appleGlassEdgeEffect(
         setFloatUniform("size", size.width / sf, size.height / sf)
         setFloatUniform("offset", -origin.x, -origin.y)
         setFloatUniform("cornerRadii", FloatArray(4) { radii[it].fastCoerceAtMost(maxRadius) / sf })
-        setFloatUniform("density", (density / sf).coerceAtLeast(1f))
+        setFloatUniform("density", (density / sf).coerceAtLeast(0.25f))
         setFloatUniform("edgeAlpha", edgeAlpha.coerceIn(0f, 1f))
         setFloatUniform("isDarkMode", if (isDark) 1f else 0f)
         setFloatUniform("clarity", clarity.coerceIn(0f, 1f))

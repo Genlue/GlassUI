@@ -28,6 +28,32 @@ import top.yukonga.glassui.kmp.material.resolveForEnvironment
 import top.yukonga.glassui.kmp.theme.GlassTheme
 
 /**
+ * Applies a Liquid Glass surface and ambient shadow automatically sampling the enclosing
+ * [GlassEffectContainer] or [GlassScene] backdrop.
+ */
+fun Modifier.glassPanel(
+    shape: Shape,
+    glass: LiquidGlass = LiquidGlass.Regular,
+    alpha: Float = 1f,
+    shadow: GlassShadow? = GlassShadows.Regular,
+    shading: Boolean = true,
+    minBlurRadius: Dp = 0.dp,
+    fallback: Modifier? = null,
+): Modifier = composed {
+    val autoBackdrop = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current
+    glassPanel(
+        backdrop = autoBackdrop,
+        shape = shape,
+        glass = glass,
+        alpha = alpha,
+        shadow = shadow,
+        shading = shading,
+        minBlurRadius = minBlurRadius,
+        fallback = fallback,
+    )
+}
+
+/**
  * Applies a Liquid Glass surface and ambient shadow over [backdrop].
  *
  * When no backdrop/runtime shader is available, or when Reduce Transparency is enabled,

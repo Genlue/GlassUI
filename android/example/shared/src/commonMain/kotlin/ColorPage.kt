@@ -29,7 +29,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.glassui.kmp.basic.Text
-import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.glass.GlassFormSection
 import top.yukonga.glassui.kmp.glass.GlassScene
 import top.yukonga.glassui.kmp.glass.GlassSectionHeader
@@ -63,7 +62,6 @@ fun ColorPage(padding: PaddingValues) {
     val ink = LiquidGlassTokens.primaryInk(isDark)
     val muted = LiquidGlassTokens.secondaryInk(isDark)
 
-    val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
     val currentColors = GlassTheme.colorScheme
     val currentRows = remember(currentColors) { buildColorRows(currentColors) }
@@ -78,7 +76,6 @@ fun ColorPage(padding: PaddingValues) {
     }
 
     GlassScene(
-        backdrop = backdrop,
         modifier = Modifier.fillMaxSize().background(pageBg),
         pageContent = {
             LazyColumn(
@@ -119,7 +116,6 @@ fun ColorPage(padding: PaddingValues) {
             GlassTopBar(
                 title = "色彩",
                 modifier = Modifier.align(Alignment.TopCenter),
-                backdrop = backdrop,
                 blurRadius = 22f,
                 showDivider = scrolled,
                 titleAlpha = { if (scrolledPastTitle) 1f else 0f },

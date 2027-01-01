@@ -192,9 +192,9 @@ float3 agGlassFaceTone(float3 rgb, float clarity, float isDarkMode) {
     float lum = dot(color, float3(0.2126, 0.7152, 0.0722));
     float sat = mix(1.16, 1.24, isDarkMode);
     color = mix(float3(lum), color, sat);
-    float3 veilRgb = (isDarkMode > 0.5) ? float3(0.11, 0.11, 0.13) : float3(1.0, 1.0, 1.0);
+    float3 veilRgb = (isDarkMode > 0.5) ? float3(0.09, 0.09, 0.11) : float3(1.0, 1.0, 1.0);
     float veilA = (isDarkMode > 0.5)
-        ? mix(0.32, 0.78, c)
+        ? mix(0.16, 0.48, c)
         : mix(0.24, 0.76, c);
     return clamp(mix(color, veilRgb, veilA), float3(0.0), float3(1.0));
 }
@@ -397,6 +397,7 @@ half4 main(float2 coord) {
     val META_FUSION_SHADER: String = """
 uniform shader content;
 uniform float2 containerSize;
+uniform float2 offset;
 uniform float smoothK;
 uniform float count;
 uniform float density;
@@ -452,7 +453,8 @@ float sceneSdf(float2 p) {
 }
 
 half4 main(float2 coord) {
-    float d = sceneSdf(coord);
+    float2 p = coord + offset;
+    float d = sceneSdf(p);
     float coverage = clamp(0.5 - d, 0.0, 1.0);
     if (coverage <= 0.001) {
         return half4(0.0);
@@ -460,15 +462,15 @@ half4 main(float2 coord) {
 
     float eps = 1.0;
     float2 n = float2(
-        sceneSdf(coord + float2(eps, 0.0)) - sceneSdf(coord - float2(eps, 0.0)),
-        sceneSdf(coord + float2(0.0, eps)) - sceneSdf(coord - float2(0.0, eps))
+        sceneSdf(p + float2(eps, 0.0)) - sceneSdf(p - float2(eps, 0.0)),
+        sceneSdf(p + float2(0.0, eps)) - sceneSdf(p - float2(0.0, eps))
     );
     float nLen = length(n);
     n = (nLen > 0.0001) ? (n / nLen) : float2(0.0, -1.0);
 
     float rimT = clamp(1.0 - max(-d, 0.0) / max(refractionHeight, 1.0), 0.0, 1.0);
     float lens = (1.0 - sqrt(max(1.0 - rimT * rimT, 0.0))) * refractionAmount;
-    float2 sampleUv = clamp(coord - n * lens, float2(0.5), max(containerSize - float2(0.5), float2(0.5)));
+    float2 sampleUv = coord - n * lens;
     half4 bg = content.eval(sampleUv);
     float bgA = float(bg.a);
     float3 bgRgb = (bgA > 0.001) ? (float3(bg.rgb) / bgA) : float3(0.0);
@@ -476,13 +478,13 @@ half4 main(float2 coord) {
     float3 faceRgb = agGlassFaceToneTinted(bgRgb, clarity, isDarkMode, tintColor);
 
     // Verbatim AppleGlass-17 highlight (高光) + side black lines (侧边黑线) + ring shadow.
-    float dens = max(density, 1.0);
+    float dens = max(density, 0.25);
     float angle = mix(1.8500490071139892, 1.3089969389957472, isDarkMode);
     float keyThreshold = cos(angle);
     float edgeAlpha = highlightStrength;
     float ring = 0.0;
     if (d >= -36.0 * dens && edgeAlpha > 0.001) {
-        float dShifted = sceneSdf(coord - float2(0.0, 8.0 * dens));
+        float dShifted = sceneSdf(p - float2(0.0, 8.0 * dens));
         ring = agGlassRingCoverage(dShifted, 1.0, dens, 0.0) * edgeAlpha;
     }
     float key = (d >= -0.5333333333333333 * dens - 1.0 && edgeAlpha > 0.001)
@@ -544,7 +546,7 @@ half4 main(float2 coord) {
     float3 face = agGlassFaceToneTinted(original, clarity, isDarkMode, tintColor);
     float baseA = 1.0;
 
-    float dens = max(density, 1.0);
+    float dens = max(density, 0.25);
     float angle = mix(1.8500490071139892, 1.3089969389957472, isDarkMode);
     float keyThreshold = cos(angle);
 
@@ -600,7 +602,7 @@ half4 main(float2 coord) {
     float2 halfExtent = max(size * 0.5, float2(0.5));
     float r = min(radiusAt(coord), min(halfExtent.x, halfExtent.y));
     float3 field = agRoundedField(coord - halfExtent, halfExtent, float2(r), 0.0);
-    float dens = max(density, 1.0);
+    float dens = max(density, 0.25);
     float shapeCov = agGlassShapeCoverage(field, 1.0);
     float angle = mix(1.8500490071139892, 1.3089969389957472, isDarkMode);
     float keyThreshold = cos(angle);

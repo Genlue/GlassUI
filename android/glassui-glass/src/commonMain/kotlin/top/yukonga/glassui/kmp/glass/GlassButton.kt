@@ -121,8 +121,8 @@ fun GlassButton(
         enabled = enabled && !loading,
     )
     val pressScale = 1f + GlassMotion.PRESS_SCALE_DEPTH * pressProgress
-    // Windows GlassButton uses the Chrome role radius (clamped to half the height) on every style.
-    val surfaceShape = remember { LiquidSquircleShape(GlassSurfaceRole.Chrome.cornerRadiusDp.dp) }
+    // SwiftUI 27 capsule button rule: pure circle when square, continuous capsule when wider.
+    val surfaceShape = CircleShape
 
     val activeAlpha = if (appearsActive) 1f else 0.72f
     val contentColor = when (style) {
@@ -229,7 +229,7 @@ fun GlassButton(
                         Modifier
                     },
                 )
-                .then(if (pressed) Modifier.background(primary.copy(alpha = 0.10f)) else Modifier)
+                .then(if (pressed) Modifier.background(primary.copy(alpha = 0.10f), surfaceShape) else Modifier)
         }
 
         GlassButtonStyle.Glass -> if (backdrop != null) {

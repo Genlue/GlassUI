@@ -49,7 +49,7 @@ object GlassDialogDefaults {
  */
 @Composable
 fun glassDialogSurface(
-    backdrop: Backdrop?,
+    backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     material: LiquidGlass = GlassDialogDefaults.material(),
     containerColor: Color = GlassDialogDefaults.containerColor(),
 ): @Composable DialogSurfaceScope.() -> Modifier = {

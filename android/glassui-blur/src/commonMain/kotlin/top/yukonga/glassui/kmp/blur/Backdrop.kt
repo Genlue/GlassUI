@@ -36,6 +36,12 @@ interface Backdrop {
     val backdropCoordinates: LayoutCoordinates? get() = null
 
     /**
+     * Registers a callback invoked when the backdrop's recorded content or screen-space geometry
+     * changes, returning an unregister handle (or `null` for static backdrops).
+     */
+    fun registerInvalidationListener(listener: (geometryChanged: Boolean) -> Unit): (() -> Unit)? = null
+
+    /**
      * Draws the backdrop content into [DrawScope].
      *
      * @param density The current density for unit conversion.

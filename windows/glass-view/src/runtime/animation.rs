@@ -299,6 +299,22 @@ impl Runtime {
             });
             active = true;
         }
+        // Runtime-drawn overlay enter/exit springs (Menu / Alert / ActionSheet).
+        let overlay_params = SpringSpec::snappy(0.18).params;
+        for sp in self.overlay_anims.values_mut() {
+            if !sp.is_settled(0.005) {
+                sp.step(dt, overlay_params);
+                active = true;
+            }
+        }
+        if !self.exiting_overlays.is_empty() {
+            for eo in &mut self.exiting_overlays {
+                eo.progress.step(dt, overlay_params);
+            }
+            self.exiting_overlays
+                .retain(|eo| !(eo.progress.is_settled(0.005) && eo.progress.value <= 0.01));
+            active = true;
+        }
         // Runtime-timed toasts: age every visible toast, fill freed slots from the FIFO
         // queue (at most `toast_max_visible` on screen), keep frames coming while queued.
         if !self.toasts.is_empty() || !self.toast_queue.is_empty() {
@@ -399,10 +415,37 @@ impl Runtime {
                 .map(|st| st.anim.opacity.value > 0.004 && st.anim.opacity.target > 0.004)
                 .unwrap_or(false)
         });
+        // Deterministic screenshots: snap runtime-drawn overlay animations and clear exit ghosts.
+        for sp in self.overlay_anims.values_mut() {
+            sp.snap(sp.target);
+        }
+        self.exiting_overlays.clear();
         // Window shell: snap collapse width / sidebar scroll / selection pill / toggle press.
         self.settle_shell();
         self.layout_dirty = true;
         self.sync_internal();
+    }
+
+    /// Current enter/settle animation progress (`0.0..=1.0`) of overlay `oi` (for tests).
+    pub fn overlay_anim_progress(&self, oi: usize) -> f32 {
+        let Some(ov) = self.overlays.get(oi) else {
+            return 1.0;
+        };
+        let Some(tag) = runtime_overlay_tag(&ov.kind) else {
+            return 1.0;
+        };
+        let Some(anchor_id) = self.nodes.get(ov.anchor).map(|n| n.id) else {
+            return 1.0;
+        };
+        self.overlay_anims
+            .get(&(anchor_id, tag))
+            .map(|s| s.value.clamp(0.0, 1.0))
+            .unwrap_or(1.0)
+    }
+
+    /// Number of runtime-drawn overlays (`Menu` / `Alert` / `ActionSheet`) currently animating out.
+    pub fn exiting_overlay_count(&self) -> usize {
+        self.exiting_overlays.len()
     }
 
     /// Number of exiting `.transition(..)` ghost subtrees still animating (for tests).

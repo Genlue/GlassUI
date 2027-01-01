@@ -50,9 +50,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import navigation.Route
 import top.yukonga.glassui.kmp.basic.Text
-import top.yukonga.glassui.kmp.blur.layerBackdrop
-import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
-import top.yukonga.glassui.kmp.glass.GlassAlert
 import top.yukonga.glassui.kmp.glass.GlassAreaChart
 import top.yukonga.glassui.kmp.glass.GlassBannerSeverity
 import top.yukonga.glassui.kmp.glass.GlassBarChart
@@ -60,7 +57,6 @@ import top.yukonga.glassui.kmp.glass.GlassButton
 import top.yukonga.glassui.kmp.glass.GlassButtonStyle
 import top.yukonga.glassui.kmp.glass.GlassColorPicker
 import top.yukonga.glassui.kmp.glass.GlassColorPickerLabels
-import top.yukonga.glassui.kmp.glass.GlassConfirmationDialog
 import top.yukonga.glassui.kmp.glass.GlassContextMenuItem
 import top.yukonga.glassui.kmp.glass.GlassControlGroup
 import top.yukonga.glassui.kmp.glass.GlassDatePicker
@@ -72,7 +68,6 @@ import top.yukonga.glassui.kmp.glass.GlassDropZone
 import top.yukonga.glassui.kmp.glass.GlassEffectContainer
 import top.yukonga.glassui.kmp.glass.GlassEmptyState
 import top.yukonga.glassui.kmp.glass.GlassFormSection
-import top.yukonga.glassui.kmp.glass.GlassFullScreenCover
 import top.yukonga.glassui.kmp.glass.GlassFusionContainer
 import top.yukonga.glassui.kmp.glass.GlassGauge
 import top.yukonga.glassui.kmp.glass.GlassGroupBox
@@ -87,7 +82,6 @@ import top.yukonga.glassui.kmp.glass.GlassMenuButton
 import top.yukonga.glassui.kmp.glass.GlassMultiDatePicker
 import top.yukonga.glassui.kmp.glass.GlassNumberPicker
 import top.yukonga.glassui.kmp.glass.GlassPicker
-import top.yukonga.glassui.kmp.glass.GlassPopover
 import top.yukonga.glassui.kmp.glass.GlassProgressView
 import top.yukonga.glassui.kmp.glass.GlassPullToRefreshButton
 import top.yukonga.glassui.kmp.glass.GlassReorderList
@@ -99,7 +93,6 @@ import top.yukonga.glassui.kmp.glass.GlassSectionHeader
 import top.yukonga.glassui.kmp.glass.GlassSecureField
 import top.yukonga.glassui.kmp.glass.GlassSegmentedPicker
 import top.yukonga.glassui.kmp.glass.GlassSegmentedTabRow
-import top.yukonga.glassui.kmp.glass.GlassSheet
 import top.yukonga.glassui.kmp.glass.GlassSheetDetent
 import top.yukonga.glassui.kmp.glass.GlassSlider
 import top.yukonga.glassui.kmp.glass.GlassSparkline
@@ -121,8 +114,12 @@ import top.yukonga.glassui.kmp.glass.GlassType
 import top.yukonga.glassui.kmp.glass.GlassTreeNode
 import top.yukonga.glassui.kmp.glass.GlassTreeView
 import top.yukonga.glassui.kmp.glass.GlassWheelPicker
-import top.yukonga.glassui.kmp.glass.LocalGlassChromeBackdrop
+import top.yukonga.glassui.kmp.glass.glassAlert
+import top.yukonga.glassui.kmp.glass.glassConfirmationDialog
+import top.yukonga.glassui.kmp.glass.glassFullScreenCover
 import top.yukonga.glassui.kmp.glass.glassFusionMember
+import top.yukonga.glassui.kmp.glass.glassPopover
+import top.yukonga.glassui.kmp.glass.glassSheet
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
@@ -141,7 +138,6 @@ fun LiquidGlassCatalogPage(
     val pageBg = LiquidGlassTokens.pageBackground(isDark)
     val ink = LiquidGlassTokens.primaryInk(isDark)
     val muted = LiquidGlassTokens.secondaryInk(isDark)
-    val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
 
     var lastAction by remember { mutableStateOf("暂无操作") }
@@ -192,11 +188,55 @@ fun LiquidGlassCatalogPage(
 
     GlassScene(
         modifier = Modifier.fillMaxSize().background(pageBg),
-        backdrop = backdrop,
         pageContent = {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().background(pageBg),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(pageBg)
+                .glassSheet(
+                    visible = showSheet,
+                    onDismissRequest = { showSheet = false },
+                    title = "选择项",
+                    detent = GlassSheetDetent.Medium,
+                    doneLabel = "完成",
+                ) {
+                    Text("内容区域", fontSize = 13.sp, color = muted)
+                    Spacer(Modifier.height(14.dp))
+                    GlassSlider(sliderVal, { sliderVal = it })
+                }
+                .glassFullScreenCover(
+                    visible = showCover,
+                    title = "页面 1",
+                    onDismissRequest = { showCover = false },
+                ) {
+                    Text("内容区域", fontSize = 14.sp, color = muted)
+                    Spacer(Modifier.height(16.dp))
+                    GlassButton("关闭", onClick = { showCover = false }, style = GlassButtonStyle.GlassProminent)
+                }
+                .glassAlert(
+                    visible = showAlert,
+                    title = "对话框 1",
+                    message = "说明文字",
+                    confirmText = "确定",
+                    cancelText = "取消",
+                    inputValue = renameDraft,
+                    onInputValueChange = { renameDraft = it },
+                    inputPlaceholder = "请输入内容",
+                    onConfirm = { lastAction = "已确定" },
+                    onDismissRequest = { showAlert = false },
+                )
+                .glassConfirmationDialog(
+                    visible = showConfirm,
+                    title = "选择操作",
+                    actions = listOf(
+                        GlassDialogAction("操作 1") { lastAction = "已点击 操作 1" },
+                        GlassDialogAction("操作 2") { lastAction = "已点击 操作 2" },
+                        GlassDialogAction("操作 3", destructive = true) { lastAction = "已点击 操作 3" },
+                    ),
+                    onDismissRequest = { showConfirm = false },
+                    cancelText = "取消",
+                ),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -291,7 +331,7 @@ fun LiquidGlassCatalogPage(
             item {
                 GlassFormSection(cornerRadius = 24.dp) {
                     Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        GlassPicker(listOf("选项 1", "选项 2", "选项 3"), pickerIdx, { pickerIdx = it }, backdrop = backdrop)
+                        GlassPicker(listOf("选项 1", "选项 2", "选项 3"), pickerIdx, { pickerIdx = it })
                         GlassColorPicker(
                             pickedColor,
                             { pickedColor = it },
@@ -350,68 +390,68 @@ fun LiquidGlassCatalogPage(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassSectionHeader("容器合并", subtitle = "拖动方块靠近左侧按钮")
-                    val fusionBackdrop = rememberLayerBackdrop()
                     val containerShape = LiquidSquircleShape(CornerSize(24.dp), LiquidGlassTokens.CornerSmoothing)
-                    Box(
+                    GlassScene(
                         modifier = Modifier.fillMaxWidth().height(104.dp).clip(containerShape),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .layerBackdrop(fusionBackdrop)
-                                .background(if (isDark) Color(0xFF1C1C1E) else Color(0xFFE8EAF0)),
-                        ) {
-                            Canvas(Modifier.fillMaxSize()) {
-                                drawCircle(
-                                    color = Color(0xFF3482FF).copy(alpha = 0.32f),
-                                    radius = size.height * 0.72f,
-                                    center = Offset(size.width * 0.28f, size.height * 0.50f),
-                                )
-                                drawCircle(
-                                    color = Color(0xFF00BCD4).copy(alpha = 0.28f),
-                                    radius = size.height * 0.68f,
-                                    center = Offset(size.width * 0.66f, size.height * 0.54f),
-                                )
-                            }
-                        }
-                        GlassFusionContainer(
-                            modifier = Modifier.matchParentSize(),
-                            spacing = 30.dp,
-                            backdrop = fusionBackdrop,
-                            glass = GlassSurfaceRole.Chrome.toLiquidGlass(isDark).tint(
-                                if (isDark) Color(0xFF717171).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.52f),
-                            ),
-                        ) {
+                        pageContent = {
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .offset(x = 32.dp)
-                                    .size(width = 136.dp, height = 56.dp)
-                                    .glassFusionMember(id = "left", cornerRadius = 28.dp),
-                                contentAlignment = Alignment.Center,
+                                    .matchParentSize()
+                                    .background(if (isDark) Color(0xFF1C1C1E) else Color(0xFFE8EAF0)),
                             ) {
-                                Text("按钮 2", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                                Canvas(Modifier.fillMaxSize()) {
+                                    drawCircle(
+                                        color = Color(0xFF3482FF).copy(alpha = 0.32f),
+                                        radius = size.height * 0.72f,
+                                        center = Offset(size.width * 0.28f, size.height * 0.50f),
+                                    )
+                                    drawCircle(
+                                        color = Color(0xFF00BCD4).copy(alpha = 0.28f),
+                                        radius = size.height * 0.68f,
+                                        center = Offset(size.width * 0.66f, size.height * 0.54f),
+                                    )
+                                }
                             }
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .offset(x = 186.dp)
-                                    .offset { IntOffset(fuseOffsetX.roundToInt(), fuseOffsetY.roundToInt()) }
-                                    .size(60.dp)
-                                    .glassFusionMember(id = "right", cornerRadius = 30.dp)
-                                    .pointerInput(Unit) {
-                                        detectDragGestures { change, dragAmount ->
-                                            change.consume()
-                                            fuseOffsetX = (fuseOffsetX + dragAmount.x).coerceIn(-120f, 240f)
-                                            fuseOffsetY = (fuseOffsetY + dragAmount.y).coerceIn(-22f, 22f)
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center,
+                        },
+                        overlayContent = {
+                            GlassFusionContainer(
+                                modifier = Modifier.matchParentSize(),
+                                spacing = 30.dp,
+                                glass = GlassSurfaceRole.Chrome.toLiquidGlass(isDark).tint(
+                                    if (isDark) Color(0xFF717171).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.52f),
+                                ),
                             ) {
-                                Text("拖动", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ink)
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .offset(x = 32.dp)
+                                        .size(width = 136.dp, height = 56.dp)
+                                        .glassFusionMember(id = "left", cornerRadius = 28.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("按钮 2", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .offset(x = 186.dp)
+                                        .offset { IntOffset(fuseOffsetX.roundToInt(), fuseOffsetY.roundToInt()) }
+                                        .size(60.dp)
+                                        .glassFusionMember(id = "right", cornerRadius = 30.dp)
+                                        .pointerInput(Unit) {
+                                            detectDragGestures { change, dragAmount ->
+                                                change.consume()
+                                                fuseOffsetX = (fuseOffsetX + dragAmount.x).coerceIn(-120f, 240f)
+                                                fuseOffsetY = (fuseOffsetY + dragAmount.y).coerceIn(-22f, 22f)
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("拖动", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ink)
+                                }
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             }
 
@@ -426,7 +466,6 @@ fun LiquidGlassCatalogPage(
                                 segTabIdx = it
                                 lastAction = "已选择 选项 ${it + 1}"
                             },
-                            backdrop = null,
                         )
                         GlassTabRow(
                             tabs = listOf("选项 1", "选项 2", "选项 3"),
@@ -435,7 +474,6 @@ fun LiquidGlassCatalogPage(
                                 tabIdx = it
                                 lastAction = "已选择 选项 ${it + 1}"
                             },
-                            backdrop = null,
                         )
                     }
                 }
@@ -567,12 +605,19 @@ fun LiquidGlassCatalogPage(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             GlassButton("按钮 13", onClick = { showConfirm = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp))
-                            GlassButton("气泡", onClick = { showPopover = !showPopover }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp))
-                        }
-                        GlassPopover(visible = showPopover, onDismissRequest = { showPopover = false }) {
-                            Text("气泡标题", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink)
-                            Spacer(Modifier.height(4.dp))
-                            Text("说明文字", fontSize = 12.sp, color = muted)
+                            GlassButton(
+                                text = "气泡",
+                                onClick = { showPopover = !showPopover },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                                modifier = Modifier.glassPopover(
+                                    visible = showPopover,
+                                    onDismissRequest = { showPopover = false },
+                                ) {
+                                    Text("气泡标题", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("说明文字", fontSize = 12.sp, color = muted)
+                                },
+                            )
                         }
                     }
                 }
@@ -582,7 +627,6 @@ fun LiquidGlassCatalogPage(
         overlayContent = {
         GlassEffectContainer(
             modifier = Modifier.fillMaxSize(),
-            backdrop = backdrop,
         ) {
         val scrolledPastTitle by remember {
             derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 72 }
@@ -590,7 +634,6 @@ fun LiquidGlassCatalogPage(
         GlassTopBar(
             title = if (isTabRoot) "组件" else "组件库",
             modifier = Modifier.align(Alignment.TopCenter),
-            backdrop = backdrop,
             blurRadius = 22f,
             showDivider = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8,
             titleAlpha = { if (isTabRoot) (if (scrolledPastTitle) 1f else 0f) else 1f },
@@ -609,11 +652,8 @@ fun LiquidGlassCatalogPage(
                 null
             },
             trailing = {
-                val chromeBackdrop = LocalGlassChromeBackdrop.current ?: backdrop
                 Box {
                     GlassToolbarOverflowMenu(
-                        backdrop = chromeBackdrop,
-                        menuBackdrop = backdrop,
                         actionSize = GlassIconSize.TouchTarget,
                         items = listOf(
                             GlassContextMenuItem("菜单项 1") { showSheet = true },
@@ -623,7 +663,6 @@ fun LiquidGlassCatalogPage(
                         trigger = { open ->
                             GlassIconButton(
                                 onClick = open,
-                                backdrop = chromeBackdrop,
                                 contentDescription = "更多操作",
                                 size = GlassIconSize.TouchTarget,
                             ) {
@@ -634,7 +673,6 @@ fun LiquidGlassCatalogPage(
                 }
                 GlassIconButton(
                     onClick = { showSheet = true },
-                    backdrop = chromeBackdrop,
                     contentDescription = "打开面板 1",
                     size = GlassIconSize.TouchTarget,
                 ) {
@@ -656,65 +694,16 @@ fun LiquidGlassCatalogPage(
                     value = bottomSearch,
                     onValueChange = { bottomSearch = it },
                     placeholder = "搜索",
-                    backdrop = backdrop,
                     floatingGlass = true,
                     showMicButton = true,
                     onMicClick = { lastAction = "已点击按钮" },
                     modifier = Modifier.weight(1f).height(48.dp),
                 )
-                GlassIconButton(onClick = { showSheet = true }, backdrop = backdrop, contentDescription = "打开面板 1", size = 48.dp) {
+                GlassIconButton(onClick = { showSheet = true }, contentDescription = "打开面板 1", size = 48.dp) {
                     GlassSymbols.EditSquare(color = ink, size = GlassIconSize.Toolbar)
                 }
             }
         }
-
-        GlassSheet(
-            visible = showSheet,
-            onDismissRequest = { showSheet = false },
-            title = "选择项",
-            detent = GlassSheetDetent.Medium,
-            backdrop = backdrop,
-            doneLabel = "完成",
-        ) {
-            Text("内容区域", fontSize = 13.sp, color = muted)
-            Spacer(Modifier.height(14.dp))
-            GlassSlider(sliderVal, { sliderVal = it }, backdrop = backdrop)
-        }
-        GlassFullScreenCover(
-            visible = showCover,
-            title = "页面 1",
-            onDismissRequest = { showCover = false },
-            backdrop = backdrop,
-        ) {
-            Text("内容区域", fontSize = 14.sp, color = muted)
-            Spacer(Modifier.height(16.dp))
-            GlassButton("关闭", onClick = { showCover = false }, style = GlassButtonStyle.GlassProminent)
-        }
-        GlassAlert(
-            visible = showAlert,
-            title = "对话框 1",
-            message = "说明文字",
-            confirmText = "确定",
-            cancelText = "取消",
-            inputValue = renameDraft,
-            onInputValueChange = { renameDraft = it },
-            inputPlaceholder = "请输入内容",
-            onConfirm = { lastAction = "已确定" },
-            onDismissRequest = { showAlert = false },
-            backdrop = backdrop,
-        )
-        GlassConfirmationDialog(
-            visible = showConfirm,
-            title = "选择操作",
-            actions = listOf(
-                GlassDialogAction("操作 1") { lastAction = "已点击 操作 1" },
-                GlassDialogAction("操作 2") { lastAction = "已点击 操作 2" },
-                GlassDialogAction("操作 3", destructive = true) { lastAction = "已点击 操作 3" },
-            ),
-            onDismissRequest = { showConfirm = false },
-            backdrop = backdrop,
-            cancelText = "取消",
-        )
         }
         },
     )

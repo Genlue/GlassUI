@@ -124,6 +124,7 @@ pub struct AlertButton {
     pub label: String,
     pub style: AlertButtonStyle,
     pub(crate) on_action: Option<Action>,
+    pub(crate) on_action_cx: Option<ActionCxAction>,
 }
 
 impl AlertButton {
@@ -133,6 +134,16 @@ impl AlertButton {
             label: label.into(),
             style: AlertButtonStyle::Default,
             on_action: Some(Rc::new(f)),
+            on_action_cx: None,
+        }
+    }
+    /// Default-styled button whose callback receives [`ActionCx`] (can call `toast` / `set_dark` directly).
+    pub fn new_cx(label: impl Into<String>, f: impl Fn(&mut ActionCx) + 'static) -> Self {
+        Self {
+            label: label.into(),
+            style: AlertButtonStyle::Default,
+            on_action: None,
+            on_action_cx: Some(Rc::new(f)),
         }
     }
     /// Cancel-styled button (neutral, placed leftmost, triggered by Esc).
@@ -141,6 +152,16 @@ impl AlertButton {
             label: label.into(),
             style: AlertButtonStyle::Cancel,
             on_action: Some(Rc::new(f)),
+            on_action_cx: None,
+        }
+    }
+    /// Cancel-styled button whose callback receives [`ActionCx`].
+    pub fn cancel_cx(label: impl Into<String>, f: impl Fn(&mut ActionCx) + 'static) -> Self {
+        Self {
+            label: label.into(),
+            style: AlertButtonStyle::Cancel,
+            on_action: None,
+            on_action_cx: Some(Rc::new(f)),
         }
     }
     /// Destructive-styled button (warning red).
@@ -149,6 +170,16 @@ impl AlertButton {
             label: label.into(),
             style: AlertButtonStyle::Destructive,
             on_action: Some(Rc::new(f)),
+            on_action_cx: None,
+        }
+    }
+    /// Destructive-styled button whose callback receives [`ActionCx`].
+    pub fn destructive_cx(label: impl Into<String>, f: impl Fn(&mut ActionCx) + 'static) -> Self {
+        Self {
+            label: label.into(),
+            style: AlertButtonStyle::Destructive,
+            on_action: None,
+            on_action_cx: Some(Rc::new(f)),
         }
     }
     /// Overrides the style (`Default` / `Cancel` / `Destructive`).
@@ -156,9 +187,14 @@ impl AlertButton {
         self.style = style;
         self
     }
-    /// Sets / clears the click callback.
+    /// Sets the plain click callback.
     pub fn on_action(mut self, f: impl Fn() + 'static) -> Self {
         self.on_action = Some(Rc::new(f));
+        self
+    }
+    /// Sets an [`ActionCx`] click callback (can call `toast` / `toast_with` / `set_dark` / `request_focus`).
+    pub fn on_action_cx(mut self, f: impl Fn(&mut ActionCx) + 'static) -> Self {
+        self.on_action_cx = Some(Rc::new(f));
         self
     }
 }
@@ -168,7 +204,10 @@ impl std::fmt::Debug for AlertButton {
         f.debug_struct("AlertButton")
             .field("label", &self.label)
             .field("style", &self.style)
-            .field("has_action", &self.on_action.is_some())
+            .field(
+                "has_action",
+                &(self.on_action.is_some() || self.on_action_cx.is_some()),
+            )
             .finish()
     }
 }
@@ -331,14 +370,27 @@ pub(crate) enum OverlayKind {
     Popover {
         placement: PopoverPlacement,
         on_dismiss: Option<Action>,
+        on_dismiss_cx: Option<ActionCxAction>,
     },
     /// `.sheet(presented, on_dismiss, ..)`: modal scrim over the whole viewport + centered
     /// content; blocks every hit behind it; Esc dismisses.
-    Sheet { on_dismiss: Option<Action> },
-    /// `.menu(presented, items, on_dismiss)`: anchored context menu panel drawn by the runtime.
+    Sheet {
+        on_dismiss: Option<Action>,
+        on_dismiss_cx: Option<ActionCxAction>,
+    },
+    /// `.full_screen_cover(presented, on_dismiss, ..)`: full-viewport modal cover painted above
+    /// all navigation chrome (`window_shell` / `top_bar`); Esc dismisses.
+    FullScreenCover {
+        on_dismiss: Option<Action>,
+        on_dismiss_cx: Option<ActionCxAction>,
+    },
+    /// `.menu(presented, items, on_dismiss)` / `.menu_aligned(...)`: anchored context menu panel
+    /// drawn by the runtime.
     Menu {
         items: Vec<MenuItem>,
+        align: Align,
         on_dismiss: Option<Action>,
+        on_dismiss_cx: Option<ActionCxAction>,
     },
     /// `.alert(presented, options, on_dismiss)`: modal dialog (scrim + centered glass panel
     /// with title / message / buttons) drawn by the runtime; Esc = Cancel, Enter = default
@@ -346,6 +398,7 @@ pub(crate) enum OverlayKind {
     Alert {
         options: AlertOptions,
         on_dismiss: Option<Action>,
+        on_dismiss_cx: Option<ActionCxAction>,
     },
     /// `.action_sheet(presented, options, on_dismiss)`: modal action sheet drawn by the
     /// runtime: scrim + bottom-centered glass panel with title / message and vertically
@@ -355,6 +408,7 @@ pub(crate) enum OverlayKind {
     ActionSheet {
         options: AlertOptions,
         on_dismiss: Option<Action>,
+        on_dismiss_cx: Option<ActionCxAction>,
     },
 }
 
@@ -486,10 +540,31 @@ pub(crate) type FlagActionCx = Rc<dyn Fn(&mut ActionCx, bool)>;
 /// Pointer drag callback: `(phase, dx, dy)` with dp deltas from the press point.
 pub(crate) type DragAction = Rc<dyn Fn(DragPhase, f32, f32)>;
 
+/// Optional chrome (Y-axis ticks/gridlines, X-axis labels, legend, value unit) shared by
+/// `bar_chart`, `area_chart`, and `donut_chart`.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ChartOptions {
+    pub x_labels: Vec<String>,
+    pub legend: Vec<String>,
+    pub show_axes: bool,
+    pub show_legend: bool,
+    pub unit: Option<String>,
+}
+
 /// Element payload. Containers carry their children in `Element::children`.
 #[derive(Clone)]
 pub(crate) enum ElementKind {
     Stack(StackDir),
+    /// Equal-column responsive grid (`grid(columns, children)`).
+    Grid {
+        columns: usize,
+    },
+    /// Horizontal flow container that wraps children onto new lines (`wrap(children)`).
+    Wrap,
+    /// Selectable / hoverable list row container (`list_row(selected, content)`).
+    ListRow {
+        selected: bool,
+    },
     Spacer,
     Text(TextSpec),
     Icon(IconSpec),
@@ -554,16 +629,19 @@ pub(crate) enum ElementKind {
     BarChart {
         values: Vec<f32>,
         color: Option<ColorF>,
+        options: ChartOptions,
     },
     /// Filled line / area chart (`area_chart(&[f32])`).
     AreaChart {
         values: Vec<f32>,
         color: Option<ColorF>,
+        options: ChartOptions,
     },
     /// Donut chart (`donut_chart(&[f32])`): segments proportional to the values.
     DonutChart {
         values: Vec<f32>,
         color: Option<ColorF>,
+        options: ChartOptions,
     },
     /// Minimal sparkline curve (`sparkline(&[f32])`).
     Sparkline {
@@ -635,6 +713,10 @@ pub(crate) struct Props {
     /// `toast / toast_with / set_dark / request_focus` commands are applied right after the
     /// callback returns (no `State` queue needed).
     pub on_click_cx: Option<ActionCxAction>,
+    /// `.on_right_click(|| ..)`: secondary-button click (`WM_RBUTTONUP` / `Runtime::right_click`).
+    pub on_right_click: Option<Action>,
+    /// `.on_right_click_cx(|cx| ..)`: right-click callback with an [`ActionCx`] handle.
+    pub on_right_click_cx: Option<ActionCxAction>,
     pub on_hover: Option<FlagAction>,
     pub on_hover_cx: Option<FlagActionCx>,
     pub on_press: Option<FlagAction>,
@@ -665,6 +747,10 @@ pub(crate) struct Props {
     /// `.dark(bool)`: flips the light/dark appearance of this subtree (text, fills and
     /// controls' light/dark branches); does not re-resolve glass material tints.
     pub dark: Option<bool>,
+    /// `.preferred_color_scheme(Option<bool>)`: SwiftUI 27-style declarative window appearance
+    /// preference (`Some(true)` = dark, `Some(false)` = light, `None` = keep current/system).
+    /// Applied by the runtime on the root element without imperative `cx.set_dark` inside `body`.
+    pub preferred_dark: Option<bool>,
     /// `.tooltip(text)`: floating label shown after hovering this node for ~500 ms.
     pub tooltip: Option<String>,
 }
@@ -695,6 +781,8 @@ impl Default for Props {
             clip: false,
             on_click: None,
             on_click_cx: None,
+            on_right_click: None,
+            on_right_click_cx: None,
             on_hover: None,
             on_hover_cx: None,
             on_press: None,
@@ -708,6 +796,7 @@ impl Default for Props {
             on_submit_cx: None,
             focused: None,
             dark: None,
+            preferred_dark: None,
             tooltip: None,
         }
     }
@@ -886,6 +975,20 @@ impl Element {
         self
     }
 
+    /// Secondary-button click callback (`WM_RBUTTONUP` / `Runtime::right_click`).
+    /// Bubbles from child nodes to the nearest ancestor carrying `.on_right_click`, making it
+    /// ideal for attaching context menus to list rows or cards.
+    pub fn on_right_click(mut self, f: impl Fn() + 'static) -> Self {
+        self.props.on_right_click = Some(Rc::new(f));
+        self
+    }
+
+    /// Like [`Element::on_right_click`], but receives an [`ActionCx`] command handle.
+    pub fn on_right_click_cx(mut self, f: impl Fn(&mut ActionCx) + 'static) -> Self {
+        self.props.on_right_click_cx = Some(Rc::new(f));
+        self
+    }
+
     pub fn on_hover(mut self, f: impl Fn(bool) + 'static) -> Self {
         self.props.on_hover = Some(Rc::new(f));
         self
@@ -957,6 +1060,28 @@ impl Element {
             kind: OverlayKind::Alert {
                 options,
                 on_dismiss: Some(Rc::new(on_dismiss)),
+                on_dismiss_cx: None,
+            },
+            content: None,
+        });
+        self
+    }
+
+    /// Like [`Element::alert`], but `on_dismiss` receives an [`ActionCx`] handle.
+    pub fn alert_cx(
+        mut self,
+        presented: bool,
+        options: AlertOptions,
+        on_dismiss: impl Fn(&mut ActionCx) + 'static,
+    ) -> Self {
+        if !presented {
+            return self;
+        }
+        self.overlays.push(Overlay {
+            kind: OverlayKind::Alert {
+                options,
+                on_dismiss: None,
+                on_dismiss_cx: Some(Rc::new(on_dismiss)),
             },
             content: None,
         });
@@ -986,6 +1111,28 @@ impl Element {
             kind: OverlayKind::ActionSheet {
                 options,
                 on_dismiss: Some(Rc::new(on_dismiss)),
+                on_dismiss_cx: None,
+            },
+            content: None,
+        });
+        self
+    }
+
+    /// Like [`Element::action_sheet`], but `on_dismiss` receives an [`ActionCx`] handle.
+    pub fn action_sheet_cx(
+        mut self,
+        presented: bool,
+        options: ActionSheetOptions,
+        on_dismiss: impl Fn(&mut ActionCx) + 'static,
+    ) -> Self {
+        if !presented {
+            return self;
+        }
+        self.overlays.push(Overlay {
+            kind: OverlayKind::ActionSheet {
+                options,
+                on_dismiss: None,
+                on_dismiss_cx: Some(Rc::new(on_dismiss)),
             },
             content: None,
         });
@@ -1020,6 +1167,15 @@ impl Element {
     /// stay those resolved from the global theme (use `Cx::set_dark` for a full switch).
     pub fn dark(mut self, dark: bool) -> Self {
         self.props.dark = Some(dark);
+        self
+    }
+
+    /// SwiftUI 27 `.preferredColorScheme(_:)` declarative window appearance preference:
+    /// `Some(true)` switches the window to dark mode, `Some(false)` to light mode, `None` leaves
+    /// the current/system appearance unchanged. Attach on the root element of `App::body` so
+    /// `body` stays a pure function without imperative `cx.set_dark(...)` side effects.
+    pub fn preferred_color_scheme(mut self, dark: Option<bool>) -> Self {
+        self.props.preferred_dark = dark;
         self
     }
 
@@ -1064,6 +1220,30 @@ impl Element {
             kind: OverlayKind::Popover {
                 placement,
                 on_dismiss: Some(Rc::new(on_dismiss)),
+                on_dismiss_cx: None,
+            },
+            content: Some(content),
+        });
+        self
+    }
+
+    /// Like [`Element::popover`], but `on_dismiss` receives an [`ActionCx`] handle.
+    pub fn popover_cx(
+        mut self,
+        presented: bool,
+        placement: PopoverPlacement,
+        on_dismiss: impl Fn(&mut ActionCx) + 'static,
+        build: impl FnOnce() -> Element,
+    ) -> Self {
+        if !presented {
+            return self;
+        }
+        let content = prepare_overlay(build());
+        self.overlays.push(Overlay {
+            kind: OverlayKind::Popover {
+                placement,
+                on_dismiss: None,
+                on_dismiss_cx: Some(Rc::new(on_dismiss)),
             },
             content: Some(content),
         });
@@ -1088,6 +1268,71 @@ impl Element {
         self.overlays.push(Overlay {
             kind: OverlayKind::Sheet {
                 on_dismiss: Some(Rc::new(on_dismiss)),
+                on_dismiss_cx: None,
+            },
+            content: Some(content),
+        });
+        self
+    }
+
+    /// Like [`Element::sheet`], but `on_dismiss` receives an [`ActionCx`] handle.
+    pub fn sheet_cx(
+        mut self,
+        presented: bool,
+        on_dismiss: impl Fn(&mut ActionCx) + 'static,
+        build: impl FnOnce() -> Element,
+    ) -> Self {
+        if !presented {
+            return self;
+        }
+        let content = prepare_overlay(build());
+        self.overlays.push(Overlay {
+            kind: OverlayKind::Sheet {
+                on_dismiss: None,
+                on_dismiss_cx: Some(Rc::new(on_dismiss)),
+            },
+            content: Some(content),
+        });
+        self
+    }
+
+    /// SwiftUI 27 `.fullScreenCover(isPresented:content:)`: full-viewport modal cover painted
+    /// above all window chrome (`window_shell`, `top_bar`). Blocks hits behind it; Esc dismisses.
+    pub fn full_screen_cover(
+        mut self,
+        presented: bool,
+        on_dismiss: impl Fn() + 'static,
+        build: impl FnOnce() -> Element,
+    ) -> Self {
+        if !presented {
+            return self;
+        }
+        let content = prepare_overlay(build());
+        self.overlays.push(Overlay {
+            kind: OverlayKind::FullScreenCover {
+                on_dismiss: Some(Rc::new(on_dismiss)),
+                on_dismiss_cx: None,
+            },
+            content: Some(content),
+        });
+        self
+    }
+
+    /// Like [`Element::full_screen_cover`], but `on_dismiss` receives an [`ActionCx`] handle.
+    pub fn full_screen_cover_cx(
+        mut self,
+        presented: bool,
+        on_dismiss: impl Fn(&mut ActionCx) + 'static,
+        build: impl FnOnce() -> Element,
+    ) -> Self {
+        if !presented {
+            return self;
+        }
+        let content = prepare_overlay(build());
+        self.overlays.push(Overlay {
+            kind: OverlayKind::FullScreenCover {
+                on_dismiss: None,
+                on_dismiss_cx: Some(Rc::new(on_dismiss)),
             },
             content: Some(content),
         });
@@ -1100,8 +1345,31 @@ impl Element {
     /// its `on_select` and dismisses; clicking outside or pressing Esc dismisses via
     /// `on_dismiss`; ↑ / ↓ move the keyboard cursor and Enter activates it.
     pub fn menu(
+        self,
+        presented: bool,
+        items: &[MenuItem],
+        on_dismiss: impl Fn() + 'static,
+    ) -> Self {
+        self.menu_aligned(presented, Align::Start, items, on_dismiss)
+    }
+
+    /// Like [`Element::menu`], but `on_dismiss` receives an [`ActionCx`] handle.
+    pub fn menu_cx(
+        self,
+        presented: bool,
+        items: &[MenuItem],
+        on_dismiss: impl Fn(&mut ActionCx) + 'static,
+    ) -> Self {
+        self.menu_aligned_cx(presented, Align::Start, items, on_dismiss)
+    }
+
+    /// Anchored menu with explicit horizontal alignment relative to the anchor (`Align::Start`,
+    /// `Align::Center`, or `Align::End`). Always clamped to the viewport with an 8dp margin so
+    /// trailing-aligned toolbar menus never overflow the right edge.
+    pub fn menu_aligned(
         mut self,
         presented: bool,
+        align: Align,
         items: &[MenuItem],
         on_dismiss: impl Fn() + 'static,
     ) -> Self {
@@ -1111,7 +1379,32 @@ impl Element {
         self.overlays.push(Overlay {
             kind: OverlayKind::Menu {
                 items: items.to_vec(),
+                align,
                 on_dismiss: Some(Rc::new(on_dismiss)),
+                on_dismiss_cx: None,
+            },
+            content: None,
+        });
+        self
+    }
+
+    /// Like [`Element::menu_aligned`], but `on_dismiss` receives an [`ActionCx`] handle.
+    pub fn menu_aligned_cx(
+        mut self,
+        presented: bool,
+        align: Align,
+        items: &[MenuItem],
+        on_dismiss: impl Fn(&mut ActionCx) + 'static,
+    ) -> Self {
+        if !presented {
+            return self;
+        }
+        self.overlays.push(Overlay {
+            kind: OverlayKind::Menu {
+                items: items.to_vec(),
+                align,
+                on_dismiss: None,
+                on_dismiss_cx: Some(Rc::new(on_dismiss)),
             },
             content: None,
         });
@@ -1154,6 +1447,73 @@ impl Element {
     pub fn border(mut self, color: ColorF, width: f32) -> Self {
         if let ElementKind::Shape(s) = &mut self.kind {
             s.stroke = Some((color, width.max(0.0)));
+        }
+        self
+    }
+
+    /// Shows or hides Y-axis ticks and horizontal reference gridlines on `bar_chart` /
+    /// `area_chart`.
+    pub fn chart_axes(mut self, show: bool) -> Self {
+        match &mut self.kind {
+            ElementKind::BarChart { options, .. }
+            | ElementKind::AreaChart { options, .. }
+            | ElementKind::DonutChart { options, .. } => options.show_axes = show,
+            _ => {}
+        }
+        self
+    }
+
+    /// Sets X-axis category labels for `bar_chart` / `area_chart` (or segment labels for
+    /// `donut_chart` when `.chart_legend(..)` is not specified separately).
+    pub fn x_labels<S: AsRef<str>>(mut self, labels: &[S]) -> Self {
+        let vals: Vec<String> = labels.iter().map(|s| s.as_ref().to_string()).collect();
+        match &mut self.kind {
+            ElementKind::BarChart { options, .. }
+            | ElementKind::AreaChart { options, .. }
+            | ElementKind::DonutChart { options, .. } => options.x_labels = vals,
+            _ => {}
+        }
+        self
+    }
+
+    /// Sets legend item labels on `bar_chart` / `area_chart` / `donut_chart` and enables the
+    /// legend strip.
+    pub fn chart_legend<S: AsRef<str>>(mut self, labels: &[S]) -> Self {
+        let vals: Vec<String> = labels.iter().map(|s| s.as_ref().to_string()).collect();
+        match &mut self.kind {
+            ElementKind::BarChart { options, .. }
+            | ElementKind::AreaChart { options, .. }
+            | ElementKind::DonutChart { options, .. } => {
+                options.legend = vals;
+                options.show_legend = true;
+            }
+            _ => {}
+        }
+        self
+    }
+
+    /// Explicitly shows or hides the chart legend on `bar_chart` / `area_chart` /
+    /// `donut_chart`.
+    pub fn show_legend(mut self, show: bool) -> Self {
+        match &mut self.kind {
+            ElementKind::BarChart { options, .. }
+            | ElementKind::AreaChart { options, .. }
+            | ElementKind::DonutChart { options, .. } => options.show_legend = show,
+            _ => {}
+        }
+        self
+    }
+
+    /// Optional unit suffix appended to Y-axis ticks and hover readouts (e.g. `"%"`, `"ms"`).
+    pub fn chart_unit(mut self, unit: impl Into<String>) -> Self {
+        let u = unit.into();
+        match &mut self.kind {
+            ElementKind::BarChart { options, .. }
+            | ElementKind::AreaChart { options, .. }
+            | ElementKind::DonutChart { options, .. } => {
+                options.unit = if u.is_empty() { None } else { Some(u) };
+            }
+            _ => {}
         }
         self
     }
@@ -1663,6 +2023,7 @@ pub fn bar_chart(values: &[f32]) -> Element {
     Element::new(ElementKind::BarChart {
         values: sanitize_series(values),
         color: None,
+        options: ChartOptions::default(),
     })
 }
 
@@ -1673,6 +2034,7 @@ pub fn area_chart(values: &[f32]) -> Element {
     Element::new(ElementKind::AreaChart {
         values: sanitize_series(values),
         color: None,
+        options: ChartOptions::default(),
     })
 }
 
@@ -1684,6 +2046,7 @@ pub fn donut_chart(values: &[f32]) -> Element {
     Element::new(ElementKind::DonutChart {
         values: sanitize_series(values),
         color: None,
+        options: ChartOptions::default(),
     })
 }
 
@@ -1834,6 +2197,65 @@ pub fn top_bar(
         .padding(9.0)
 }
 
+/// Equal-column responsive grid container (`columns >= 1`). Each row sizes to its tallest
+/// child; `.spacing(dp)` sets the horizontal and vertical gap (default 8dp).
+pub fn grid(columns: usize, children: Vec<Element>) -> Element {
+    let mut e = Element::new(ElementKind::Grid {
+        columns: columns.max(1),
+    });
+    e.children = children;
+    e
+}
+
+/// Horizontal flow container that wraps children onto new lines when the next child would
+/// exceed the available width. `.spacing(dp)` sets horizontal & vertical gap (default 8dp);
+/// `.align(..)` controls cross-axis alignment inside each line (default `Center`);
+/// `.main_align(..)` aligns each line horizontally (`Start` / `Center` / `End`).
+pub fn wrap(children: Vec<Element>) -> Element {
+    let mut e = Element::new(ElementKind::Wrap);
+    e.children = children;
+    e
+}
+
+/// Declarative list row with adaptive light/dark selection pill, hover highlight, and full
+/// width expansion inside vertical stacks. Compose directly or via [`selectable_list`].
+pub fn list_row(selected: bool, content: Element) -> Element {
+    let mut e = Element::new(ElementKind::ListRow { selected });
+    e.props.padding = 10.0;
+    e.children.push(content);
+    e
+}
+
+/// Declarative selectable list (SwiftUI `List(selection:)` parity).
+///
+/// Renders `items` vertically as keyed [`list_row`]s bound two-way to `selection`: clicking
+/// a row updates `selection`, and the active row renders with the theme-aware accent pill.
+pub fn selectable_list<T>(
+    items: &[T],
+    selection: impl Into<Binding<usize>>,
+    key: impl Fn(&T) -> String,
+    row: impl Fn(&T, bool) -> Element,
+) -> Element {
+    let binding = selection.into();
+    let active = binding.get();
+    let rows: Vec<Element> = items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| {
+            let selected = i == active;
+            let b = binding.clone();
+            list_row(selected, row(item, selected))
+                .key(key(item))
+                .on_click(move || {
+                    if b.get() != i {
+                        b.set(i);
+                    }
+                })
+        })
+        .collect();
+    vstack(rows).spacing(4.0)
+}
+
 /// Clipped, scrollable container (mouse wheel + drag).
 pub fn scroll_view(child: Element) -> Element {
     let mut e = Element::new(ElementKind::Scroll);
@@ -1869,4 +2291,321 @@ pub fn for_each<T>(
     build: impl Fn(&T) -> Element,
 ) -> Element {
     group(items.iter().map(|it| build(it).key(key(it))).collect())
+}
+
+// ------------------------------------------------------------------ cross-platform SwiftUI 27 composites
+
+/// Exact Gregorian calendar days in `(year, month)` (`month` in `1..=12`, leap-year exact).
+/// Matches Android `gregorianDaysInMonth`.
+pub fn gregorian_days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            let leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+            if leap { 29 } else { 28 }
+        }
+        _ => 30,
+    }
+}
+
+/// Exact weekday of the 1st day of `(year, month)` (`0 = Sun ..= 6 = Sat`, Sakamoto's formula).
+/// Matches Android `gregorianFirstDayWeekday`.
+pub fn gregorian_first_day_weekday(year: i32, month: u32) -> u32 {
+    const T: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let m = month.clamp(1, 12) as usize;
+    let y = if m < 3 { year - 1 } else { year };
+    ((y + y / 4 - y / 100 + y / 400 + T[m - 1] + 1).rem_euclid(7)) as u32
+}
+
+/// Declarative multi-column solid data table (SwiftUI 27 `Table`, matching Android `GlassTable`).
+///
+/// Clicking any row updates `selection`; the active row highlights with a theme-aware accent pill.
+pub fn table<H, R, S>(
+    headers: &[H],
+    rows: &[R],
+    selection: impl Into<Binding<Option<usize>>>,
+) -> Element
+where
+    H: AsRef<str>,
+    R: AsRef<[S]>,
+    S: AsRef<str>,
+{
+    let binding = selection.into();
+    let active = binding.get();
+    let mut children: Vec<Element> = Vec::with_capacity(rows.len() + 2);
+    let header_cells: Vec<Element> = headers
+        .iter()
+        .map(|h| {
+            text(h.as_ref())
+                .font_size(12.5)
+                .font_weight(FontWeight::SemiBold)
+                .flex(1.0)
+        })
+        .collect();
+    children.push(
+        hstack(header_cells)
+            .spacing(10.0)
+            .padding(8.0)
+            .background(ColorF::rgba(0.5, 0.5, 0.55, 0.10), 8.0),
+    );
+    children.push(divider());
+    for (ri, row) in rows.iter().enumerate() {
+        let selected = active == Some(ri);
+        let b = binding.clone();
+        let cells: Vec<Element> = row
+            .as_ref()
+            .iter()
+            .map(|c| {
+                text(c.as_ref())
+                    .font_size(13.5)
+                    .font_weight(if selected {
+                        FontWeight::SemiBold
+                    } else {
+                        FontWeight::Regular
+                    })
+                    .flex(1.0)
+            })
+            .collect();
+        children.push(
+            list_row(selected, hstack(cells).spacing(10.0).align(Align::Center))
+                .key(format!("table-row-{ri}"))
+                .on_click(move || b.set(Some(ri))),
+        );
+    }
+    card(vstack(children).spacing(4.0)).radius(16.0).padding(10.0)
+}
+
+/// Hierarchical node for [`tree_view`] (matching Android `GlassTreeNode`).
+#[derive(Debug, Clone)]
+pub struct TreeNode {
+    pub id: String,
+    pub label: String,
+    pub children: Vec<TreeNode>,
+}
+
+impl TreeNode {
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            children: Vec::new(),
+        }
+    }
+    pub fn children(mut self, children: Vec<TreeNode>) -> Self {
+        self.children = children;
+        self
+    }
+}
+
+fn push_tree_rows(
+    nodes: &[TreeNode],
+    depth: usize,
+    expanded: &Binding<Vec<String>>,
+    selection: &Binding<Option<String>>,
+    out: &mut Vec<Element>,
+) {
+    let exp_list = expanded.get();
+    let sel_id = selection.get();
+    for node in nodes {
+        let has_children = !node.children.is_empty();
+        let is_expanded = exp_list.iter().any(|x| x == &node.id);
+        let is_selected = sel_id.as_deref() == Some(node.id.as_str());
+        let indent = (depth as f32) * 16.0;
+        let mut row_items: Vec<Element> = Vec::new();
+        if indent > 0.0 {
+            row_items.push(rectangle().width(indent).height(1.0));
+        }
+        if has_children {
+            let exp_b = expanded.clone();
+            let nid = node.id.clone();
+            row_items.push(
+                icon(if is_expanded {
+                    Icon::ChevronDown
+                } else {
+                    Icon::ChevronRight
+                })
+                .icon_size(12.0)
+                .key(format!("tree-toggle-{}", node.id))
+                .on_click(move || {
+                    let mut list = exp_b.get();
+                    if let Some(pos) = list.iter().position(|x| x == &nid) {
+                        list.remove(pos);
+                    } else {
+                        list.push(nid.clone());
+                    }
+                    exp_b.set(list);
+                }),
+            );
+        } else {
+            row_items.push(rectangle().width(12.0).height(1.0));
+        }
+        row_items.push(
+            text(&node.label)
+                .font_size(13.5)
+                .font_weight(if is_selected {
+                    FontWeight::SemiBold
+                } else {
+                    FontWeight::Regular
+                })
+                .flex(1.0),
+        );
+        let sel_b = selection.clone();
+        let nid_sel = node.id.clone();
+        out.push(
+            list_row(is_selected, hstack(row_items).spacing(6.0).align(Align::Center))
+                .key(format!("tree-node-{}", node.id))
+                .on_click(move || sel_b.set(Some(nid_sel.clone()))),
+        );
+        if has_children && is_expanded {
+            push_tree_rows(&node.children, depth + 1, expanded, selection, out);
+        }
+    }
+}
+
+/// Declarative collapsible/selectable tree view (matching Android `GlassTreeView`).
+pub fn tree_view(
+    nodes: &[TreeNode],
+    expanded: impl Into<Binding<Vec<String>>>,
+    selection: impl Into<Binding<Option<String>>>,
+) -> Element {
+    let exp = expanded.into();
+    let sel = selection.into();
+    let mut rows = Vec::new();
+    push_tree_rows(nodes, 0, &exp, &sel, &mut rows);
+    vstack(rows).spacing(2.0)
+}
+
+/// Declarative compact Gregorian month calendar (SwiftUI 27 `DatePicker`, matching Android `GlassDatePicker`).
+pub fn date_picker(year: i32, month: u32, selected_day: impl Into<Binding<u32>>) -> Element {
+    let binding = selected_day.into();
+    let days = gregorian_days_in_month(year, month);
+    let offset = gregorian_first_day_weekday(year, month);
+    let active = binding.get().clamp(1, days);
+    let weekdays = ["日", "一", "二", "三", "四", "五", "六"];
+    let header = text(format!("{year}年{month}月"))
+        .font_size(16.0)
+        .font_weight(FontWeight::Bold);
+    let weekday_cells: Vec<Element> = weekdays
+        .iter()
+        .map(|d| {
+            text(*d)
+                .font_size(11.5)
+                .font_weight(FontWeight::Medium)
+                .text_align(TextAlign::Center)
+                .fill()
+        })
+        .collect();
+    let mut day_cells: Vec<Element> = Vec::with_capacity((offset + days) as usize);
+    for _ in 0..offset {
+        day_cells.push(rectangle().height(30.0));
+    }
+    for day in 1..=days {
+        let is_sel = day == active;
+        let b = binding.clone();
+        let cell = button(day.to_string())
+            .key(format!("date-{year}-{month}-{day}"))
+            .style(if is_sel {
+                GlassButtonStyle::Prominent
+            } else {
+                GlassButtonStyle::Glass
+            })
+            .height(30.0)
+            .on_click(move || b.set(day));
+        day_cells.push(cell);
+    }
+    card(
+        vstack(vec![
+            header,
+            grid(7, weekday_cells).spacing(4.0),
+            grid(7, day_cells).spacing(4.0),
+        ])
+        .spacing(8.0),
+    )
+    .radius(18.0)
+    .padding(14.0)
+}
+
+/// Declarative swatch color picker (SwiftUI 27 `ColorPicker`, matching Android `GlassColorPicker`).
+pub fn color_picker(palette: &[ColorF], selected: impl Into<Binding<ColorF>>) -> Element {
+    let binding = selected.into();
+    let cur = binding.get();
+    let swatches: Vec<Element> = palette
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| {
+            let is_sel = (c.r - cur.r).abs() < 0.01
+                && (c.g - cur.g).abs() < 0.01
+                && (c.b - cur.b).abs() < 0.01;
+            let b = binding.clone();
+            let mut dot = rectangle().frame(28.0, 28.0).radius(14.0).fg(c);
+            if is_sel {
+                dot = dot.border(ColorF::rgba(1.0, 1.0, 1.0, 0.95), 2.5);
+            }
+            dot.key(format!("color-swatch-{i}"))
+                .on_click(move || b.set(c))
+        })
+        .collect();
+    wrap(swatches).spacing(8.0)
+}
+
+/// Declarative 2D intensity heatmap chart (matching Android `GlassHeatmapChart`).
+/// Values in `rows` are normalized to `0.0..=1.0` and mapped onto `accent` opacity tiles.
+pub fn heatmap_chart<R: AsRef<[f32]>>(rows: &[R], accent: ColorF) -> Element {
+    let cols = rows.iter().map(|r| r.as_ref().len()).max().unwrap_or(1).max(1);
+    let mut cells: Vec<Element> = Vec::with_capacity(rows.len() * cols);
+    for (ri, row) in rows.iter().enumerate() {
+        let slice = row.as_ref();
+        for ci in 0..cols {
+            let v = slice.get(ci).copied().unwrap_or(0.0).clamp(0.0, 1.0);
+            let alpha = (0.10 + 0.85 * v).clamp(0.08, 0.96);
+            cells.push(
+                rectangle()
+                    .height(22.0)
+                    .radius(5.0)
+                    .fg(accent.with_alpha(alpha))
+                    .tooltip(format!("({ri}, {ci}): {:.0}%", v * 100.0)),
+            );
+        }
+    }
+    grid(cols, cells).spacing(4.0)
+}
+
+/// Declarative 2D scatter plot (matching Android `GlassScatterChart`).
+/// Coordinates `(x, y)` in `0.0..=1.0` are plotted inside a framed `width x height` chart canvas.
+pub fn scatter_chart(points: &[(f32, f32)], width: f32, height: f32, accent: ColorF) -> Element {
+    let w = width.max(80.0);
+    let h = height.max(60.0);
+    let pad = 12.0;
+    let inner_w = (w - pad * 2.0).max(1.0);
+    let inner_h = (h - pad * 2.0).max(1.0);
+    let mut layers: Vec<Element> = Vec::with_capacity(points.len() + 3);
+    layers.push(
+        rectangle()
+            .fill()
+            .radius(10.0)
+            .fg(ColorF::rgba(0.5, 0.5, 0.55, 0.06))
+            .border(ColorF::rgba(0.5, 0.5, 0.55, 0.16), 1.0),
+    );
+    layers.push(
+        rectangle()
+            .width(inner_w)
+            .height(1.0)
+            .fg(ColorF::rgba(0.5, 0.5, 0.55, 0.14))
+            .offset(pad, h * 0.5),
+    );
+    for (i, &(nx, ny)) in points.iter().enumerate() {
+        let px = pad + nx.clamp(0.0, 1.0) * inner_w - 4.0;
+        let py = pad + (1.0 - ny.clamp(0.0, 1.0)) * inner_h - 4.0;
+        layers.push(
+            rectangle()
+                .frame(8.0, 8.0)
+                .radius(4.0)
+                .fg(accent)
+                .offset(px, py)
+                .key(format!("scatter-pt-{i}"))
+                .tooltip(format!("({:.2}, {:.2})", nx, ny)),
+        );
+    }
+    zstack(layers).align(Align::Start).frame(w, h)
 }

@@ -35,6 +35,7 @@ import top.yukonga.glassui.kmp.material.LocalGlassClarity
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.material.resolveForEnvironment
+import top.yukonga.glassui.kmp.theme.LocalContentColor
 
 /**
  * Renders a floating Liquid Glass surface whose **composited output** (underlay + optional scrim +
@@ -156,11 +157,14 @@ fun GlassLayeredSurface(
                 .then(surfaceModifier),
         )
 
-        // Layer 2 (above): children sample the composited lower glass surface, never the raw page.
+        // Layer 2 (above): children sample the composited lower glass surface, never the raw page,
+        // and automatically inherit WCAG-calibrated chrome ink on floating grey glass.
+        val chromeInk = glassOnChromeInk(isDark)
         CompositionLocalProvider(
             LocalGlassEffectContainer provides nestedContainer,
             LocalGlassSceneBackdrop provides nestedBackdrop,
             LocalGlassChromeBackdrop provides nestedBackdrop,
+            LocalContentColor provides chromeInk,
         ) {
             Box(modifier = contentModifier) {
                 content(nestedBackdrop)

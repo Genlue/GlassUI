@@ -4,20 +4,13 @@
 package utils
 
 import LocalAppState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,15 +18,12 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -43,21 +33,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import top.yukonga.glassui.kmp.basic.ScrollBehavior
-import top.yukonga.glassui.kmp.basic.TopAppBar
-import top.yukonga.glassui.kmp.blur.BlendColorEntry
-import top.yukonga.glassui.kmp.blur.BlurColors
-import top.yukonga.glassui.kmp.blur.BlurDefaults
 import top.yukonga.glassui.kmp.blur.LayerBackdrop
 import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
-import top.yukonga.glassui.kmp.blur.textureBlur
 import top.yukonga.glassui.kmp.glass.GlassNavigationRailDefaults
-import top.yukonga.glassui.kmp.glass.GlassTopBar
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.theme.GlassTheme
 import top.yukonga.glassui.kmp.utils.overScrollVertical
 import top.yukonga.glassui.kmp.utils.scrollEndHaptic
-
-val LocalTopAppBarBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 /** Extra title opacity, for chrome that covers the bar's title, such as a collapsed glass sidebar. */
 val LocalTopAppBarTitleAlpha = staticCompositionLocalOf<() -> Float> { { 1f } }
@@ -260,62 +242,9 @@ fun pageContentPadding(
     }
 }
 
-/**
- * App-wide top bar for stacked routes: frosted chrome with a **centered, large, bold title**
- * (SwiftUI 27 design language). Content below stays solid; only this bar is glass.
- *
- * Slot contract: secondary (pushed) pages pass [onBack], which renders the canonical round glass
- * back button ([top.yukonga.glassui.kmp.glass.GlassTopBarBackButton]) in the leading slot. Root
- * pages omit it so the centered title stands alone. Never put global settings or a light/dark
- * theme switch in the top bar — theme mode lives in the Settings page content.
- */
-@Composable
-fun AdaptiveTopAppBar(
-    title: String,
-    showTopAppBar: Boolean,
-    scrollBehavior: ScrollBehavior,
-    contentModifier: Modifier = Modifier,
-    titleColor: Color = GlassTheme.colorScheme.onSurface,
-    isContentScrolled: Boolean? = null,
-    onBack: (() -> Unit)? = null,
-    backContentDescription: String = "返回",
-    actions: (@Composable RowScope.() -> Unit)? = null,
-) {
-    if (!showTopAppBar) return
-    val backdrop = LocalTopAppBarBackdrop.current
-    GlassTopBar(
-        title = title,
-        modifier = contentModifier.then(Modifier.appPageTopBarInsets()),
-        backdrop = backdrop,
-        showDivider = isContentScrolled ?: (scrollBehavior.state.contentOffset < -1f || scrollBehavior.state.overscrollOffset < -1f),
-        titleColor = titleColor.copy(alpha = 1f),
-        titleAlpha = { titleColor.alpha },
-        applyDefaultInsets = false,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        trailing = actions,
-        onBack = onBack,
-        backContentDescription = backContentDescription,
-    )
-}
-
 @Composable
 fun rememberBlurBackdrop(): LayerBackdrop? {
     val appState = LocalAppState.current
     if (!appState.enableBlur || !isRuntimeShaderSupported()) return null
     return rememberLayerBackdrop(backgroundColor = GlassTheme.colorScheme.surface)
-}
-
-@Composable
-fun BlurredBar(
-    backdrop: LayerBackdrop?,
-    blurEnabled: Boolean,
-    content: @Composable () -> Unit,
-) {
-    Box {
-        CompositionLocalProvider(
-            LocalTopAppBarBackdrop provides backdrop,
-        ) {
-            content()
-        }
-    }
 }

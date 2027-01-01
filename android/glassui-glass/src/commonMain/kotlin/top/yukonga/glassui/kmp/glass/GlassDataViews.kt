@@ -23,6 +23,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -76,6 +78,7 @@ import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.utils.GlassIndication
 import kotlin.math.roundToInt
 
 /** Mirrors SwiftUI 27 badge pill. */
@@ -239,7 +242,10 @@ fun GlassBarChart(
                                 contentDescription = "Bar ${i + 1}: ${v.toInt()}"
                                 selected = active
                             }
-                            .clickable { selectedIdx = if (selectedIdx == i) -1 else i },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { selectedIdx = if (selectedIdx == i) -1 else i },
                     )
                 }
             }
@@ -392,8 +398,11 @@ fun GlassSwipeRow(
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .semantics { contentDescription = leadingActionLabel ?: actionLabel }
-                    .clickable {
+                    .semantics { contentDescription = leadingActionLabel }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
                         offsetX = 0f
                         onLeadingAction()
                     }
@@ -407,7 +416,10 @@ fun GlassSwipeRow(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .semantics { contentDescription = actionLabel }
-                .clickable {
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
                     offsetX = 0f
                     onAction()
                 }
@@ -482,7 +494,11 @@ fun GlassReorderList(
                             .size(36.dp)
                             .clip(CircleShape)
                             .semantics { contentDescription = "Move up" }
-                            .clickable(enabled = idx > 0) { onMove(idx, idx - 1) },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = remember { GlassIndication(shape = CircleShape) },
+                                enabled = idx > 0,
+                            ) { onMove(idx, idx - 1) },
                         contentAlignment = Alignment.Center,
                     ) {
                         GlassSymbols.ArrowUp(
@@ -494,7 +510,11 @@ fun GlassReorderList(
                             .size(36.dp)
                             .clip(CircleShape)
                             .semantics { contentDescription = "Move down" }
-                            .clickable(enabled = idx < items.lastIndex) { onMove(idx, idx + 1) },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = remember { GlassIndication(shape = CircleShape) },
+                                enabled = idx < items.lastIndex,
+                            ) { onMove(idx, idx + 1) },
                         contentAlignment = Alignment.Center,
                     ) {
                         GlassSymbols.ArrowDown(
@@ -525,11 +545,30 @@ fun GlassDropZone(
     } else {
         Color.Black.copy(alpha = 0.20f)
     }
+    val dropShape = remember { RoundedCornerShape(18.dp) }
+    val dropPressColor = LiquidGlassTokens.pressVeil(isDark)
+    val dropIndication = remember(dropPressColor, dropShape) {
+        GlassIndication(
+            color = dropPressColor.copy(alpha = 1f),
+            pressAlpha = dropPressColor.alpha,
+            shape = dropShape,
+        )
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(92.dp)
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = dropIndication,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.matchParentSize()) {

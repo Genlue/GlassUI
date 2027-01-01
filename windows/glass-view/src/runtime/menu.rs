@@ -24,7 +24,9 @@ impl Runtime {
                     Some(n) => OverlayScope::Menu(n.id),
                     None => continue,
                 },
-                OverlayKind::Sheet { .. } | OverlayKind::Popover { .. } => {
+                OverlayKind::Sheet { .. }
+                | OverlayKind::FullScreenCover { .. }
+                | OverlayKind::Popover { .. } => {
                     let Some(id) = ov
                         .root
                         .and_then(|r| self.nodes.get(r))
@@ -329,20 +331,28 @@ impl Runtime {
     /// overlay's `on_dismiss` (buttons always close the dialog).
     pub(super) fn activate_alert_button(&mut self, oi: usize, button: usize) {
         let Some(
-            OverlayKind::Alert { options, on_dismiss } | OverlayKind::ActionSheet { options, on_dismiss },
+            OverlayKind::Alert {
+                options,
+                on_dismiss,
+                on_dismiss_cx,
+            }
+            | OverlayKind::ActionSheet {
+                options,
+                on_dismiss,
+                on_dismiss_cx,
+            },
         ) = self.overlays.get(oi).map(|o| &o.kind)
         else {
             return;
         };
         let buttons = crate::layout::alert_display_buttons(options);
-        let action = buttons.get(button).and_then(|b| b.on_action.clone());
-        let dismiss = on_dismiss.clone();
-        if let Some(f) = action {
-            f();
-        }
-        if let Some(f) = dismiss {
-            f();
-        }
+        let (action, action_cx) = buttons
+            .get(button)
+            .map(|b| (b.on_action.clone(), b.on_action_cx.clone()))
+            .unwrap_or((None, None));
+        let (dismiss, dismiss_cx) = (on_dismiss.clone(), on_dismiss_cx.clone());
+        self.run_callbacks(action, action_cx);
+        self.run_callbacks(dismiss, dismiss_cx);
         self.needs_redraw = true;
         // Apply any state side effects queued through ActionCx / toast commands.
         self.drain_commands();
@@ -359,25 +369,34 @@ impl Runtime {
     /// Esc on an open alert: runs the Cancel button (if any), then `on_dismiss`.
     pub(super) fn escape_alert(&mut self, oi: usize) {
         let cancel = self.alert_cancel_index(oi);
-        let dismiss = match self.overlays.get(oi).map(|o| &o.kind) {
-            Some(OverlayKind::Alert { on_dismiss, .. })
-            | Some(OverlayKind::ActionSheet { on_dismiss, .. }) => on_dismiss.clone(),
-            _ => None,
+        let (dismiss, dismiss_cx) = match self.overlays.get(oi).map(|o| &o.kind) {
+            Some(OverlayKind::Alert {
+                on_dismiss,
+                on_dismiss_cx,
+                ..
+            })
+            | Some(OverlayKind::ActionSheet {
+                on_dismiss,
+                on_dismiss_cx,
+                ..
+            }) => (on_dismiss.clone(), on_dismiss_cx.clone()),
+            _ => (None, None),
         };
         if let Some(bi) = cancel {
-            if let Some(OverlayKind::Alert { options, .. })
-            | Some(OverlayKind::ActionSheet { options, .. }) =
-                self.overlays.get(oi).map(|o| &o.kind)
-            {
-                let buttons = crate::layout::alert_display_buttons(options);
-                if let Some(f) = buttons.get(bi).and_then(|b| b.on_action.clone()) {
-                    f();
+            let (action, action_cx) = match self.overlays.get(oi).map(|o| &o.kind) {
+                Some(OverlayKind::Alert { options, .. })
+                | Some(OverlayKind::ActionSheet { options, .. }) => {
+                    let buttons = crate::layout::alert_display_buttons(options);
+                    buttons
+                        .get(bi)
+                        .map(|b| (b.on_action.clone(), b.on_action_cx.clone()))
+                        .unwrap_or((None, None))
                 }
-            }
+                _ => (None, None),
+            };
+            self.run_callbacks(action, action_cx);
         }
-        if let Some(f) = dismiss {
-            f();
-        }
+        self.run_callbacks(dismiss, dismiss_cx);
         self.needs_redraw = true;
         self.drain_commands();
     }
@@ -403,21 +422,42 @@ impl Runtime {
         let Some(ov) = self.overlays.get(oi) else {
             return;
         };
-        let cb = match &ov.kind {
-            OverlayKind::Popover { on_dismiss, .. }
-            | OverlayKind::Sheet { on_dismiss }
-            | OverlayKind::Menu { on_dismiss, .. }
-            | OverlayKind::Alert { on_dismiss, .. }
-            | OverlayKind::ActionSheet { on_dismiss, .. } => on_dismiss.clone(),
-            OverlayKind::Overlay { .. } => None,
+        let (cb, cb_cx) = match &ov.kind {
+            OverlayKind::Popover {
+                on_dismiss,
+                on_dismiss_cx,
+                ..
+            }
+            | OverlayKind::Sheet {
+                on_dismiss,
+                on_dismiss_cx,
+            }
+            | OverlayKind::FullScreenCover {
+                on_dismiss,
+                on_dismiss_cx,
+            }
+            | OverlayKind::Menu {
+                on_dismiss,
+                on_dismiss_cx,
+                ..
+            }
+            | OverlayKind::Alert {
+                on_dismiss,
+                on_dismiss_cx,
+                ..
+            }
+            | OverlayKind::ActionSheet {
+                on_dismiss,
+                on_dismiss_cx,
+                ..
+            } => (on_dismiss.clone(), on_dismiss_cx.clone()),
+            OverlayKind::Overlay { .. } => (None, None),
         };
         self.menu_cursor = None;
         self.menu_hover = None;
         self.menu_pressed = None;
         self.alert_pressed = None;
-        if let Some(f) = cb {
-            f();
-        }
+        self.run_callbacks(cb, cb_cx);
         self.needs_redraw = true;
     }
 
@@ -432,11 +472,19 @@ impl Runtime {
     /// Runs the selected menu row's `on_select` (or `on_select_cx`) and dismisses the menu
     /// (`on_dismiss`). Disabled / separator rows are ignored.
     pub(super) fn activate_menu_item(&mut self, oi: usize, item: usize) {
-        let (action, action_cx, dismiss) = match self.overlays.get(oi).map(|o| &o.kind) {
-            Some(OverlayKind::Menu { items, on_dismiss }) => match items.get(item) {
-                Some(it) if !it.separator && !it.disabled => {
-                    (it.on_select.clone(), it.on_select_cx.clone(), on_dismiss.clone())
-                }
+        let (action, action_cx, dismiss, dismiss_cx) = match self.overlays.get(oi).map(|o| &o.kind) {
+            Some(OverlayKind::Menu {
+                items,
+                on_dismiss,
+                on_dismiss_cx,
+                ..
+            }) => match items.get(item) {
+                Some(it) if !it.separator && !it.disabled => (
+                    it.on_select.clone(),
+                    it.on_select_cx.clone(),
+                    on_dismiss.clone(),
+                    on_dismiss_cx.clone(),
+                ),
                 _ => return,
             },
             _ => return,
@@ -446,9 +494,7 @@ impl Runtime {
         self.menu_pressed = None;
         self.needs_redraw = true;
         self.run_callbacks(action, action_cx);
-        if let Some(f) = dismiss {
-            f();
-        }
+        self.run_callbacks(dismiss, dismiss_cx);
         self.drain_commands();
     }
 
