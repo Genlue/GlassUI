@@ -1,10 +1,11 @@
-# GlassUI — Liquid Glass Cross-Platform Design System (v2.0.0)
+# GlassUI — Liquid Glass Cross-Platform Design System (v3.0.0)
 
-Native **Windows D3D11/HLSL (`windows/`) × Android/KMP AGSL (`android/`) × macOS SwiftUI 27 规范** Liquid Glass 组件库。
+Native **Windows D3D11/HLSL (`windows/`) × Android/KMP AGSL (`android/`) × macOS SwiftUI 27 规范** 声明式 Liquid Glass 组件库。
 
+- **AI / 开发者使用 Skill（推荐入口）**：[.agents/skills/glassui/SKILL.md](.agents/skills/glassui/SKILL.md)
 - 双端对齐与使用指南：[docs/GLASSUI_SWIFTUI27.md](docs/GLASSUI_SWIFTUI27.md)
-- Windows API 契约（签名/固有尺寸/阶段约束/最小示例）：[docs/GLASSUI_WINDOWS_API.md](docs/GLASSUI_WINDOWS_API.md)
-- **Windows 声明式视图层（`glass-view`：状态 → UI，自动布局/命中/动画/宿主）：[docs/GLASSUI_DECLARATIVE.md](docs/GLASSUI_DECLARATIVE.md)**（官方模板 = 标准窗口外壳 `window_shell`：贴窗口左缘通栏全高的**高浓度玻璃侧栏** + 顶部三色交通灯 / 侧栏切换胶囊 chrome + 右侧 detail；**完整声明式展示应用** = `glass-demo`〔概览 / 组件库 / 材质与光学 / 设置四页，纯 `glass-view` 依赖〕：`cargo run -p glass-demo`；轻量示例 = `cargo run -p glass-view-demo --bin glass-view-demo`，截图 `cargo run -p glass-view-demo --bin glass-view-demo -- --shot ..\glass-view-default.png`；`--shot` 产物写到仓库根但已被 `.gitignore` 忽略，仓库不存放截图）
+- Windows 声明式视图层（`glass-view`：状态 → UI，自动布局 / 命中 / 动画 / 宿主）：[docs/GLASSUI_DECLARATIVE.md](docs/GLASSUI_DECLARATIVE.md)
+- Windows 底层立即模式 API 契约（`glass-core` / `glass-win` / `glass-ui`）：[docs/GLASSUI_WINDOWS_API.md](docs/GLASSUI_WINDOWS_API.md)
 - 跨端契约与 macOS SwiftUI 27 规范：[SWIFTUI27_MAPPING.md](SWIFTUI27_MAPPING.md)
 
 ---
@@ -13,23 +14,24 @@ Native **Windows D3D11/HLSL (`windows/`) × Android/KMP AGSL (`android/`) × mac
 
 ```text
 GlassUI/
-├── windows/               # Windows 端（纯 Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL）
-│   ├── glass-starter/     # 官方声明式 starter 模板（glass-view；新应用从这里开始，只依赖 glass-view；标准窗口外壳 window_shell = 贴边通高高浓玻璃侧栏 + 交通灯/切换胶囊 chrome + detail）
-│   ├── glass-core/        # 共享 Token、主题契约、弹簧物理与布局数学
-│   ├── glass-win/         # 渲染引擎、HLSL 着色器与 SmoothGlassPopup
-│   ├── glass-ui/          # Windows SwiftUI 27 立即模式组件库
-│   ├── glass-demo/        # 完整声明式展示应用（纯 glass-view；概览 / 组件库 / 材质与光学 / 设置四页，cargo run -p glass-demo）
-│   ├── glass-view/        # 声明式视图层（retained 树 / 状态绑定 / 自动布局 / 命中 / 动画 / 宿主）
-│   └── glass-view-demo/   # 声明式 demo（主示例同为 window_shell 标准外壳；`cargo run -p glass-view-demo --bin glass-view-demo -- --shot ..\glass-view-default.png`，截图产物已被 `.gitignore` 忽略）
-├── android/               # Android / KMP 端（完整可独立构建 Gradle 工程）
-│   ├── glassui-material/  # LiquidGlass、12 角色生成表、AppleGlass-17 圆角与 AGSL/SkSL 着色器
-│   ├── glassui-blur/      # Backdrop、liquidVibrancyBlur、全分辨率 frostedBackdropBlur
-│   ├── glassui-glass/     # 全部 Glass* 组件、GlassScene、GlassLayeredSurface、自动反色滞回
-│   ├── glassui-squircle/  # 连续超椭圆与同心圆角几何
-│   ├── glassui-icons-symbol/ # 统一可变符号图标库（GlassIcons.Symbol）
-│   └── example/android/   # 纯 GlassUI 展示应用（首页/图标/色彩/排版/设置）
-├── docs/                  # 双端对齐文档与 Android 视觉回归基线
-├── tools/                 # Token 同步与 MuMu 视觉回归脚本
+├── .agents/skills/glassui/  # GlassUI 3.0.0 双端使用 Skill（Windows + Android 声明式开发手册）
+├── windows/                 # Windows 端（纯 Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL）
+│   ├── glass-starter/       # 官方声明式 starter 模板（只依赖 glass-view；window_shell 标准外壳 + 三页）
+│   ├── glass-core/          # 共享光学 Token（唯一源）、主题契约、TypeScale / IconScale、弹簧物理与布局数学
+│   ├── glass-win/           # D3D11/D2D 渲染引擎、HLSL 着色器与 SmoothGlassPopup
+│   ├── glass-ui/            # Windows SwiftUI 27 原生绘制组件库（由 glass-view 驱动）
+│   ├── glass-view/          # 声明式视图层（retained 树 / State & Binding / 自动布局 / 命中 / 动画 / Win32 宿主）
+│   ├── glass-demo/          # 完整声明式展示应用（概览 / 组件库 / 材质与光学 / 设置四页）
+│   └── glass-view-demo/     # 声明式专项示例与 P2 验收台（支持 --shot / --dark / --click / --right-click / --hover）
+├── android/                 # Android / KMP 端（完整可独立构建 Gradle 工程）
+│   ├── glassui-material/    # LiquidGlass、12 角色生成表、AppleGlass-17 圆角与 AGSL/SkSL 着色器
+│   ├── glassui-blur/        # Backdrop、AGSL 分离式高斯模糊、跨窗/仿射采样对齐（BackdropCoordinates）
+│   ├── glassui-glass/       # 全部 Glass* 声明式组件、GlassScene 根弹层宿主、Modifier.glass* 修饰符、GlassLayeredSurface
+│   ├── glassui-squircle/    # 连续超椭圆与同心圆角几何
+│   ├── glassui-icons-symbol/# 统一可变符号图标库（GlassIcons.Symbol）
+│   └── example/android/     # 纯 GlassUI 声明式展示应用（组件 / 图标 / 色彩 / 排版 / 设置）
+├── docs/                    # 双端技术文档与 Android 视觉回归基线（docs/android-baselines/）
+├── tools/                   # 跨端 Token 同步脚本（sync_glass_tokens.py）与 MuMu 视觉回归脚本
 ├── README.md
 └── SWIFTUI27_MAPPING.md
 ```
@@ -38,42 +40,38 @@ GlassUI/
 
 ## Quick Start
 
+### Windows Native (`windows/`)
+
+```powershell
+cd windows
+cargo run -p glass-starter                         # 官方声明式 starter（新应用起点）
+cargo run -p glass-demo                            # 完整声明式展示应用
+cargo run -p glass-view-demo --bin glass-view-p2   # P2 布局 / 列表 / 右键菜单 / 图表验收台
+cargo test --workspace --no-fail-fast              # 全量单测（298 passed / 0 failed）
+cargo build --workspace --bins                     # 全量构建（0 Rust 代码告警）
+```
+
 ### Android / KMP (`android/`)
 
 ```powershell
 cd android
-.\gradlew.bat :glassui-blur:desktopTest :glassui-glass:desktopTest :glassui-material:desktopTest :example:android:assembleDebug
+.\gradlew.bat :glassui-glass:desktopTest :example:android:assembleDebug
+# 186 passed / 0 failed，0 Kotlin 编译器告警
 
-# Token 校验与 MuMu 视觉回归
+# 跨端 Token 一致性校验与 MuMu 视觉回归
 cd ..
 python tools/sync_glass_tokens.py --check
 python tools/android_visual_regression.py --serial 127.0.0.1:16416
 ```
 
-### Windows Native (`windows/`)
-
-```powershell
-cd windows
-cargo run -p glass-demo                     # 完整声明式展示应用（标准窗口外壳 + 概览 / 组件库 / 材质与光学 / 设置四页；--page / --shot 见 windows/glass-demo/README.md）
-cargo run -p glass-starter                  # 官方声明式 starter（标准窗口外壳：贴边浓玻璃侧栏 + chrome；任务清单 / 偏好 / 空白模板三页）
-cargo run -p glass-view-demo --bin glass-view-demo   # 更轻量的声明式示例集（主示例：标准外壳 + 任务控件卡片 / 概览卡片）
-cargo build --release
-.\target\release\glass-demo.exe             # 完整声明式展示应用（release；无头截图加 --shot <png>）
-```
-
 ---
 
-## v2.0.0 Highlights
+## v3.0.0 Highlights
 
-- **材质克制（2027-01-01，Windows 端）**：嵌入页面内容流的面板一律**纯色**（亮 `#FFFFFF` / 暗 `#1B1C20` + hairline 边框），玻璃只做**悬浮修饰**（顶栏 / 工具栏 / tab bar / popover / 菜单 / sheet / alert / toast / tooltip / 交互控件）；Windows 声明式层 `card(..)` = 内容卡片、`glass_panel(..)` = 悬浮玻璃（旧 `panel(..)` 删除），示例应用整页不再出现「大片灰」。
-- **SwiftUI 27 设计语言（Windows 端）**：**大图标**（工具栏 23 / 列表行 25 / 大图标 30 dp）、**大文字**（大标题 34、分节 20、正文 16、控件标签 15 dp）、**粗文字**（Bold / SemiBold 为主）、**顶栏文字居中**（`glass_view::top_bar(..)`，56 dp 高）；刻度集中在 `windows/glass-core/src/type_scale.rs`。
-- **唯一光学来源**：`AppleGlass-17`（高斯模糊替代汽化，所有非 `Identity` 玻璃强制叠加高光与两侧黑线）。
-- **唯一圆角与色彩来源**：Windows `windows/` 源码（`glass-core/src/tokens.rs` → `tools/sync_glass_tokens.py` 自动生成 Android token，无圆角/模糊虚假开关）。
-- **分层采样**：Android `GlassLayeredSurface` 确保弹窗上层玻璃采样经过下层处理，避免未模糊背景穿透。
-- **全分辨率顶部模糊栏**：新增 `Modifier.frostedBackdropBlur`（Android 原生 `RenderEffect.createBlurEffect`，`downscaleFactor = 1f`），消除 480dpi 下 `11.31×` 降采样块状伪影。
-- **防频闪自动反色**：`rememberAutoContrastInkColor` 采样处理后的 sibling 下层表面，配合 EMA + 施密特滞回 + `240ms` 最短保持时间。
-- **API 收敛与纯 GlassUI 展示应用**：收敛 `GlassSplitLayout`、迁移至 `TextFieldState`、标记冗余遗留 API `@Deprecated`（`GlassDialog` / `GlassTopAppBar` / `GlassDropdownField`），展示应用 5 个主 tab 与主题设置全部纯 GlassUI 化。
-- **仓库整理**：移除冗余 `android-overlay/`、`LiquidTab/`、嵌套 `.git`、旧版截图及上游 CI 文件，根仓库直接包含完整的 Windows + Android 双端工程。
+- **双端 100% 声明式 SwiftUI 27 体验**：
+  - **Windows (`glass-view`)**：`App::body` 零副作用，支持根节点 `.preferred_color_scheme(Option<bool>)` 声明式外观切换；全量弹层补齐 `*_cx` 回调（`AlertButton::{new_cx, cancel_cx, destructive_cx}` 与 `.sheet_cx` / `.alert_cx` / `.action_sheet_cx` / `.popover_cx` / `.menu_cx` / `.full_screen_cover_cx`）；`Menu` / `Alert` / `ActionSheet` 补齐弹簧入退场动画；新增 `grid`、`wrap`、有界 `scroll_view`、`list_row`、`selectable_list`、`.on_right_click`、`.menu_aligned`、图表刻度/图例/Hover，以及跨端对齐组件 `table`、`tree_view`、`date_picker`、`color_picker`、`heatmap_chart`、`scatter_chart`；`glass_view::prelude` 彻底收窄净化。
+  - **Android / KMP (`glassui-glass` & `glassui-blur`)**：全面切换至全分辨率可分离 AGSL `RuntimeShader` 高斯模糊（彻底移除受损原生 `RenderEffect.createBlurEffect` 与调试开关）；`BackdropCoordinates` 统一同窗仿射与跨窗屏幕坐标采样对齐；根 `GlassScene` 托管全部弹层（`Sheet` / `FullScreenCover` / `Alert` / `ConfirmationDialog` / `Popover` / `ContextMenu` / `IconMenu` / `Picker` / `SearchOverlay` / `Tooltip`），100% 覆盖悬浮底栏与侧边栏、保留入退场动画并按栈顶优先拦截系统 Back 键；定位式 `GlassPicker` 锁定锚点实现点击选项即刻原地消失（零闪烁零移位）；升级 `GlassIndication` 支持贴合轮廓绘制消除矩形按压遮罩，全部公开玻璃修饰符默认自动继承 `backdrop`，全部纯色组件清除无用 `backdrop` 形参，示例 8 页全部零手传 `backdrop`。
+- **统一光学与深浅色系**：唯一光学来源 `AppleGlass-17`；唯一 Token 源 `windows/glass-core/src/tokens.rs` → `tools/sync_glass_tokens.py` 自动同步生成 `GlassTokensGenerated.kt`；深色悬浮玻璃统一重构为高通透炭灰（`#262629` 族）配高对比亮白墨色，浅色保持干净中性灰（`#F2F2F7`），嵌入内容面板一律纯色（`#FFFFFF` / `#1B1C20`）。
 
 ---
 

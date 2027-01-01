@@ -763,4 +763,4 @@ let r = GlassButton::draw_with(engine, &ctx, row_rect,
 - 新增 `windows/glass-core/src/type_scale.rs`（`TypeScale` / `IconScale`），`glass_core::*` 与 `glass_view::prelude::*` 均可直接使用。
 - `glass-view`：`panel(..)` → `glass_panel(..)`（删除旧名）；新增 `top_bar(..)`；`text(..)` 默认 16dp Medium、`icon(..)` 默认 22dp；控件固有尺寸按 `TypeScale` 重算（按钮 38、图标按钮 38、分段 / picker / 步进器 / 输入 38、搜索 44、checkbox / 单选行 28、折叠头 38、菜单行标签 15dp）。
 - `glass-ui`：`GlassCard` 文档改为「唯一内容面板表面」；`GlassSectionHeader` 20dp Bold；`GlassBadge` 12dp；`GlassButton` 标签 15dp SemiBold/Bold、图标框 18dp；`GlassIconButton` 默认图标 20dp；侧栏行 25dp 图标 + 15dp SemiBold/Bold 标签；`GlassEmptyState` 30dp 图标 + 22dp Bold 标题；分段 / picker / checkbox / radio / 输入框标签 15dp SemiBold。
-- 示例：`glass-demo` 四页、`glass-starter` 三页、`glass-view-demo` 六个 bin 全部改用 `card(..)` + `top_bar(..)` + `TypeScale` / `IconScale`；验证截图见 `windows/screenshots/r7-solid-typography/`。
+- 示例：`glass-demo` 四页、`glass-starter` 三页、`glass-view-demo` 全部 bin 均已统一使用 `card(..)` + `top_bar(..)` + `TypeScale` / `IconScale`（可通过 `--shot <png>` 实时无头抓帧验收）。
