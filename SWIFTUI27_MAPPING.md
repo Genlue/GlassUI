@@ -26,17 +26,17 @@
 
 | 概念 | SwiftUI 27（macOS） | 糅合组件库（Android AGSL / Windows SkSL） | 默认值 / 说明 |
 | :--- | :--- | :--- | :--- |
-| 标准玻璃 | `Glass.regular` | `LiquidGlass.Regular` / `GlassSurfaceRole.Chrome` | 通用 `Regular`：`blur = 4 dp`, `saturation = 1.5x`, 无角色遮罩默认 `White` / `#211F26 @ 24%`；`Chrome` 角色（由生成表给出）：`blur 0–5 dp`, 浅/深遮罩 `80%`, RGB `#FFFFFF/#717171`, 折射 `12/6 dp`, 圆角 `26 dp`。统一叠加 `AppleGlass-17` 高光与两侧黑线（`0°` 垂直）；边缘为强制项，核心不再暴露 `strokeEnabled` / 组件 `stroke` 开关 |
-| 极清玻璃 | `Glass.clear` | `LiquidGlass.Clear` | `blur = 2 dp`, `saturation = 1.35x`, `tint = White @ 12%`, 折射 `10/10 dp` |
-| 弹层玻璃 | `.sheet` / `.popover` 系统液态层 | `LiquidGlass.Overlay` / `GlassSurfaceRole.Modal` / `Popover` | 通用 `Overlay`：`blur = 8 dp`, `saturation = 1.5x`；`Modal`：`blur 8–22 dp`, 遮罩浅 `44–90%` / 深 `46–92%`, 折射 `8/3 dp`, 圆角 `20 dp`；`Popover`：`blur 5–18 dp`, 遮罩浅 `30–84%` / 深 `32–86%`, 折射 `10/4 dp`, 圆角 `25 dp` |
-| 激活态透镜 | 交互态系统折射放大透镜 | `LiquidGlass.PillLens` / `GlassSurfaceRole.ControlLens` | 按压/拖动放大（`PillPressScale = 1.392857`）、`10/14 dp` SDF 折射、`0.5` 七频段色散；`ControlLens` 角色 `0 dp` 模糊、遮罩 `50%`、折射 `14/10 dp`、圆角 `32 dp` |
-| 无玻璃态 | `Glass.identity` | `LiquidGlass.Identity` | 无模糊、无折射、无描边 |
-| 强调染色 | `.tint(color)` | `LiquidGlass.tint(color)` | 覆盖主操作与选中态色相 |
-| 交互反馈 | `.interactive(_:)` | `LiquidGlass.interactive(enabled)` | 开启按压缩放与镜面高光响应 |
-| 窗口失焦态 | `@Environment(\.appearsActive)` | `LocalAppearsActive`（Android 真实 `onWindowFocusChanged` 接线） | 失焦时柔和镜面高光（`×0.45`）与底色（`×0.85`），**不改变强调色色相** |
-| 连续圆角 | `RoundedRectangle(cornerRadius:style:.continuous)` / `Capsule` | `LiquidSquircleShape`（四角独立半径；`smoothing = -1` 使用 AppleGlass-17 圆角场） | 与 Windows `nativeGlassRoundedField` / AGSL `agRoundedField` 同一场；满半径方形/胶囊退化为真圆，面板保留连续圆角。容器内选中/按压态用 `LiquidGlassTokens.concentricRadius(outer, inset)`（内半径 = 外半径 − inset，并夹到内层短边一半），不再写死内层圆角 |
+| 标准玻璃 | `Glass.regular` | `LiquidGlassEffect.Regular` / `GlassSurfaceRole.Chrome`（底色由生成表给出） | `Chrome` 角色由 `windows/glass-core/src/tokens.rs` 生成至 `GlassRoleRangesGenerated.kt`：浅 `#F2F2F7` / 深 `#262629`、默认 `clarity = 0.35`（`design-contract/contract.v1.json`）。`AppleGlass-17` 边缘为强制光学项（已移除 `stroke_enabled` 布尔开关），`Identity` 与 `ReduceTransparency` 哑光态自动关闭边缘与折射。 |
+| 极清玻璃 | `Glass.clear` | `LiquidGlassEffect.Clear` / `LiquidGlass.Clear` | `blur = 2 dp`, `saturation = 1.35x`, `tint = White @ 12%`, 折射 `10/10 dp` |
+| 弹层玻璃 | `.sheet` / `.popover` 系统液态层 | `GlassSurfaceRole.Modal` / `GlassSurfaceRole.Popover` | 精确参数以 `GlassRoleRangesGenerated.kt` / `tokens.rs` 单一生成表为准 |
+| 激活态透镜 | 交互态系统折射放大透镜 | `GlassSurfaceRole.ControlLens` / `LiquidGlass.PillLens` | 按压/拖动折射放大与 7 频段色散 |
+| 无玻璃态 | `Glass.identity` | `LiquidGlassEffect.Identity` / `LiquidGlass.Identity` | 无模糊、无折射、无描边 |
+| 强调染色 | `.tint(color)` | `.tint(color)` / `AccentPolicy` | 覆盖主操作与选中态色相 |
+| 交互反馈 | `.interactive(_:)` | `.interactive(enabled)` | 开启按压缩放与镜面高光响应 |
+| 窗口失焦态 | `@Environment(\.appearsActive)` | `LocalAppearsActive` / `LocalColorEnvironment.windowActive` | 失焦时柔和镜面高光（`×0.45`）与底色（`×0.85`），**不改变强调色色相** |
+| 连续圆角 | `RoundedRectangle(cornerRadius:style:.continuous)` / `Capsule` | `LiquidSquircleShape` | 满半径方形/胶囊退化为真圆，卡片圆角统一自契约 `SHAPE_CARD_RADIUS_DP = 16.0` |
 | 悬浮阴影 | 系统液态环境阴影 | `GlassShadows.Float` | `radius = 7.5 dp`, 浅色 `0.055f` / 深色 `0.065f` |
-| 全局通透度 | SwiftUI 27 液态外观通透度（Windows `glass_clarity` / `reduce_transparency` / `appears_active`） | `GlassUITheme(clarity, reduceTransparency, appearsActive)` → 三个 CompositionLocal + `LiquidGlass.resolveForEnvironment` | 全应用**唯一**外观入口：`clarity` `0f..1f` 控制玻璃浓淡；角色玻璃按 `GlassSurfaceRole.resolve` 的端点曲线解析（与 Windows 12 角色表逐项一致），通用玻璃按 `resolveClarityBlur/Tint` 缩放；`reduceTransparency` 折叠为实体哑光并关闭模糊/折射/描边（强制边缘的唯一例外）；`appearsActive=false` 柔化高光/遮罩。表由 `glass-core/src/tokens.rs` 生成，不重复叠加。 |
+| 全局通透度 | GlassUI 自有外观清晰度参数 | `GlassUITheme(clarity, reduceTransparency, appearsActive, contrastPreference, accentPolicy)` → `LocalColorEnvironment` | `clarity` 默认 `0.35`（`0.0..1.0`）；`reduceTransparency` 折叠为契约 `reduced_transparency_surface` 实体哑光（`#E5E5EA` / `#2C2C2E`, `alpha = 1.0`）并关闭模糊/折射/边缘高光（优先级高于 `clarity`） |
 
 ---
 
@@ -50,18 +50,18 @@
 | 侧边导航栏 | `NavigationSplitView` Sidebar | `GlassNavigationRail` | 展开/收起过渡与失焦联动 |
 | 圆形玻璃按钮 | `Button { ... }.buttonStyle(.glass)` | `GlassIconButton` | 默认 44 dp、图标 20 dp、Chrome 角色、强制 AppleGlass-17 边缘与共享按压弹簧；非强调色图标自动反色，无障碍输出单个带标签可点击节点 |
 | 分段 / 药丸标签 | `Picker(.segmented)` / 胶囊 Tab | `GlassSegmentedTabRow` / `GlassTabRow` | 未选中标签自动反色，选中态保持强调色 |
-| 顶栏模糊栏 | `.scrollEdgeEffectStyle` | `GlassTopBlurBar`（推荐）/ `GlassScrollEdgeBar` / `GlassTopAppBar` **`@Deprecated`** | 统一磨砂顶部模糊栏，Android 已切换至全分辨率原生 `frostedBackdropBlur`（`downscaleFactor = 1f`）；悬浮胶囊按钮严格压在模糊栏**上方**并采样 `LocalGlassChromeBackdrop` |
+| 顶栏模糊栏 | `.scrollEdgeEffectStyle` | `GlassTopBlurBar` / `GlassTopBar` | 统一磨砂顶部模糊栏，Android 使用全分辨率 AGSL `frostedBackdropBlur`；悬浮胶囊按钮采样 `LocalGlassChromeBackdrop` |
 | 开关与滑块 | `Toggle(.switch)` / `Slider` | `GlassToggle` / `Switch`（经 `ProvideGlassSwitch` 全局接管）/ `GlassSlider` | `8 dp` 加粗滑条；静止态纯白实体胶囊，按压/拖拽瞬间通过自包含 `trackBackdrop` 折射轨道呈现 `AppleGlass-17` 放大透镜 |
-| 矢量图标 | SF Symbols | `GlassIcons.Symbol`（`GlassSymbols` 薄门面） | 统一使用 `glassui-icons-symbol` 可变符号库；禁止 Emoji / Unicode 符号及第二套手绘图标系统 |
+| 矢量图标 | SF Symbols | `GlassIcons.Symbol`（`GlassSymbols` 薄门面，已移除死参数 `strokeWidth`） | 统一使用 `glassui-icons-symbol` 可变符号库；禁止 Emoji / Unicode 符号及第二套手绘图标系统 |
 | GPU 融球容器 | `GlassEffectContainer(spacing:)` | `GlassFusionContainer` | 基于 `META_FUSION_SHADER` 多项式 `smin` 实时融合（Android 最多 8 个胶囊/圆角矩形；Windows 渲染路径当前上限为 4），附 `AppleGlass-17` 边缘高光与两侧黑线 |
-| 对话框 / 弹层 / 气泡 | `.alert` / `.sheet` / `.popover` / `Menu` | `GlassAlert`（支持可选 `content` 插槽）/ `GlassConfirmationDialog` / `GlassSheet` / `GlassPopover` / `GlassFullScreenCover` / `GlassIconMenu` / `GlassLayeredSurface`（`GlassDialog`、`GlassDropdownField` 已标 **`@Deprecated`**） | 统一的 AppleGlass 弹层体系；所有浮层均经 `GlassLayeredSurface` 先合成下层再供上层采样，避免未模糊背景穿透 |
+| 对话框 / 弹层 / 气泡 | `.alert` / `.sheet` / `.popover` / `Menu` | `GlassAlert` / `GlassConfirmationDialog` / `GlassSheet` / `GlassPopover` / `GlassFullScreenCover` / `GlassIconMenu` / `GlassLayeredSurface` | 统一的 AppleGlass 弹层体系（旧 `GlassDialog`、`GlassTopAppBar`、`GlassDropdownField` 已删除）；所有浮层均经 `GlassLayeredSurface` 先合成下层再供上层采样 |
 | 右键 / 长按上下文菜单 | `.contextMenu { ... }` | `GlassContextMenu` | 图标、快捷键提示、分割线、`destructive` 红色豁免反色 |
 | 悬浮提示气泡 | `.help(_:)` / Popover Hint | `GlassTooltip` / `GlassTooltipBox` | Desktop 悬停延迟 + Android 长按触发，文本自动反色 |
 | 三栏分屏 + 检视面板 | `NavigationSplitView` + `.inspector` | `GlassSplitView`（`GlassSplitLayout`）/ `GlassInspector` / `GlassSplitHandle` | 悬浮 AppleGlass 侧栏/检视栏 + 实体主内容区，宽度/圆角/间距已收敛至 `GlassSplitLayout` |
 | 表格 | `Table`（排序、多选） | `GlassTable` | 数值感知可排序表头、全选/多选复选框、原始行号选择与无障碍状态 |
 | 取色器 | `ColorPicker` / `Color` 面板 | `GlassColorPicker` | 8 预设、HSV 饱和/明度面板、色相/透明度滑杆、可编辑 Hex（RGB/RGBA）、吸管点选色板（仅色板/当前调色板采样，不申请 MediaProjection 全屏取色） |
 | 响应式工具栏 | `.toolbar` 自动溢出 | `GlassToolbarOverflowMenu` | 按可用宽度自动折叠，尾部 `pinnedTailCount` 项固定 |
-| 统一按压物理 | 系统交互按压 | `rememberGlassPressProgress` / `Modifier.glassPress` | 105 ms 最短保持 + 0.085 压缩深度 + 弹性回弹，所有按钮/胶囊/工具栏共享 |
+| 统一按压物理 | 系统交互按压 | `rememberGlassPressProgress` / `Modifier.glassPress` | 105 ms 最短保持 + `0.085` 按压膨胀（`1.0 -> 1.085`）+ 弹性回弹，双端所有按钮/胶囊/工具栏参数一致 |
 | **前景自动反色** | SwiftUI 27 自适应液态前景 | `rememberAutoContrastInkColor` / `Modifier.liquidAutoContrastContent` | 采样**处理后的 sibling 下层 `LayerBackdrop`**，内置 `LiquidAutoContrastHysteresis`（EMA `0.28f` + 施密特滞回 浅色 `0.14/0.28`、深色 `0.24/0.42` + `240ms` 最短保持防闪烁），跳过透明像素与自采样 |
 
 ---
@@ -156,7 +156,7 @@ Text("Active")
   "accentColorHex": "#7C4DFF",
   "followSystemAccent": false,
   "glassEnabled": true,
-  "glassClarity": 0.5,
+  "glassClarity": 0.35,
   "glassBlurDp": 4.0,
   "glassTintAlpha": 0.24,
   "reduceTransparency": false,
@@ -170,7 +170,7 @@ Text("Active")
 | `colorMode` | `ThemeController` (`Light`/`Dark`/`System`) | `.preferredColorScheme(...)` |
 | `accentColorHex` | 覆盖 `GlassTheme.colorScheme.primary`（标准浅色/深色主题均生效） | `theme.accentColor` + 全场景 `.tint(theme.accentColor)` |
 | `followSystemAccent` | 不提供：不读取系统壁纸或系统强调色，始终使用应用内 `accentColorHex` | 默认 **`false`**（严禁静默覆盖软件内强调色） |
-| `glassClarity` | `GlassUITheme(clarity)` → `LocalGlassClarity`（Android 默认 `0.5`；Windows `ThemeConfig::default()` 为 `0.35`）；`0..1` 同时缩放模糊半径与遮罩 alpha | 同级全局外观状态；映射系统 Liquid Glass 外观档位 |
+| `glassClarity` | `GlassUITheme(clarity)` → `LocalGlassClarity`（双端统一读取 `contract.v1.json` 生成的 `DEFAULT_GLASS_CLARITY = 0.35`）；`0..1` 同时缩放模糊半径与遮罩 alpha | GlassUI 自有全局外观参数（非 SwiftUI 公开 API）；映射系统 Liquid Glass 外观档位 |
 | `glassBlurDp` / `glassTintAlpha` | `LiquidGlassTokens` / `LiquidGlass`（基准模糊与基准遮罩，最终值由 `glassClarity` 缩放） | 对应系统 `Glass.regular` / `Glass.clear` 档位映射 |
 | `reduceTransparency` | `GlassUITheme(reduceTransparency)` → `LocalReduceTransparency`；实体哑光降级 | 系统 Reduce Transparency 无障碍设置 |
 | `appearsActive` | `GlassUITheme(appearsActive)` → `LocalAppearsActive`；Android `MainActivity` 由 `onWindowFocusChanged` 真实驱动 | `@Environment(\.appearsActive)` |

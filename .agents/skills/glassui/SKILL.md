@@ -1,9 +1,9 @@
 ---
 name: glassui
-description: Use when building, modifying, styling, or debugging Windows (Rust `glass-view`) or Android / Compose Multiplatform (`glassui-glass`) applications with GlassUI 3.0.0 (Liquid Glass SwiftUI 27 design system). Covers declarative architecture, solid-vs-glass material discipline, layout & modifiers, overlays, state/ActionCx, cross-platform tokens, and verification commands.
+description: Use when building, modifying, styling, or debugging Windows (Rust `glass-view`) or Android / Compose Multiplatform (`glassui-glass`) applications with GlassUI 3.2.0 (Liquid Glass SwiftUI 27 design system). Covers declarative architecture, solid-vs-glass material discipline, layout & modifiers, overlays, state/ActionCx, cross-platform tokens, and verification commands.
 ---
 
-# GlassUI 3.0.0 Usage Skill (Windows + Android / KMP)
+# GlassUI 3.2.0 Usage Skill (Windows + Android / KMP)
 
 GlassUI is a 100% declarative, SwiftUI 27-aligned Liquid Glass component library targeting **native Windows (Rust / D3D11 / Direct2D / DirectComposition)** and **Android / Compose Multiplatform (AGSL / SkSL)**.
 
@@ -123,7 +123,7 @@ impl App for MyApp {
                 .width(400.0)
             })
             .alert(self.confirm_open.get(), alert_opts, move || close_confirm.set(false))
-            .preferred_color_scheme(Some(want_dark))
+            .preferred_color_scheme(if want_dark { ColorMode::Dark } else { ColorMode::Light })
     }
 }
 
@@ -142,16 +142,18 @@ fn main() {
 | Category | Constructors & Key Modifiers |
 | --- | --- |
 | **Shell & Bars** | `window_shell(SidebarSpec, detail)`, `top_bar(title, leading, trailing)` |
-| **Layout** | `vstack`, `hstack` (2-pass flex wrap remeasure), `zstack`, `grid(cols, kids)`, `wrap(kids)`, `scroll_view(child)` (bounded measurement), `spacer()`, `divider()`, `if_else`, `optional`, `for_each` |
+| **Layout** | `vstack`, `hstack` (2-pass flex wrap remeasure), `zstack`, `grid(cols, kids)`, `wrap(kids)`, `custom_layout(layout, kids)` (`CustomLayout` + `LayoutProposal`), `virtual_list` / `virtual_grid` (`VirtualWindow`), `scroll_view(child)` (bounded measurement), `spacer()`, `divider()`, `if_else`, `optional`, `for_each` |
+| **Runtime & Lifecycle** | `.environment(|env| ..)` / `.environment_tint(color)` / `.contrast(ContrastPreference)` / `.reduce_transparency(bool)` / `.reduce_motion(bool)` / `.layout_direction(LayoutDirection)`, `Cx::with_scope(key, \|cx\| ..)`, `Runtime::mount_instance`, `with_transaction` / `with_animation` / `without_animation` (+ completion), `.on_appear` / `.on_disappear` / `.task(\|token\| ..)` (`CancellationToken`), `observe_reads` |
+| **Semantics & Presentation** | `.accessibility_label` / `.accessibility_hint` / `.accessibility_value` / `.accessibility_role` / `.accessibility_hidden` / `.accessibility_merge_descendants` / `.accessibility_action` (`Runtime::semantic_tree` + UIA bridge), `Runtime::presentations` / `top_modal_presentation` / `dismiss_top_presentation`, `Runtime::geometry_of_key` (`CoordinateSpace`) |
 | **Layout Rules** | In `vstack().align(Align::Start)`, compact buttons keep intrinsic width while `divider()`, `grid`, `wrap`, `list_row`, `.fill()`, and rows containing `spacer()`/`.flex(...)` expand to container width |
-| **Surfaces** | `card(child)` (solid content), `glass_panel(child).role(GlassSurfaceRole::...)` (floating glass), `rectangle()`, `badge(label)` |
+| **Surfaces** | `card(child)` (solid content), `glass_panel(child).role(GlassSurfaceRole::...).liquid_glass_effect(LiquidGlassEffect::...)` (floating glass), `.standard_material(StandardMaterial::..., radius)`, `rectangle()`, `badge(label)` |
 | **Controls** | `button`, `icon_button`, `toggle`, `checkbox`, `radio_group`, `slider`, `slider_range`, `stepper`, `segmented`, `picker`, `disclosure`, `progress`, `progress_ring`, `gauge` |
 | **Inputs** | `text_field`, `secure_field`, `search_field`, `text_editor` — support `.placeholder(...)`, `.focused(bool)`, `.on_submit` / `.on_submit_cx` |
 | **Lists & Data** | `list_row(selected, content)`, `selectable_list(items, selection, key, row)`, `table(headers, rows, selection)`, `tree_view(nodes, expanded, selection)` (`TreeNode`), `date_picker(year, month, day)`, `color_picker(palette, color)` |
 | **Charts** | `bar_chart`, `area_chart`, `donut_chart`, `sparkline`, `heatmap_chart`, `scatter_chart`, `chart_palette(accent, first)`; modifiers `.chart_axes(true)`, `.x_labels(&[...])`, `.chart_legend(&[...])`, `.chart_unit("k")` (built-in hover tooltip) |
 | **Events & ActionCx** | `.on_click` / `.on_click_cx`, `.on_right_click` / `.on_right_click_cx` (bubbles up), `.on_hover_cx`, `.on_press_cx`, `.on_drag`, `.on_double_click`. `ActionCx` supports `toast`, `toast_with`, `request_focus`, `toggle_sidebar`, `set_dark` |
 | **Overlays** | `.sheet` / `.sheet_cx`, `.full_screen_cover` / `.full_screen_cover_cx`, `.alert` / `.alert_cx` (`AlertButton::{new_cx, cancel_cx, destructive_cx}`), `.action_sheet` / `.action_sheet_cx`, `.popover` / `.popover_cx`, `.menu` / `.menu_aligned(presented, Align::End, items, on_dismiss)` / `*_cx` (`MenuItem::on_select_cx`), `.tooltip(text)` |
-| **Appearance** | Root `.preferred_color_scheme(Some(dark))` for global theme; `.dark(bool)` for local subtree override |
+| **Appearance** | Root `.preferred_color_scheme(ColorMode::Light / Dark / System)` for global theme; `.dark(bool)` for local subtree override; `AppOptions` supports `clarity` / `accent_policy` / `reduce_transparency` / `contrast` / `reduce_motion` / `layout_direction` |
 
 ### 2.3 Windows Verification & Headless Capture
 
@@ -284,14 +286,15 @@ fun MyScreen(padding: PaddingValues) {
 
 | Category | Preferred APIs |
 | --- | --- |
-| **Theme & Scene** | `GlassUITheme(isDark = ...)`, `GlassScene(pageContent, overlayContent, toastState)`, `isGlassDarkTheme()` |
+| **Theme & Scene** | `GlassApp(...)` *(Preferred one-shot root)*, `GlassUITheme(isDark = ...)`, `GlassScene(pageContent, overlayContent, toastState)`, `isGlassDarkTheme()` |
 | **Presentation Modifiers** *(Preferred)* | `Modifier.glassSheet`, `Modifier.glassFullScreenCover`, `Modifier.glassAlert`, `Modifier.glassConfirmationDialog`, `Modifier.glassPopover`, `Modifier.glassContextMenu`, `Modifier.glassHelp` |
 | **Chrome & Navigation** | `GlassTopBar` (pass `onBack` for automatic round glass back button; never put theme switches in leading slot), `GlassNavigationBar`, `GlassNavigationRail`, `GlassToolbarOverflowMenu`, `GlassSearchOverlay` (auto-hoisted), `GlassSplitView`, `GlassInspector` |
 | **Solid Containers** | `GlassCard` (default `GlassSurfaceStyle.Solid`), `GlassFormSection`, `GlassGroupBox`, `GlassDisclosureGroup`, `GlassTable`, `GlassTreeView`, `GlassListRow`, `GlassLabeledContent`, `GlassDivider`, `GlassSectionHeader`, `GlassSwipeRow`, `GlassReorderList`, `GlassEmptyState`, `GlassDropZone` |
 | **Buttons & Controls** | `GlassButton` (`Glass`, `GlassProminent`, `Tinted`, `Bordered`, `Plain`, `Destructive`), `GlassIconButton`, `GlassControlGroup`, `GlassMenuButton`, `GlassLink`, `GlassToggle`, `GlassCheckbox`, `GlassRadioGroup`, `GlassSlider`, `GlassStepper`, `GlassProgressView`, `GlassProgressSpinner`, `GlassGauge`, `GlassLinearGauge`, `GlassToastHost` + `rememberGlassToastState()` |
 | **Selectors & Inputs** | `GlassPicker` (anchored; latches open index & dismisses immediately on selection with zero flicker), `GlassSegmentedPicker`, `GlassInlinePicker`, `GlassWheelPicker`, `GlassNumberPicker`, `GlassDatePicker`, `GlassMultiDatePicker`, `GlassTimePicker`, `GlassColorPicker`, `GlassTextField`, `GlassSearchField`, `GlassSecureField`, `GlassTextEditor`, `GlassSearchScopeBar` |
 | **Charts** | `GlassBarChart`, `GlassAreaChart`, `GlassDonutChart`, `GlassSparkline`, `GlassHeatmapChart`, `GlassScatterChart` |
-| **Glass Surface & Fusion** | `GlassLayeredSurface`, `GlassEffectContainer`, `GlassFusionContainer` + `Modifier.glassFusionMember`, `Modifier.glass`, `Modifier.glassPanel`, `Modifier.glassEffect`, `Modifier.liquidAutoContrastContent` (all auto-inherit backdrop from enclosing `GlassScene` / `GlassEffectContainer`) |
+| **Appearance & Design Contract** | `ColorEnvironment` / `LocalColorEnvironment`, `AccentPolicy`, `ForegroundRole` (5-level), `SurfaceRole`, `ComponentStyleResolver`, `StandardMaterial` vs `LiquidGlassEffect` (`Regular`/`Clear`/`Identity` + `.interactive()`/`.tint()`) |
+| **Glass Surface & Fusion** | `GlassLayeredSurface`, `GlassEffectContainer`, `GlassFusionContainer` + `Modifier.glassFusionMember`, `Modifier.standardMaterial`, `Modifier.liquidGlassEffect`, `Modifier.glass`, `Modifier.glassPanel`, `Modifier.glassEffect`, `Modifier.liquidAutoContrastContent` (all auto-inherit backdrop from enclosing `GlassScene` / `GlassEffectContainer`) |
 
 ### 3.3 Android Verification Commands
 
@@ -299,6 +302,10 @@ fun MyScreen(padding: PaddingValues) {
 cd android
 $env:ANDROID_HOME = "C:\Users\25659\AppData\Local\Android\Sdk"
 .\gradlew.bat :glassui-glass:desktopTest :example:android:assembleDebug --no-daemon
+
+# Design Contract & Token parity checks
+python tools/sync_design_contract.py --check
+python tools/sync_glass_tokens.py --check
 
 # Install & verify on emulator (e.g. MuMu 127.0.0.1:16416)
 adb -s 127.0.0.1:16416 install -r example\android\build\outputs\apk\debug\GlassUI-v1.1.0(20)-debug.apk
@@ -310,7 +317,7 @@ adb -s 127.0.0.1:16416 install -r example\android\build\outputs\apk\debug\GlassU
 
 | Anti-Pattern | Correct Pattern |
 | --- | --- |
-| Calling `cx.set_dark(...)` inside Windows `App::body` | Attach `.preferred_color_scheme(Some(want_dark))` on the root `Element` |
+| Calling `cx.set_dark(...)` inside Windows `App::body` | Attach `.preferred_color_scheme(ColorMode::...)` on the root `Element` |
 | Staging a `flash: State<Option<String>>` to emit a Toast from Windows Sheet/Alert | Use `.on_click_cx`, `AlertButton::*_cx`, `MenuItem::on_select_cx`, or `.sheet_cx` / `.alert_cx` and call `acx.toast(...)` directly |
 | Manually calling `rememberLayerBackdrop` / `.layerBackdrop(...)` / passing `backdrop =` in Android pages | Wrap in `GlassScene(pageContent = { ... }, overlayContent = { ... })` and let all components inherit automatically |
 | Using `android.graphics.RenderEffect.createBlurEffect` on Android | Always use `glassui-blur`'s AGSL separable Gaussian blur (`liquidVibrancyBlur` / `frostedBackdropBlur`) |

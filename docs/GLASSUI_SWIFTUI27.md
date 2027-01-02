@@ -2,7 +2,7 @@
 
 > 适用工程：
 > - **Windows 原生**：`windows/`（`glass-core` + `glass-win` + `glass-ui`），纯 **Rust + D3D11 + Direct2D + DirectWrite + DirectComposition + HLSL**（零 WebView2、零 Skia、零 JVM）
-> - **Android / KMP**：`android/`（`glassui-core` + `glassui-material` + `glassui-blur` + `glassui-glass` + `glassui-squircle` + `glassui-icons-symbol` 等），Android 渲染走 **AGSL + 原生 `RenderEffect.createBlurEffect`**（Skiko/Desktop 复用同一份 `commonMain`）
+> - **Android / KMP**：`android/`（`glassui-core` + `glassui-material` + `glassui-blur` + `glassui-glass` + `glassui-squircle` + `glassui-icons-symbol` 等），Android 渲染走 **AGSL 分离式高斯模糊 `RuntimeShader`**（Skiko/Desktop 复用同一份 `commonMain`）
 > - **跨端契约参考**：[SWIFTUI27_MAPPING.md](../SWIFTUI27_MAPPING.md)  
 > - **Windows API 契约（签名 / 固有尺寸 / 状态机 / 阶段约束 / 最小示例）**：[GLASSUI_WINDOWS_API.md](GLASSUI_WINDOWS_API.md)  
 > - **光学唯一来源**：`AppleGlass-17`（高斯模糊替代汽化，所有非 `Identity` 玻璃强制叠加高光与两侧黑线）  
@@ -21,7 +21,7 @@
 
 | Windows (`glass_core::ThemeConfig`) | Android (`GlassUITheme` / `GlassTheme`) | 类型 / 取值范围 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `theme.set_glass_clarity(value)` | `clarity` | `f32` / `Float`（`0.0..=1.0`） | **唯一开放的玻璃光学参数**：`0.0` 最通透（Ultra-Clear） / `0.5` 标准（Regular 默认） / `1.0` 高对比着色（Tinted） |
+| `theme.set_glass_clarity(value)` | `clarity` | `f32` / `Float`（`0.0..=1.0`） | **唯一开放的玻璃光学参数**：`0.0` 最通透（Ultra-Clear） / `0.35` 跨端默认（`contract.v1.json`） / `0.5` 缩放中性点 / `1.0` 高对比着色（Tinted） |
 | `theme.color_mode` | `ThemeController`（`System` / `Light` / `Dark`） | 枚举 | 浅色 / 深色 / 跟随系统（无 Monet 动态取色） |
 | `theme.accent_hex` | 覆盖 `GlassTheme.colorScheme.primary` | `u32` / `Color`（如 `0x3482FF`） | 应用强调色；默认强制不跟随系统壁纸/强调色 |
 | `theme.appears_active` | `appearsActive` | `bool` / `Boolean` | 窗口激活态（Windows 接 `WM_ACTIVATE`，Android 接 `Activity.onWindowFocusChanged`） |
@@ -57,7 +57,7 @@ glass-ui   = { path = "../windows/glass-ui" }
 | :--- | :--- | :--- |
 | `:glassui-core` | 基础原语、颜色与排版基础设施 | 是（通常传递依赖） |
 | `:glassui-material` | `LiquidGlass`、`GlassSurfaceRole`、生成表 `GlassTokensGenerated.kt`、`LiquidGlassTokens`、`LiquidSquircleShape`、AGSL/SkSL 着色器（含 `AUTO_CONTRAST_SHADER`） | 是 |
-| `:glassui-blur` | `Backdrop`、`LayerBackdrop`、`drawBackdrop`、`liquidVibrancyBlur`、`frostedBackdropBlur`（Android 原生全分辨率 `RenderEffect.createBlurEffect`） | 是 |
+| `:glassui-blur` | `Backdrop`、`LayerBackdrop`、`drawBackdrop`、`liquidVibrancyBlur`、`frostedBackdropBlur`（AGSL `RuntimeShader` 分离式高斯模糊；已弃用受损原生 `RenderEffect.createBlurEffect`） | 是 |
 | `:glassui-glass` | 全部 `Glass*` 声明式组件、`GlassScene`、`GlassLayeredSurface`、`GlassUITheme`、`GlassMotion`、`rememberAutoContrastInkColor` | **是（主入口）** |
 | `:glassui-squircle` | 连续超椭圆/同心圆角几何实现（覆盖全库圆角算法，无开关） | 是 |
 | `:glassui-icons-symbol` | 统一可变符号图标库（`GlassIcons.Symbol` / `GlassSymbols`） | 是 |
@@ -81,7 +81,7 @@ use glass_win::GlassEngine;
 // 1. 初始化主题：仅开放全局通透度 + 标准外观项
 let mut theme = ThemeConfig::default();
 theme.color_mode = ColorMode::System;
-theme.set_glass_clarity(0.5); // 业务软件唯一开放的玻璃参数（0.0..=1.0）
+theme.set_glass_clarity(0.35); // GlassUI 自有玻璃清晰度参数（0.0..=1.0，默认 0.35）
 
 // 2. 创建原生渲染引擎（需已创建 Win32 HWND）
 let engine = GlassEngine::new(hwnd, width_px, height_px, dpi)?;
@@ -146,56 +146,36 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
+import top.yukonga.glassui.kmp.glass.GlassApp
 import top.yukonga.glassui.kmp.glass.GlassButton
 import top.yukonga.glassui.kmp.glass.GlassButtonStyle
-import top.yukonga.glassui.kmp.glass.GlassScene
 import top.yukonga.glassui.kmp.glass.GlassTopBlurBar
-import top.yukonga.glassui.kmp.glass.GlassUITheme
-import top.yukonga.glassui.kmp.glass.LocalGlassChromeBackdrop
-import top.yukonga.glassui.kmp.glass.isGlassDarkTheme
-import top.yukonga.glassui.kmp.material.LiquidGlassTokens
-import top.yukonga.glassui.kmp.theme.GlassTheme
+import top.yukonga.glassui.kmp.material.DefaultGlassClarity
 
 @Composable
 fun MyGlassScreen(
-    clarity: Float = 0.5f,
+    clarity: Float = DefaultGlassClarity,
     reduceTransparency: Boolean = false,
     appearsActive: Boolean = true,
 ) {
-    GlassTheme {
-        GlassUITheme(
-            clarity = clarity,
-            reduceTransparency = reduceTransparency,
-            appearsActive = appearsActive,
-        ) {
-            val isDark = isGlassDarkTheme()
-            val backdrop = rememberLayerBackdrop()
-
-            GlassScene(
-                backdrop = backdrop,
-                modifier = Modifier.fillMaxSize().background(LiquidGlassTokens.pageBackground(isDark)),
-                pageContent = {
-                    // 注意：pageContent 内严禁把同一个 backdrop 传给子玻璃组件（自采样保护会跳过绘制）
-                    // 页面主体列表/卡片/表单保持实体可读表面
-                },
-                overlayContent = {
-                    GlassTopBlurBar(
-                        backdrop = backdrop,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        blurRadius = 22f,
-                    ) {
-                        val chromeBackdrop = LocalGlassChromeBackdrop.current ?: backdrop
-                        GlassButton(
-                            text = "保存",
-                            onClick = { /* ... */ },
-                            style = GlassButtonStyle.Prominent,
-                            backdrop = chromeBackdrop,
-                        )
-                    }
-                },
-            )
-        }
+    GlassApp(
+        clarity = clarity,
+        reduceTransparency = reduceTransparency,
+        appearsActive = appearsActive,
+        overlayContent = {
+            GlassTopBlurBar(
+                modifier = Modifier.align(Alignment.TopCenter),
+                blurRadius = 22f,
+            ) {
+                GlassButton(
+                    text = "保存",
+                    onClick = { /* ... */ },
+                    style = GlassButtonStyle.GlassProminent,
+                )
+            }
+        },
+    ) {
+        // 页面主体列表/卡片/表单保持实体可读表面；所有玻璃组件与弹层自动继承 backdrop
     }
 }
 ```
@@ -318,7 +298,7 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 
 | SwiftUI 27 | Windows `glass-ui` | Android `glassui-glass` | 说明 |
 | :--- | :--- | :--- | :--- |
-| `Toggle(.checkbox)` / `Picker(.radioGroup)` | `GlassCheckbox` / `GlassRadioGroup` (`forms.rs`) | — | Android 已按 SwiftUI 移动端规范裁剪 |
+| `Toggle(.checkbox)` / `Picker(.radioGroup)` | `GlassCheckbox` / `GlassRadioGroup` (`forms.rs`) | `GlassCheckbox` / `GlassRadioGroup` (`GlassSwiftUIControls.kt`) | 双端已实现并接入 `LocalColorEnvironment` / `ContrastPreference` |
 | `Form` / `Section` / `LabeledContent` | `GlassFormSection` / `GlassLabeledContent` (`forms.rs`) | `GlassFormSection` / `GlassLabeledContent` (`GlassControls.kt`) | 内嵌分组表单卡片与键值行 |
 | `GroupBox` | — | `GlassGroupBox` (`GlassSwiftUIExtras.kt`) | 轻分组容器 |
 | `Label` / `Link` / `Divider` / 键帽 | `GlassLabel` / `GlassLink` / `GlassDivider` / `GlassKeyHint` (`forms.rs`) | `GlassLabel` / `GlassDivider` (`GlassControls.kt`) / `GlassLink` (`GlassButton.kt`) | Android 已移除桌面快捷键键帽 `GlassKeyHint` |
@@ -357,7 +337,7 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 | `.fullScreenCover` | — | `GlassFullScreenCover` (`GlassPopovers.kt`) | 全屏模态页 |
 | `.alert` | `GlassAlert` (`popovers.rs`) | `GlassAlert` (`GlassPopovers.kt`) / `GlassDialog` **`@Deprecated`** | Android `GlassAlert` 支持 `message = ""`、可选 `onCancel` 与自定义 `content` 插槽，全面覆盖旧 `GlassDialog`（20 参数） |
 | `.confirmationDialog` | `GlassConfirmationDialog` (`popovers.rs`) | `GlassConfirmationDialog` (`GlassPopovers.kt`) | 动作确认弹层 |
-| 命令面板 / Toast | `GlassCommandPalette` / `GlassToast` (`overlays.rs`) | — | Android 已按 SwiftUI 27 裁剪 |
+| 命令面板 / Toast | `GlassCommandPalette` / `GlassToast` (`overlays.rs`) | `GlassToastHost` + `rememberGlassToastState()` (`GlassScene.kt` / `GlassApp`) | Android 已通过 `GlassScene` / `GlassApp` 内置 Toast 宿主；命令面板仅桌面保留 |
 
 ---
 
@@ -365,7 +345,7 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 
 1. **统一灰色液态玻璃色系**：`Chrome`、`TabBar`、`Toolbar`、`InputGlass` 统一使用浅色 `#FFFFFF` / 深色 `#717171`；Android 由 `tools/sync_glass_tokens.py` 从 `glass-core/src/tokens.rs` 生成，禁止手改色值。
 2. **严格同心圆角**：Windows 调用 `glass_ui::concentric_radius(...)`，Android 调用 `LiquidGlassTokens.concentricRadius(...)` / `LiquidSquircleShape`（无圆角算法开关）。
-3. **顶部模糊栏全分辨率**：Android `GlassTopBlurBar`、`GlassTopAppBar`、`GlassScrollEdgeBar` 统一使用 `Modifier.frostedBackdropBlur`（Android 原生 `RenderEffect.createBlurEffect(..., CLAMP)`，`downscaleFactor = 1f`），不再使用会将 480dpi 顶栏降采样至 `11.31×` 的旧 `textureBlur` 路径；Skiko 侧 `MIN_LEVEL_SIGMA = 4.0f` 保持 3.25σ 核覆盖与约 2.8× 更高像素密度。
+3. **顶部模糊栏全分辨率**：Android `GlassTopBlurBar`、`GlassTopAppBar`、`GlassScrollEdgeBar` 统一使用 `Modifier.frostedBackdropBlur`（全分辨率 AGSL `RuntimeShader` 分离式高斯模糊，`downscaleFactor = 1f`；已弃用受损原生 `RenderEffect.createBlurEffect`）；Skiko 侧 `MIN_LEVEL_SIGMA = 4.0f` 保持 3.25σ 核覆盖与约 2.8× 更高像素密度。
 4. **`AppleGlass-17` 强制边缘**：双端所有非 `Identity` 玻璃统一使用高斯模糊（替代汽化）并强制叠加高光与两侧黑线（`colorBias = -0.3`）；仅 `reduceTransparency` 按无障碍规范关闭。Android 端所有玻璃（含 `GlassSurfaceRole` 角色玻璃）只保留 **一条** AppleGlass-17 面色路径：`agGlassFaceToneTinted` 把角色 tint 并入 clarity 驱动的 veil，不再有 `useAppleFace` 双路径或独立 tint overlay；悬浮类角色统一中性灰 tint（亮 `#F2F2F7` / 暗 `#8E8E8E`）。
 5. **自动反色防频闪与下层采样（Android）**：`rememberAutoContrastInkColor` 采样**处理后的 sibling 下层 `LayerBackdrop`**（非原始页面内容），内置 `LiquidAutoContrastHysteresis`（EMA `0.28f` + 施密特滞回死区 浅色 `0.14/0.28`、深色 `0.24/0.42` + `240ms` 最短保持时间），且跳过 `alpha <= 0.05f` 透明像素与 `LayerBackdrop.isCurrentlyRecording()` 自采样。
 6. **平滑滚动与统一按压反馈**：Windows 启用 `NATURAL_SYMMETRIC` + `NO_SNAP` 与 `PressFeedback`；Android 统一使用 `rememberGlassPressProgress` / `GlassMotion` 弹簧曲线。
@@ -374,12 +354,11 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 
 ---
 
-## 7. Android 端当前验收快照（2026-12-31）
+## 7. Android 端验证快照（2027-01-02）
 
 | 检查项 | 结果 |
 | :--- | :--- |
-| 单元 / UI 测试 | `:glassui-blur:desktopTest`、`:glassui-glass:desktopTest`（163 项）、`:glassui-material:desktopTest` 全绿 |
-| Android 构建 | `:example:android:assembleDebug` 成功（`GlassUI-v1.1.0(6)-debug.apk`）；展示应用 5 个主 tab 与主题设置页为 **100% 纯 GlassUI** |
-| Token 同步与仓库结构 | `sync_glass_tokens.py --check` **OK**；`windows/`（Windows）与 `android/`（Android/KMP）双端完整工程直接纳入根仓库（已移除冗余 `android-overlay/` 与 `LiquidTab/`） |
-| MuMu 视觉回归 | `android_visual_regression.py --serial 127.0.0.1:16416` **8/8 PASS**（全部 `mismatch_ratio = 0.0`） |
-| 已知后续收敛项 | 在下个大版本移除已标记 `@Deprecated` 的 `GlassDialog`、`GlassTopAppBar`、`GlassDropdownField` 及旧 `GlassCard` / `TextField(value=...)` 重载；将 `AboutPage.kt` / `utils/PageUtils.kt` 迁移至纯 GlassUI |
+| 单元 / UI 测试 | `:glassui-material:desktopTest`（10 项）、`:glassui-glass:desktopTest`（187 项）全绿 |
+| Android 构建 | `:example:android:assembleDebug` 成功（`GlassUI-v1.1.0(36)-debug.apk`） |
+| 契约与 Token 同步 | `sync_design_contract.py --check`（v1.0.0）与 `sync_glass_tokens.py --check` **OK** |
+| MuMu 视觉回归 | 旧 `mumu-5556` 基线因历史顶部安全区/底栏宽度调整已陈旧（人工核查 8 页无渲染缺陷，待确认是否 `--update` 基线） |
