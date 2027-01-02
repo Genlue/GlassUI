@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,15 +98,15 @@ class GlassNavigationActionTest {
         val initial = barBounds()
         val naturalWidth = with(density) { (GlassNavigationBarDefaults.TabWidth * 2).toPx() }
         val margin = with(density) { GlassNavigationBarDefaults.HorizontalMargin.toPx() }
+        val sceneWidth = with(density) { 410.dp.toPx() }
         assertEquals(naturalWidth, initial.width, 1f, "Two tabs must hug their natural width")
-        assertEquals(margin, initial.left, 1f, "The capsule must stay left-aligned at the leading margin")
+        assertEquals(margin, initial.left, 1f, "With a trailing action the capsule defaults to start/left alignment")
 
         runOnIdle { showSearch.value = false }
         waitForIdle()
         val after = barBounds()
         assertEquals(initial.width, after.width, 1f, "Removing a trailing action must not stretch the capsule")
-        assertEquals(initial.left, after.left, 1f, "Left alignment must be preserved after removal")
-        assertEquals(initial.right, after.right, 1f)
+        assertEquals(sceneWidth / 2f, after.center.x, 1f, "Without trailing chrome the capsule defaults to centered alignment")
     }
 
     @Test
@@ -384,7 +385,9 @@ class GlassNavigationActionTest {
         onNodeWithTag("action").assertDoesNotExist()
         onNodeWithContentDescription("Files").assertIsSelected()
         val after = onNodeWithContentDescription("Home").fetchSemanticsNode().boundsInRoot
-        assertEquals(before, after, "Removing the action must keep the compact capsule hugging its natural width")
+        assertEquals(before.width, after.width, 1f, "Removing the action must keep the compact capsule hugging its natural width")
+        assertEquals(before.height, after.height, 1f, "Removing the action must preserve tab height")
+        assertTrue(after.left > before.left, "Removing the trailing action must shift the capsule from start-aligned to centered")
         onNodeWithContentDescription("Home").performTouchInput { click() }
         assertEquals(0, selected.intValue)
 
@@ -875,5 +878,84 @@ class GlassNavigationActionTest {
         assertEquals(actionWidth, action.width, 1f)
         assertEquals(bar.center.y, search.center.y, 1f)
         assertEquals(search.center.y, action.center.y, 1f)
+    }
+
+    @Test
+    fun defaultAlignmentCentersWithoutTrailingChromeAndSupportsExplicitOverrides() = runComposeUiTest {
+        val tabCount = mutableIntStateOf(2)
+        val explicitAlignment = mutableStateOf<GlassNavigationBarAlignment?>(null)
+        val showAction = mutableStateOf(false)
+        setContent {
+            DialogTestHost {
+                val backdrop = rememberLayerBackdrop()
+                Box(Modifier.size(410.dp, 160.dp).testTag("scene")) {
+                    Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(Color.White))
+                    val actionSlot: (@Composable () -> Unit)? = if (showAction.value) {
+                        {
+                            GlassIconButton(
+                                onClick = {},
+                                backdrop = backdrop,
+                                size = GlassNavigationBarDefaults.Height,
+                                modifier = Modifier.testTag("action"),
+                            ) { Icon(GlassIcons.Symbol.Search.toImageVector(), contentDescription = "Search") }
+                        }
+                    } else {
+                        null
+                    }
+                    val resolvedAlignment = explicitAlignment.value
+                        ?: GlassNavigationBarDefaults.defaultAlignment(hasTrailingContent = actionSlot != null)
+                    GlassNavigationBar(
+                        items = List(tabCount.intValue) {
+                            GlassNavigationItem(GlassIcons.Symbol.Search.toImageVector(), "Tab $it")
+                        },
+                        selectedIndex = 0,
+                        onSelect = {},
+                        backdrop = backdrop,
+                        defaultWindowInsetsPadding = false,
+                        trailingAction = actionSlot,
+                        alignment = resolvedAlignment,
+                    )
+                }
+            }
+        }
+        fun barBounds() = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+            .fetchSemanticsNode().boundsInRoot
+
+        val scene = onNodeWithTag("scene").fetchSemanticsNode().boundsInRoot
+        val margin = with(density) { GlassNavigationBarDefaults.HorizontalMargin.toPx() }
+        val gap = with(density) { GlassNavigationBarDefaults.ActionSpacing.toPx() }
+
+        // 1) 2 tabs without trailing chrome -> centered by default, natural width preserved.
+        waitForIdle()
+        val twoCentered = barBounds()
+        assertEquals(with(density) { (GlassNavigationBarDefaults.TabWidth * 2).toPx() }, twoCentered.width, 1f)
+        assertEquals(scene.center.x, twoCentered.center.x, 1f, "2 tabs without trailing chrome must center by default")
+
+        // 2) 4 tabs without trailing chrome -> centered by default.
+        runOnIdle { tabCount.intValue = 4 }
+        waitForIdle()
+        val fourCentered = barBounds()
+        assertEquals(with(density) { (GlassNavigationBarDefaults.TabWidth * 4).toPx() }, fourCentered.width, 1f)
+        assertEquals(scene.center.x, fourCentered.center.x, 1f, "4 tabs without trailing chrome must center by default")
+
+        // 3) Explicit Start override without trailing chrome -> left-aligned at leading margin.
+        runOnIdle {
+            tabCount.intValue = 2
+            explicitAlignment.value = GlassNavigationBarAlignment.Start
+        }
+        waitForIdle()
+        val twoStart = barBounds()
+        assertEquals(scene.left + margin, twoStart.left, 1f, "Explicit Start alignment must hug the leading margin")
+
+        // 4) Explicit Center override WITH trailing chrome -> whole group [capsule + gap + action] centered.
+        runOnIdle {
+            showAction.value = true
+            explicitAlignment.value = GlassNavigationBarAlignment.Center
+        }
+        waitForIdle()
+        val barWithAction = barBounds()
+        val action = onNodeWithTag("action").fetchSemanticsNode().boundsInRoot
+        assertEquals(barWithAction.right + gap, action.left, 1f)
+        assertEquals(scene.center.x, (barWithAction.left + action.right) / 2f, 1f, "Explicit Center with trailing action centers the combined group")
     }
 }

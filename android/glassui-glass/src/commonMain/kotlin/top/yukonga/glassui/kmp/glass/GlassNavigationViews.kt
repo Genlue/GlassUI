@@ -596,6 +596,7 @@ fun GlassTabView(
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     minimized: Boolean = false,
+    alignment: GlassNavigationBarAlignment = GlassNavigationBarAlignment.Center,
     bottomAccessory: (@Composable (inline: Boolean) -> Unit)? = null,
 ) {
     Column(
@@ -620,6 +621,7 @@ fun GlassTabView(
             selectedIndex = selectedIndex,
             onSelect = onSelect,
             backdrop = backdrop,
+            alignment = alignment,
             modifier = Modifier.graphicsLayer {
                 scaleX = scale
                 scaleY = scale

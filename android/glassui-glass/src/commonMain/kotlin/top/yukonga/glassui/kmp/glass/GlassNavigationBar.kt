@@ -158,6 +158,22 @@ data class GlassNavigationItem(
     )
 }
 
+/**
+ * Horizontal alignment of the floating navigation capsule inside [GlassNavigationBar].
+ *
+ * By default (`GlassNavigationBarDefaults.defaultAlignment`), [GlassNavigationBar] is [Center]-aligned
+ * when no extra trailing control (`onSearch` / `trailingAction`) is present, and switches to
+ * [Start]-aligned when trailing chrome occupies the trailing edge. Callers can pass either value
+ * explicitly to override the default.
+ */
+enum class GlassNavigationBarAlignment {
+    /** Horizontally centered within the available bar row. */
+    Center,
+
+    /** Start-aligned (left in LTR, right in RTL) at the leading margin. */
+    Start,
+}
+
 /** Default values for [GlassNavigationBar], aligned with LiquidTab & SwiftUI 27 `TabView`. */
 object GlassNavigationBarDefaults {
 
@@ -220,6 +236,15 @@ object GlassNavigationBarDefaults {
 
     /** Opacity of the destination under the finger when lens refraction is unavailable. */
     val PressedAlpha: Float = 0.6f
+
+    /**
+     * Default horizontal alignment for [GlassNavigationBar]:
+     * - [GlassNavigationBarAlignment.Center] when there is no extra trailing control (`onSearch`
+     *   or `trailingAction`).
+     * - [GlassNavigationBarAlignment.Start] when trailing chrome is present on the right/trailing side.
+     */
+    fun defaultAlignment(hasTrailingContent: Boolean): GlassNavigationBarAlignment =
+        if (hasTrailingContent) GlassNavigationBarAlignment.Start else GlassNavigationBarAlignment.Center
 
     /** The capsule's liquid material (2 dp crisp blur, 40% tint). */
     @Composable
@@ -310,13 +335,13 @@ internal fun computeNavBarGeometry(
  *
  * Features:
  * - Detached floating capsule sized to its tabs (`items.size * 76 dp`, capped at `380 dp` and by
- *   the available row width) and **left-aligned** at the leading 16 dp gutter: 2–3 destinations
- *   stay compact with empty space on the right instead of stretching huge gaps between tabs; 4–5
- *   destinations still fill the row with equal-width slots (`56 dp` height, continuous inward
- *   squircle curve, `10 dp` soft ambient shadow)
+ *   the available row width) with configurable [alignment]: **centered by default** when no
+ *   trailing control is present, and automatically **start/left-aligned** at the leading `16 dp`
+ *   gutter when [onSearch] or [trailingAction] is provided (callers may also pass
+ *   [GlassNavigationBarAlignment.Start] or [GlassNavigationBarAlignment.Center] explicitly)
  * - Optional trailing glass search capsule ([onSearch]) and/or independent circular action
  *   ([trailingAction]) anchored to the trailing margin, equal to the bar height, with `12 dp`
- *   spacing; with neither, the right side is simply left empty
+ *   spacing
  * - Outer optical pipeline: `1.5x` vibrancy → `2 dp` crisp GPU blur (`downscaleFactor = 1f`) →
  *   `24/24 dp` SDF rim refraction → `40%` liquid tint → `-45°` dual-peak gravity bloom stroke
  * - Active indicator pill that sits behind the icon/label row: at rest it is a neutral well;
@@ -331,6 +356,9 @@ internal fun computeNavBarGeometry(
  * @param searchLabel Label shown inside the search capsule.
  * @param searchContentDescription Accessibility label for the search capsule; defaults to
  *   [searchLabel].
+ * @param alignment Horizontal alignment of the floating capsule ([GlassNavigationBarAlignment.Center]
+ *   or [GlassNavigationBarAlignment.Start]). Defaults to [GlassNavigationBarAlignment.Start] when
+ *   [trailingAction] or [onSearch] is provided, and [GlassNavigationBarAlignment.Center] otherwise.
  */
 @Composable
 fun GlassNavigationBar(
@@ -354,6 +382,9 @@ fun GlassNavigationBar(
     onSearch: (() -> Unit)? = null,
     searchLabel: String = GlassNavigationBarDefaults.SearchLabel,
     searchContentDescription: String? = null,
+    alignment: GlassNavigationBarAlignment = GlassNavigationBarDefaults.defaultAlignment(
+        hasTrailingContent = trailingAction != null || onSearch != null,
+    ),
 ) {
     if (items.isEmpty()) return
     val index = selectedIndex.coerceIn(0, items.lastIndex)
@@ -556,6 +587,7 @@ fun GlassNavigationBar(
                     renderEffect = if (blurPx > 0.5f) BlurEffect(blurPx, blurPx, TileMode.Decal) else null
                 },
             spacing = geometry.gap,
+            alignment = alignment,
             trailingAction = wrappedTrailingAction,
         ) {
             Box(

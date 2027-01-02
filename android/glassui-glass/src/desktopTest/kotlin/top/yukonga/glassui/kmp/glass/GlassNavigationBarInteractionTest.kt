@@ -58,6 +58,7 @@ class GlassNavigationBarInteractionTest {
                                 backdrop = null,
                                 defaultWindowInsetsPadding = false,
                                 shadow = null,
+                                alignment = GlassNavigationBarAlignment.Start,
                             )
                         }
                     }

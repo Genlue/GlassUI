@@ -22,20 +22,25 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import kotlin.math.roundToInt
 
 /**
  * Lays out a glass navigation capsule and optional trailing content.
  *
- * The capsule is **start-aligned** (left in LTR, right in RTL) at the row's leading edge; the
- * trailing content (search capsule and/or circular action) is anchored to the trailing edge, so
- * any leftover width stays empty on the trailing side instead of being stretched into the
- * capsule or inserted between tabs. The action's measured width and [spacing] are reserved before
- * measuring [content], so both fit within the same constraints. A null [trailingAction] reserves
- * no space after its exit animation completes. Width, spacing, scale and opacity animate together.
- * Placement follows the current layout direction.
+ * Placement respects [alignment]:
+ * - [GlassNavigationBarAlignment.Center]: centers the active group (the capsule alone, or the
+ *   capsule plus trailing content when explicitly centered) within the available row width.
+ * - [GlassNavigationBarAlignment.Start]: anchors the capsule to the leading edge (left in LTR,
+ *   right in RTL) and anchors any trailing content to the trailing edge.
+ *
+ * The action's measured width and [spacing] are reserved before measuring [content], so both fit
+ * within the same constraints. A null [trailingAction] reserves no space after its exit animation
+ * completes. Width, alignment, spacing, scale and opacity animate together. Placement follows the
+ * current layout direction.
  *
  * @param modifier Modifier applied to the combined layout.
  * @param spacing Space between the capsule and the trailing content.
+ * @param alignment Horizontal alignment of the capsule group.
  * @param trailingAction Optional trailing content: a glass search capsule, a circular action, or both.
  * @param content Navigation capsule, excluding outer margins and system bar insets.
  */
@@ -43,6 +48,7 @@ import androidx.compose.ui.unit.constrainWidth
 internal fun GlassNavigationBarLayout(
     modifier: Modifier = Modifier,
     spacing: Dp = GlassNavigationBarDefaults.ActionSpacing,
+    alignment: GlassNavigationBarAlignment = GlassNavigationBarAlignment.Start,
     trailingAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -51,6 +57,11 @@ internal fun GlassNavigationBarLayout(
         targetValue = if (trailingAction != null) 1f else 0f,
         animationSpec = GlassMotion.navShowHide(),
         label = "glassNavigationAction",
+    )
+    val centerFraction = animateFloatAsState(
+        targetValue = if (alignment == GlassNavigationBarAlignment.Center) 1f else 0f,
+        animationSpec = GlassMotion.navShowHide(),
+        label = "glassNavigationAlignment",
     )
     SideEffect {
         if (trailingAction != null || actionProgress.value == 0f) retainedAction.value = trailingAction
@@ -106,11 +117,19 @@ internal fun GlassNavigationBarLayout(
         val groupWidth = bar.width + gap + actionWidth
         val width = constraints.constrainWidth(groupWidth)
         val height = constraints.constrainHeight(maxOf(bar.height, action?.height ?: 0))
+        val cf = centerFraction.value.coerceIn(0f, 1f)
+        val actionRawWidth = action?.width ?: 0
+        val startBarX = 0f
+        val startActionX = (width - actionWidth + (actionWidth - actionRawWidth) / 2).toFloat()
+        val centeredGroupX = (width - groupWidth).coerceAtLeast(0) / 2f
+        val centerBarX = centeredGroupX
+        val centerActionX = centeredGroupX + bar.width + gap + (actionWidth - actionRawWidth) / 2f
+        val barX = (startBarX + (centerBarX - startBarX) * cf).roundToInt()
+        val actionX = (startActionX + (centerActionX - startActionX) * cf).roundToInt()
         layout(width, height) {
-            // Capsule hugs the leading edge; trailing content hugs the trailing edge.
-            bar.placeRelative(0, (height - bar.height) / 2)
+            bar.placeRelative(barX, (height - bar.height) / 2)
             action?.placeRelative(
-                width - actionWidth + (actionWidth - action.width) / 2,
+                actionX,
                 (height - action.height) / 2,
             )
         }

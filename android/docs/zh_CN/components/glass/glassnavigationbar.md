@@ -1,6 +1,6 @@
 # GlassNavigationBar
 
-`GlassNavigationBar` 是用于主要页面切换的悬浮玻璃导航栏。胶囊按目的地数量取**自然宽度**（`items.size × 76 dp`，上限 `380 dp` 且受可用行宽约束），并整体**左对齐**在 `16 dp` 起始安全区内：只有 2–3 个目的地时保持紧凑，右侧空间留空（或放置可选的玻璃**搜索胶囊** / 独立圆形操作）；4–5 个目的地时等宽铺满整行。选中状态和页面导航由调用方管理。
+`GlassNavigationBar` 是用于主要页面切换的悬浮玻璃导航栏。胶囊按目的地数量取**自然宽度**（`items.size × 76 dp`，上限 `380 dp` 且受可用行宽约束），并通过 `alignment` 支持**居中（`Center`）**与**左/起始对齐（`Start`）**：无右侧附加按钮时**默认居中对齐**；当右侧存在额外操作（`onSearch` 搜索胶囊或 `trailingAction` 圆形按钮）时自动切换为**左/起始对齐**（锚定起始 `16 dp` 安全区，尾部操作锚定右侧安全区）。调用方也可显式传入 `alignment` 覆盖默认行为。选中状态和页面导航由调用方管理。
 
 <div style="position: relative; height: 320px; border-radius: 10px; overflow: hidden; border: 1px solid #777;">
     <iframe id="demoIframe" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" src="../../../compose/index.html?id=glassNavigationBar" title="Demo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
@@ -14,13 +14,14 @@
 
 ```kotlin
 import top.yukonga.glassui.kmp.glass.GlassNavigationBar
+import top.yukonga.glassui.kmp.glass.GlassNavigationBarAlignment
 import top.yukonga.glassui.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.glassui.kmp.glass.GlassNavigationItem
 ```
 
 ## 基本用法
 
-将导航栏及尾部操作放在背景采样范围之外。传入 `backdrop = null` 时使用主题的 `surfaceContainer` 填充色。导航栏自带 `16 dp` 水平外边距、自然宽度左对齐胶囊、与尾部内容 `12 dp` 间距以及等宽导航项；2 个 Tab 时胶囊宽 `152 dp` 锚定在起始边，整行剩余宽度保持空白，不再把 Tab 拉开。导航栏自带 `16 dp` 水平外边距、自然宽度左对齐胶囊、与尾部内容 `12 dp` 间距以及等宽导航项；2 个 Tab 时胶囊宽 `152 dp` 锚定在起始边，整行剩余宽度保持空白，不再把 Tab 拉开。
+将导航栏及尾部操作放在背景采样范围之外。传入 `backdrop = null` 时使用主题的 `surfaceContainer` 填充色。导航栏自带 `16 dp` 水平外边距、自然宽度胶囊、与尾部内容 `12 dp` 间距以及等宽导航项；没有右侧附加按钮时默认**居中对齐**，传入 `onSearch` 或 `trailingAction` 时自动**左对齐**在起始边（也可通过 `alignment = GlassNavigationBarAlignment.Center` 或 `GlassNavigationBarAlignment.Start` 手动指定）。
 
 `homeIcon` 和 `libraryIcon` 是页面提供的 `ImageVector` 图标：
 
@@ -40,7 +41,7 @@ GlassNavigationBar(
 )
 ```
 
-胶囊不会为了撑满整行而拉伸 2–3 个目的地：它按 `items.size × 76 dp`（受可用宽度约束）贴齐起始边，余下空间留在右侧；导航项在胶囊内等宽排列，标签单行省略。按下和拖动时只预览指示器位置，松手后才通过 `onSelect` 提交一次最终目的地。指示器会跟随调用方已提交的 `selectedIndex` 归位，外部选中项变化也会更新。取消手势恢复当前选择，不触发回调。键盘和无障碍激活仍立即选中。纯图标项目应提供 `contentDescription`。
+胶囊不会为了撑满整行而拉伸 2–3 个目的地：它按 `items.size × 76 dp`（受可用宽度约束）保持紧凑，无尾部操作时居中显示，有尾部操作或显式指定 `GlassNavigationBarAlignment.Start` 时贴齐起始边；导航项在胶囊内等宽排列，标签单行省略。按下和拖动时只预览指示器位置，松手后才通过 `onSelect` 提交一次最终目的地。指示器会跟随调用方已提交的 `selectedIndex` 归位，外部选中项变化也会更新。取消手势恢复当前选择，不触发回调。键盘和无障碍激活仍立即选中。纯图标项目应提供 `contentDescription`。
 
 ## 组件状态
 
@@ -82,8 +83,9 @@ GlassNavigationBar(
 | unselectedColor | Color | 未选中图标和标签颜色 | GlassTheme.colorScheme.onBackground | 否 |
 | trailingAction | (@Composable () -> Unit)? | 胶囊外的独立圆形操作，锚定右侧安全区（与搜索胶囊同时存在时排在其后）；添加或移除时平滑调整缩放、透明度、间距和可用胶囊宽度 | null | 否 |
 | onSearch | (() -> Unit)? | 非空时在右侧显示玻璃搜索胶囊（与胶囊等高、宽 `SearchCapsuleWidth`），点击触发该回调；不传则右侧留空 | null | 否 |
-| searchLabel | String | 搜索胶囊内的文字 | `GlassNavigationBarDefaults.SearchLabel`（"Search"） | 否 |
+| searchLabel | String | 搜索胶囊内的文字 | `GlassNavigationBarDefaults.SearchLabel` ("Search") | 否 |
 | searchContentDescription | String? | 搜索胶囊的无障碍描述；未指定时回退到 `searchLabel` | null | 否 |
+| alignment | GlassNavigationBarAlignment | 水平对齐方式（`Center` 居中 / `Start` 左对齐）；无右侧附加按钮时默认 `Center`，有 `onSearch` 或 `trailingAction` 时默认 `Start` | `GlassNavigationBarDefaults.defaultAlignment(trailingAction != null \|\| onSearch != null)` | 否 |
 
 ### GlassNavigationItem 属性 {#glassnavigationitem}
 

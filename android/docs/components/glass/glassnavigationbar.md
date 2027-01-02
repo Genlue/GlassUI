@@ -1,6 +1,6 @@
 # GlassNavigationBar
 
-`GlassNavigationBar` is a floating glass navigation bar for top-level destinations. The capsule sizes itself to its destinations at their natural width (`items.size × 76 dp`, capped at `380 dp` and by the available row width) and is **left-aligned** at the leading `16 dp` gutter. With only 2–3 destinations the bar stays compact and the space on the right is left empty — or holds an optional glass **search capsule** (`onSearch`) and/or a circular trailing action. With 4–5 destinations the capsule fills the row with equal-width slots. The caller owns selection state and page navigation.
+`GlassNavigationBar` is a floating glass navigation bar for top-level destinations. The capsule sizes itself to its destinations at their natural width (`items.size × 76 dp`, capped at `380 dp` and by the available row width). Alignment is configurable via `alignment` (`GlassNavigationBarAlignment.Center` or `GlassNavigationBarAlignment.Start`): **centered by default** when there is no extra trailing control, and automatically **start/left-aligned** at the leading `16 dp` gutter when `onSearch` or `trailingAction` is provided on the trailing side. The caller owns selection state and page navigation.
 
 <div style="position: relative; height: 320px; border-radius: 10px; overflow: hidden; border: 1px solid #777;">
     <iframe id="demoIframe" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" src="../../compose/index.html?id=glassNavigationBar" title="Demo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
@@ -14,13 +14,14 @@ Record an opaque background without the glass surface itself. See [Glass Surface
 
 ```kotlin
 import top.yukonga.glassui.kmp.glass.GlassNavigationBar
+import top.yukonga.glassui.kmp.glass.GlassNavigationBarAlignment
 import top.yukonga.glassui.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.glassui.kmp.glass.GlassNavigationItem
 ```
 
 ## Basic Usage
 
-Inside a `GlassScene`, `GlassNavigationBar` automatically inherits `LocalGlassSceneBackdrop` and owns its canonical SwiftUI 27 outer horizontal margin (`16.dp`), natural-width left-aligned capsule geometry, `12.dp` spacing to trailing content, equal-width single-line tab slots, and exact trailing circle diameter (`== barHeight`). Two destinations produce a `152 dp` capsule anchored to the leading margin; the remaining row width stays empty.
+Inside a `GlassScene`, `GlassNavigationBar` automatically inherits `LocalGlassSceneBackdrop` and owns its canonical SwiftUI 27 outer horizontal margin (`16.dp`), natural-width capsule geometry, `12.dp` spacing to trailing content, equal-width single-line tab slots, and exact trailing circle diameter (`== barHeight`). Without trailing controls the capsule is **centered** by default; when `onSearch` or `trailingAction` is present it automatically **left/start-aligns** so the trailing chrome anchors cleanly to the trailing edge. Pass `alignment = GlassNavigationBarAlignment.Start` or `GlassNavigationBarAlignment.Center` to override explicitly.
 
 ```kotlin
 var selectedIndex by remember { mutableIntStateOf(0) }
@@ -36,7 +37,7 @@ GlassNavigationBar(
 )
 ```
 
-The capsule never stretches to fill the row just to pad 2–3 destinations apart: it hugs `items.size × 76 dp` (bounded by the available width) on the leading edge, and any leftover space stays empty to the right. Destinations share equal width inside the capsule with single-line ellipsis protection. Pressing and dragging only preview the indicator; `onSelect` fires once with the final destination on release. The indicator settles to the `selectedIndex` committed by the caller, including after an external selection change. Cancellation restores the current selection without a callback. Keyboard and accessibility activation still select immediately. Provide `contentDescription` for icon-only items.
+The capsule never stretches to fill the row just to pad 2–3 destinations apart: it hugs `items.size × 76 dp` (bounded by the available width), centered by default or anchored to the leading edge when trailing chrome is present (or `alignment = GlassNavigationBarAlignment.Start` is passed). Destinations share equal width inside the capsule with single-line ellipsis protection. Pressing and dragging only preview the indicator; `onSelect` fires once with the final destination on release. The indicator settles to the `selectedIndex` committed by the caller, including after an external selection change. Cancellation restores the current selection without a callback. Keyboard and accessibility activation still select immediately. Provide `contentDescription` for icon-only items.
 
 ## Component States
 
@@ -79,6 +80,7 @@ Use `visible` to show or hide the group. `alpha` controls material opacity.
 | onSearch | (() -> Unit)? | When non-null, shows a trailing glass search capsule (bar height, `SearchCapsuleWidth`) that invokes this callback; omit to leave the right side empty | null | No |
 | searchLabel | String | Label shown inside the search capsule | `GlassNavigationBarDefaults.SearchLabel` ("Search") | No |
 | searchContentDescription | String? | Accessibility label for the search capsule; falls back to `searchLabel` | null | No |
+| alignment | GlassNavigationBarAlignment | Horizontal alignment (`Center` or `Start`); defaults to `Start` when `onSearch` or `trailingAction` is set, `Center` otherwise | `GlassNavigationBarDefaults.defaultAlignment(trailingAction != null \|\| onSearch != null)` | No |
 
 ### GlassNavigationItem Properties {#glassnavigationitem}
 
