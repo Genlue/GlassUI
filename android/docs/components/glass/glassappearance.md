@@ -49,7 +49,7 @@ setContent {
 
 ## Canonical Token Single Source
 
-`glass-native/glass-core/src/tokens.rs` is the only optical token table. It is mirrored into Android by:
+`design-contract/contract.v1.json` is the single canonical optical token table. It generates both Rust and Android code via:
 
 ```powershell
 python tools/sync_design_contract.py          # regenerate contract & GlassTokensGenerated.kt

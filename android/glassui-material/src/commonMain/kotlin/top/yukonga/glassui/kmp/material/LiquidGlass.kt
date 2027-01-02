@@ -55,7 +55,7 @@ val LocalIsDarkTheme = compositionLocalOf<Boolean?> { null }
  * aligned with SwiftUI 27's clear chrome-over-solid-content hierarchy.
  */
 object LiquidGlassTokens {
-    /** Canonical blur radii generated from Windows `glass-core/src/tokens.rs`. */
+    /** Canonical blur radii generated from `design-contract/contract.v1.json`. */
     val DefaultBlurRadius: Dp = GlassTokensGenerated.DEFAULT_BLUR_RADIUS_DP.dp
     val ClearBlurRadius: Dp = GlassTokensGenerated.CLEAR_BLUR_RADIUS_DP.dp
     val OverlayBlurRadius: Dp = GlassTokensGenerated.OVERLAY_BLUR_RADIUS_DP.dp

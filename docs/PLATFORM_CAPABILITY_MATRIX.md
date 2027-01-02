@@ -16,7 +16,7 @@
 
 | 能力域 | 能力项 | Windows (`glass-*`) | Android (`android/*`) | macOS (SwiftUI) | 当前源码入口与验证说明 |
 |---|---|---|---|---|---|
-| **Design Contract** | 版本化平台无关 Design Contract (`contract.v1.json`) | `Partial` | `Partial` | `Mapped` | **L2+**：`contract.v1.json` + `sync_design_contract.py --check` 已生成默认强调色/预设、`DEFAULT_GLASS_CLARITY (0.35)`、调色板、标准材质、`motion_intent` 与 `SHAPE_*` 常量；Android `LiquidGlass.kt` 全部实体内容色板已直接消费 `DesignContractGenerated`（`CardCornerRadius=24.dp` 与滞回防闪烁宽带阈值按 Android 测试契约保留说明） |
+| **Design Contract** | 版本化平台无关 Design Contract (`contract.v1.json`) | `Partial` | `Partial` | `Mapped` | **L2+**：`contract.v1.json` + `sync_design_contract.py --check` 已生成强调色/预设、`DEFAULT_GLASS_CLARITY (0.35)`、调色板、标准材质、`motion_intent`、`SHAPE_*`（含 `CardCornerRadius=16.0`）、`TYPOGRAPHY_*`、`SPACING_*`、39 项光学常量及 12 角色光学表；Android `LiquidGlass.kt` 与 `GlassType` 均已直接消费生成表 |
 | **Design Contract** | 12 角色光学 Token 与契约同步校验 | `Implemented` | `Implemented` | `Mapped` | **L3**：唯一源 `design-contract/contract.v1.json` + `tools/sync_design_contract.py --check` 生成双端 Rust/Kotlin 常量与 12 角色光学表 |
 | **Appearance** | Semantic Color Roles（Foreground 5 级 / Surface / Fill / Border / Accent / Status） | `Partial` | `Partial` | `Mapped` | **L2**：`appearance.rs` / `AppearanceContract.kt` 契约完备；双端标杆组件（Windows `render.rs` Button/Card 与 Android `GlassButton`/`GlassCard`）已消费，其余存量组件渐进迁移中 |
 | **Appearance** | Theme 与 ColorEnvironment 分离 | `Partial` | `Partial` | `Native` | **L2**：Windows `set_theme`/`set_dark`/`Command::SetDark`/`preferred_color_scheme` 全路径保留并同步 `Environment`；Android 嵌套 `GlassUITheme` 改用 `parentColorEnv.copy(...)` 继承父字段；存量组件仍并存 `ThemeConfig`/`GlassTheme` |

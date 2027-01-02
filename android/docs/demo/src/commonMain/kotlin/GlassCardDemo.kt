@@ -102,13 +102,6 @@ fun GlassCardDemo() {
                             onCheckedChange = { previewsEnabled = it },
                         )
                     }
-                    // Opt-in: translucent glass card
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        style = GlassSurfaceStyle.Glass,
-                    ) {
-                        Text("Opt-in glass card", style = GlassTheme.textStyles.main)
-                    }
                 }
             }
         }

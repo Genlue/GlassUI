@@ -264,11 +264,11 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 | :--- | :--- | :--- | :--- |
 | macOS 窗口红绿灯 | `TrafficLights` (`chrome.rs`) | — | 桌面窗口专属，Android 不适用 |
 | 侧边栏折叠胶囊 / 前进后退 `< \| >` | `SidebarToggleCapsule` / `HistoryNavCapsule` (`chrome.rs`) | —（业务栏用 `GlassIconButton`） | 桌面窗口铬层专属 |
-| `NavigationSplitView` 侧边栏 | `DockedSidebar` (`chrome.rs`) | `GlassNavigationRail` (`GlassNavigationRail.kt`) | 展开/收起过渡与失焦态联动 |
+| `NavigationSplitView` 侧边栏 | `GlassSidebar` (`sidebar.rs`) | `GlassNavigationRail` (`GlassNavigationRail.kt`) | 展开/收起过渡与失焦态联动（旧 `DockedSidebar` 别名已删） |
 | `NavigationSplitView` 三栏分屏 | `SplitViewLayout` (`glass-core`) | `GlassSplitView` + `GlassSplitLayout` (`GlassSplitView.kt`) | Android 已将 7 个间距/圆角/宽度约束参数收敛进 `GlassSplitLayout` |
 | `.inspector(isPresented:)` | `GlassInspector` + `InspectorFrame` (`inspector.rs`) | `GlassInspector` (`GlassSplitView.kt`) | 右侧浮动玻璃检视面板 |
 | `HSplitView` 分隔条 | `GlassSplitHandle` (`navigation.rs`) | `GlassSplitHandle` (`GlassNavigationViews.kt`) | 可拖拽竖向分隔手柄 |
-| `.scrollEdgeEffectStyle` 顶部模糊栏 | 5 级渐进模糊金字塔 | `GlassTopBlurBar` (`GlassTopBlurBar.kt`) / `GlassScrollEdgeBar` (`GlassSwiftUIExtras.kt`) / `GlassTopAppBar` **`@Deprecated`** | Android 已统一改用原生全分辨率 `frostedBackdropBlur`（`downscaleFactor = 1f`），`GlassTopAppBar` 引导迁至 `GlassTopBlurBar` |
+| `.scrollEdgeEffectStyle` 顶部模糊栏 | 5 级渐进模糊金字塔 | `GlassTopBlurBar` (`GlassTopBlurBar.kt`) / `GlassScrollEdgeBar` (`GlassSwiftUIExtras.kt`) | Android 使用原生全分辨率 `frostedBackdropBlur`（`downscaleFactor = 1f`）；旧 `GlassTopAppBar` 已删除 |
 | `NSScroller.Style.overlay` | `GlassScrollbar` + `ScrollbarState` (`scrollbar.rs`) | — | 桌面覆盖式滚动条，Android 已移除 |
 
 ### 5.3 基础输入与选择器
@@ -279,7 +279,7 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 | `Slider` | `GlassSlider` (`controls.rs`) | `GlassSlider` (`GlassControls.kt`) | 静置白胶囊，拖拽放大为折射色散水滴透镜 |
 | `Slider`（双滑块 / 刻度） | `GlassRangeSlider` / `GlassTickSlider` (`advanced_inputs.rs`) | — | Android 已按 SwiftUI 27 原语裁剪 |
 | `Picker(.segmented)` | `GlassSegmentedPicker` (`controls.rs`) | `GlassSegmentedPicker` (`GlassControls.kt`) | 弹性滑块 + 严格同心胶囊圆角 |
-| `Picker(.menu)` | `GlassPicker` (`selectors.rs`) | `GlassPicker` (`GlassSelectors.kt`) / `GlassDropdownField` **`@Deprecated`** | **选中项重合锚定**弹出与退场动画；`GlassDropdownField` 已引导迁至 `GlassPicker` |
+| `Picker(.menu)` | `GlassPicker` (`selectors.rs`) | `GlassPicker` (`GlassSelectors.kt`) | **选中项重合锚定**弹出与退场动画；旧 `GlassDropdownField` 已删除 |
 | `Picker(.inline)` | — | `GlassInlinePicker` (`GlassSelectors.kt`) | 内联列表选择 |
 | `Stepper` | `GlassStepper` (`selectors.rs`) | `GlassStepper` (`GlassSelectors.kt`) | 胶囊 `− \| +`，滚动数字动效与左右独立按压形变 |
 | `TextField` | `GlassTextField` (`input.rs`) | `GlassTextField` (`GlassTextField.kt`) | 统一推荐使用 `TextFieldState` 重载（示例页已清除旧 `value=` 调用） |
@@ -335,7 +335,7 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 | `.help(_:)` | `GlassTooltip` ★ (`popovers.rs`) | `GlassTooltip` / `GlassTooltipBox` (`GlassTooltip.kt`) | 悬停/长按提示胶囊 |
 | `.sheet` | `GlassSheet` (`popovers.rs`) | `GlassSheet` (`GlassPopovers.kt`) / `GlassBottomSheet` (`GlassBottomSheet.kt`) | 模态弹层与多 detent 贴底 sheet |
 | `.fullScreenCover` | — | `GlassFullScreenCover` (`GlassPopovers.kt`) | 全屏模态页 |
-| `.alert` | `GlassAlert` (`popovers.rs`) | `GlassAlert` (`GlassPopovers.kt`) / `GlassDialog` **`@Deprecated`** | Android `GlassAlert` 支持 `message = ""`、可选 `onCancel` 与自定义 `content` 插槽，全面覆盖旧 `GlassDialog`（20 参数） |
+| `.alert` | `GlassAlert` (`popovers.rs`) | `GlassAlert` (`GlassPopovers.kt`) | Android `GlassAlert` 支持 `message = ""`、可选 `onCancel` 与自定义 `content` 插槽；旧 `GlassDialog` 已删除 |
 | `.confirmationDialog` | `GlassConfirmationDialog` (`popovers.rs`) | `GlassConfirmationDialog` (`GlassPopovers.kt`) | 动作确认弹层 |
 | 命令面板 / Toast | `GlassCommandPalette` / `GlassToast` (`overlays.rs`) | `GlassToastHost` + `rememberGlassToastState()` (`GlassScene.kt` / `GlassApp`) | Android 已通过 `GlassScene` / `GlassApp` 内置 Toast 宿主；命令面板仅桌面保留 |
 
@@ -345,7 +345,7 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 
 1. **统一灰色液态玻璃色系**：`Chrome`、`TabBar`、`Toolbar`、`InputGlass` 统一从 `design-contract/contract.v1.json`（`#F2F2F7` / `#262629`）经 `tools/sync_design_contract.py` 生成双端表，禁止手改色值。
 2. **严格同心圆角**：Windows 调用 `glass_ui::concentric_radius(...)`，Android 调用 `LiquidGlassTokens.concentricRadius(...)` / `LiquidSquircleShape`（无圆角算法开关）。
-3. **顶部模糊栏全分辨率**：Android `GlassTopBlurBar`、`GlassTopAppBar`、`GlassScrollEdgeBar` 统一使用 `Modifier.frostedBackdropBlur`（全分辨率 AGSL `RuntimeShader` 分离式高斯模糊，`downscaleFactor = 1f`；已弃用受损原生 `RenderEffect.createBlurEffect`）；Skiko 侧 `MIN_LEVEL_SIGMA = 4.0f` 保持 3.25σ 核覆盖与约 2.8× 更高像素密度。
+3. **顶部模糊栏全分辨率**：Android `GlassTopBlurBar`、`GlassScrollEdgeBar` 统一使用 `Modifier.frostedBackdropBlur`（全分辨率 AGSL `RuntimeShader` 分离式高斯模糊，`downscaleFactor = 1f`；已弃用受损原生 `RenderEffect.createBlurEffect`）；Skiko 侧 `MIN_LEVEL_SIGMA = 4.0f` 保持 3.25σ 核覆盖与约 2.8× 更高像素密度。
 4. **`AppleGlass-17` 强制边缘**：双端所有非 `Identity` 玻璃统一使用高斯模糊（替代汽化）并强制叠加高光与两侧黑线（`colorBias = -0.3`）；仅 `reduceTransparency` 按无障碍规范关闭。Android 端所有玻璃（含 `GlassSurfaceRole` 角色玻璃）只保留 **一条** AppleGlass-17 面色路径：`agGlassFaceToneTinted` 把角色 tint 并入 clarity 驱动的 veil，不再有 `useAppleFace` 双路径或独立 tint overlay；悬浮类角色统一中性灰 tint（亮 `#F2F2F7` / 暗 `#8E8E8E`）。
 5. **自动反色防频闪与下层采样（Android）**：`rememberAutoContrastInkColor` 采样**处理后的 sibling 下层 `LayerBackdrop`**（非原始页面内容），内置 `LiquidAutoContrastHysteresis`（EMA `0.28f` + 施密特滞回死区 浅色 `0.14/0.28`、深色 `0.24/0.42` + `240ms` 最短保持时间），且跳过 `alpha <= 0.05f` 透明像素与 `LayerBackdrop.isCurrentlyRecording()` 自采样。
 6. **平滑滚动与统一按压反馈**：Windows 启用 `NATURAL_SYMMETRIC` + `NO_SNAP` 与 `PressFeedback`；Android 统一使用 `rememberGlassPressProgress` / `GlassMotion` 弹簧曲线。

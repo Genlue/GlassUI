@@ -392,9 +392,9 @@ pub enum GlassSurfaceRole {
     Toast = 6,
     /// Press-to-glassify slider / toggle thumb lens (`0.0 dp` blur, 50% veil, press-swell lens).
     ControlLens = 7,
-    /// Floating SwiftUI 27 `TabView` capsule bar (`2.0 ..= 14.0 dp`, supports prominent tab & badges).
+    /// Floating SwiftUI 27 `TabView` capsule bar (`0.0 ..= 10.0 dp`, supports prominent tab & badges).
     TabBar = 8,
-    /// Grouped `.toolbar`, `ToolbarOverflowMenu` & `GlassMenuBar` (`2.0 ..= 12.0 dp`).
+    /// Grouped `.toolbar`, `ToolbarOverflowMenu` & `GlassMenuBar` (`0.0 ..= 6.0 dp`).
     Toolbar = 9,
     /// Docked right `.inspector` Liquid Glass pane (`8.0 ..= 20.0 dp`, high readability veil).
     Inspector = 10,

@@ -26,7 +26,7 @@
 
 | 概念 | SwiftUI 27（macOS） | 糅合组件库（Android AGSL / Windows SkSL） | 默认值 / 说明 |
 | :--- | :--- | :--- | :--- |
-| 标准玻璃 | `Glass.regular` | `LiquidGlassEffect.Regular` / `GlassSurfaceRole.Chrome`（底色由生成表给出） | `Chrome` 角色由 `windows/glass-core/src/tokens.rs` 生成至 `GlassRoleRangesGenerated.kt`：浅 `#F2F2F7` / 深 `#262629`、默认 `clarity = 0.35`（`design-contract/contract.v1.json`）。`AppleGlass-17` 边缘为强制光学项（已移除 `stroke_enabled` 布尔开关），`Identity` 与 `ReduceTransparency` 哑光态自动关闭边缘与折射。 |
+| 标准玻璃 | `Glass.regular` | `LiquidGlassEffect.Regular` / `GlassSurfaceRole.Chrome`（底色由契约生成） | `Chrome` 角色由 `design-contract/contract.v1.json` 生成至 `contract_generated.rs` 与 `GlassRoleRangesGenerated.kt`：浅 `#F2F2F7` / 深 `#262629`、默认 `clarity = 0.35`。Android 核心无 `strokeEnabled` 开关；Windows `LiquidGlass::stroke_enabled` 已移除（`AppleGlassEdgeParams::enabled` 仅用于侧栏等特殊光学角色），`Identity` 与 `ReduceTransparency` 哑光态自动关闭边缘与折射。 |
 | 极清玻璃 | `Glass.clear` | `LiquidGlassEffect.Clear` / `LiquidGlass.Clear` | `blur = 2 dp`, `saturation = 1.35x`, `tint = White @ 12%`, 折射 `10/10 dp` |
 | 弹层玻璃 | `.sheet` / `.popover` 系统液态层 | `GlassSurfaceRole.Modal` / `GlassSurfaceRole.Popover` | 精确参数以 `GlassRoleRangesGenerated.kt` / `tokens.rs` 单一生成表为准 |
 | 激活态透镜 | 交互态系统折射放大透镜 | `GlassSurfaceRole.ControlLens` / `LiquidGlass.PillLens` | 按压/拖动折射放大与 7 频段色散 |

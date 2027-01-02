@@ -82,7 +82,7 @@ Compose Multiplatform UI component library. Targets Android, iOS, Desktop (JVM),
 
 | Subdir            | Contents                                                              |
 | :---------------- | :-------------------------------------------------------------------- |
-| `glass/`          | Glass surfaces + components (GlassPanel, GlassDialog, GlassTabRow, …) |
+| `glass/`          | Glass surfaces + components (GlassPanel, GlassAlert, GlassTabRow, …) |
 | `glass/internal/` | Refraction / colour-blend shaders and their uniform packing           |
 
 `glassui-icons-symbol/src/commonMain/kotlin/top/yukonga/glassui/kmp/icon/symbol/` is a flat variable symbol set — one file per symbol, reached through `GlassIcons.Symbol`, backed by `top.yukonga.glassui.kmp.symbol.*`.

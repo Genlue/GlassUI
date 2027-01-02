@@ -257,7 +257,7 @@ pub struct ThemeConfig {
     pub follow_system_accent: bool,
     pub glass_enabled: bool,
     /// GlassUI-owned Liquid Glass clarity parameter (not a SwiftUI public API; Charter 10.6):
-    /// `0.0` = 最通透 (Ultra-Clear: desktop widgets hit 0 dp blur, context menus retain 6 dp blur)
+    /// `0.0` = 最通透 (Ultra-Clear: desktop widgets hit 0 dp blur, context menus retain 7.5 dp blur)
     /// `0.35` = 跨端默认 (from `design-contract/contract.v1.json`)
     /// `0.5` = 数学缩放中性点
     /// `1.0` = 浓雾着色 (Tinted / high legibility)
