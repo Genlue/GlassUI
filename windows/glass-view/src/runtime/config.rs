@@ -81,6 +81,7 @@ impl Runtime {
             self.layout_dirty = true;
         }
         self.environment = env;
+        self.force_rebuild = true;
         self.needs_redraw = true;
     }
 
@@ -134,6 +135,7 @@ impl Runtime {
         self.dark = dark;
         self.shared.dark.set(dark);
         self.environment = self.environment.clone().with_dark(dark);
+        self.force_rebuild = true;
         self.dirty.set(true);
         self.needs_redraw = true;
     }
@@ -154,6 +156,7 @@ impl Runtime {
 
     /// Forces the next frame to re-run `App::body`.
     pub fn mark_dirty(&mut self) {
+        self.force_rebuild = true;
         self.dirty.set(true);
     }
 

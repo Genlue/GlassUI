@@ -2,7 +2,7 @@
 
 use std::mem::ManuallyDrop;
 
-use glass_core::{ColorF, GlassSurfaceRole, LiquidGlass, PressFeedback, Rect, ThemeConfig};
+use glass_core::{ColorF, GlassSurfaceRole, PressFeedback, Rect, ResolvedGlassSurface, ThemeConfig};
 use glass_win::{GlassEngine, GpuTarget};
 use windows::core::{Interface, HSTRING};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -33,9 +33,10 @@ pub struct GlassContext<'a> {
     pub is_dark: bool,
     pub accent: ColorF,
     pub appears_active: bool,
+    pub reduce_transparency: bool,
     pub contrast: glass_core::ContrastPreference,
-    pub glass: LiquidGlass,
-    pub overlay_glass: LiquidGlass,
+    pub glass: ResolvedGlassSurface,
+    pub overlay_glass: ResolvedGlassSurface,
     pub tint: ColorF,
     pub backdrop: &'a GpuTarget,
     pub crisp_backdrop: &'a GpuTarget,
@@ -67,6 +68,7 @@ impl<'a> GlassContext<'a> {
             engine.active_d2d_layer().unwrap()
         );
         let res = theme.resolve_role(GlassSurfaceRole::Chrome, is_dark);
+        let overlay_res = theme.resolve_role(GlassSurfaceRole::Popover, is_dark);
         engine.blur_pass(
             &engine.pool.page,
             &engine.pool.blur_a,
@@ -79,9 +81,10 @@ impl<'a> GlassContext<'a> {
             is_dark,
             accent,
             appears_active: theme.appears_active,
+            reduce_transparency: theme.reduce_transparency,
             contrast: glass_core::ContrastPreference::Standard,
-            glass: theme.glass_for_role(GlassSurfaceRole::Chrome, is_dark),
-            overlay_glass: theme.glass_for_role(GlassSurfaceRole::Popover, is_dark),
+            glass: res,
+            overlay_glass: overlay_res,
             tint: res.tint_color,
             backdrop: &engine.pool.blur_b,
             crisp_backdrop: &engine.pool.page,
@@ -98,14 +101,16 @@ impl<'a> GlassContext<'a> {
         accent: ColorF,
     ) -> Self {
         let res = theme.resolve_role(GlassSurfaceRole::Chrome, is_dark);
+        let overlay_res = theme.resolve_role(GlassSurfaceRole::Popover, is_dark);
         Self {
             theme,
             is_dark,
             accent,
             appears_active: theme.appears_active,
+            reduce_transparency: theme.reduce_transparency,
             contrast: glass_core::ContrastPreference::Standard,
-            glass: theme.glass_for_role(GlassSurfaceRole::Chrome, is_dark),
-            overlay_glass: theme.glass_for_role(GlassSurfaceRole::Popover, is_dark),
+            glass: res,
+            overlay_glass: overlay_res,
             tint: res.tint_color,
             backdrop: &engine.pool.blur_b,
             crisp_backdrop: &engine.pool.page,
@@ -146,9 +151,10 @@ impl<'a> GlassContext<'a> {
             is_dark,
             accent,
             appears_active: theme.appears_active,
+            reduce_transparency: theme.reduce_transparency,
             contrast: glass_core::ContrastPreference::Standard,
-            glass: theme.glass_for_role(GlassSurfaceRole::Chrome, is_dark),
-            overlay_glass: theme.glass_for_role(GlassSurfaceRole::Popover, is_dark),
+            glass: res,
+            overlay_glass: theme.resolve_role(GlassSurfaceRole::Popover, is_dark),
             tint: res.tint_color,
             backdrop: &engine.pool.pyr_18,
             crisp_backdrop: &engine.pool.combined,
@@ -160,10 +166,10 @@ impl<'a> GlassContext<'a> {
     /// radius inputs), without rerunning a blur. Useful for chrome (`Chrome`),
     /// `GlassInspector` (`Inspector`) or a custom solid-overlay slot.
     pub fn with_role(&self, role: GlassSurfaceRole) -> GlassContext<'a> {
-        let res = self.theme.resolve_role(role, self.is_dark);
+        let res = self.theme.resolve_role_with_reduce(role, self.is_dark, self.reduce_transparency);
         GlassContext {
-            glass: self.theme.glass_for_role(role, self.is_dark),
-            overlay_glass: self.theme.glass_for_role(role, self.is_dark),
+            glass: res,
+            overlay_glass: res,
             tint: res.tint_color,
             ..*self
         }
@@ -191,7 +197,7 @@ impl<'a> GlassContext<'a> {
              call end_d2d() before resolving the overlay backdrop.",
             engine.active_d2d_layer().unwrap()
         );
-        let res = self.theme.resolve_role(role, self.is_dark);
+        let res = self.theme.resolve_role_with_reduce(role, self.is_dark, self.reduce_transparency);
         let is_live_combined = std::ptr::eq(self.crisp_backdrop, &engine.pool.combined);
         let target: &GpuTarget = if is_live_combined {
             engine.blur_pass(
@@ -217,9 +223,10 @@ impl<'a> GlassContext<'a> {
             is_dark: self.is_dark,
             accent: self.accent,
             appears_active: self.appears_active,
+            reduce_transparency: self.reduce_transparency,
             contrast: self.contrast,
-            glass: self.theme.glass_for_role(role, self.is_dark),
-            overlay_glass: self.theme.glass_for_role(role, self.is_dark),
+            glass: res,
+            overlay_glass: res,
             tint: res.tint_color,
             backdrop: target,
             crisp_backdrop: if is_live_combined { self.crisp_backdrop } else { target },

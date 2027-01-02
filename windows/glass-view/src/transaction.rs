@@ -68,19 +68,61 @@ impl Transaction {
     }
 }
 
+/// Per-`Runtime` transaction stack and pending queue (Charter 6.7).
+/// Eliminates shared global pending transactions across multiple `Runtime` instances on one thread.
+#[derive(Default)]
+pub(crate) struct TransactionQueue {
+    stack: RefCell<Vec<Transaction>>,
+    pending: RefCell<Vec<Transaction>>,
+}
+
+impl TransactionQueue {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn drain_pending(&self) -> Vec<Transaction> {
+        std::mem::take(&mut *self.pending.borrow_mut())
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn pending_len(&self) -> usize {
+        self.pending.borrow().len()
+    }
+}
+
 thread_local! {
-    static TX_STACK: RefCell<Vec<Transaction>> = const { RefCell::new(Vec::new()) };
-    static PENDING_TXS: RefCell<Vec<Transaction>> = const { RefCell::new(Vec::new()) };
+    /// Scoped active queue bound while a `Runtime` executes user actions or rebuilds.
+    static ACTIVE_QUEUE: RefCell<Option<Rc<TransactionQueue>>> = const { RefCell::new(None) };
+    /// Fallback queue used only when `with_transaction` is invoked outside any `Runtime`.
+    static STANDALONE_QUEUE: Rc<TransactionQueue> = Rc::new(TransactionQueue::new());
+}
+
+fn current_queue() -> Rc<TransactionQueue> {
+    if let Some(q) = ACTIVE_QUEUE.with(|slot| slot.borrow().clone()) {
+        q
+    } else {
+        STANDALONE_QUEUE.with(|q| q.clone())
+    }
+}
+
+/// Runs `f` with `queue` bound as the active transaction target for the duration of `f`.
+pub(crate) fn with_runtime_queue<R>(queue: &Rc<TransactionQueue>, f: impl FnOnce() -> R) -> R {
+    let prev = ACTIVE_QUEUE.with(|slot| slot.borrow_mut().replace(queue.clone()));
+    let out = f();
+    ACTIVE_QUEUE.with(|slot| *slot.borrow_mut() = prev);
+    out
 }
 
 /// Runs `f` with `tx` as the active update transaction.
-/// Any state mutations inside `f` inherit `tx`, and `tx` is queued for the runtime scheduler.
+/// Any state mutations inside `f` inherit `tx`, and `tx` is queued for the owning runtime.
 pub fn with_transaction<R>(tx: Transaction, f: impl FnOnce() -> R) -> R {
-    TX_STACK.with(|s| s.borrow_mut().push(tx.clone()));
+    let queue = current_queue();
+    queue.stack.borrow_mut().push(tx);
     let result = f();
-    let popped = TX_STACK.with(|s| s.borrow_mut().pop());
+    let popped = queue.stack.borrow_mut().pop();
     if let Some(finished) = popped {
-        PENDING_TXS.with(|q| q.borrow_mut().push(finished));
+        queue.pending.borrow_mut().push(finished);
     }
     result
 }
@@ -97,12 +139,12 @@ pub fn without_animation<R>(f: impl FnOnce() -> R) -> R {
 
 /// Returns a clone of the currently active transaction, if any.
 pub fn current_transaction() -> Option<Transaction> {
-    TX_STACK.with(|s| s.borrow().last().cloned())
+    current_queue().stack.borrow().last().cloned()
 }
 
-/// Drains transactions committed since the last runtime sync/tick.
-pub(crate) fn drain_pending_transactions() -> Vec<Transaction> {
-    PENDING_TXS.with(|q| std::mem::take(&mut *q.borrow_mut()))
+#[cfg(test)]
+fn drain_pending_transactions() -> Vec<Transaction> {
+    current_queue().drain_pending()
 }
 
 #[cfg(test)]

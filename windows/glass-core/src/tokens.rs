@@ -170,200 +170,8 @@ impl AppleGlassEdgeParams {
     }
 }
 
-/// Optical material descriptor mirroring SwiftUI 27 `Glass` & KMP `LiquidGlass`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LiquidGlass {
-    pub blur_radius_dp: f32,
-    pub saturation: f32,
-    /// `None` means resolve dynamically from `LiquidGlassTokens::default_tint(is_dark)`.
-    pub tint_color: Option<ColorF>,
-    pub refraction_height_dp: f32,
-    pub refraction_amount_dp: f32,
-    pub depth_effect: bool,
-    pub chromatic_aberration: f32,
-    pub interactive: bool,
-    pub stroke_rotation_deg: f32,
-    pub dark_highlight_strength: f32,
-    pub is_identity: bool,
-    /// When `true`, the engine uses this glass's own `refraction_*` / `chromatic_aberration`
-    /// instead of the global smooth-optics parameters (used by the separately tunable press lens).
-    pub own_optics: bool,
-}
-
-impl Default for LiquidGlass {
-    fn default() -> Self {
-        Self::regular()
-    }
-}
-
-impl LiquidGlass {
-    /// Standard floating chrome glass (`Glass.regular`).
-    #[inline]
-    pub const fn regular() -> Self {
-        Self {
-            blur_radius_dp: LiquidGlassTokens::DEFAULT_BLUR_RADIUS_DP,
-            saturation: LiquidGlassTokens::DEFAULT_SATURATION,
-            tint_color: None,
-            refraction_height_dp: LiquidGlassTokens::OUTER_REFRACTION_HEIGHT_DP,
-            refraction_amount_dp: LiquidGlassTokens::OUTER_REFRACTION_AMOUNT_DP,
-            depth_effect: false,
-            chromatic_aberration: 0.0,
-            interactive: false,
-            stroke_rotation_deg: LiquidGlassTokens::PANEL_STROKE_ROTATION_DEG,
-            dark_highlight_strength: LiquidGlassTokens::DARK_HIGHLIGHT_STRENGTH,
-            is_identity: false,
-            own_optics: false,
-        }
-    }
-
-    /// Ultra-clear glass (`Glass.clear`).
-    #[inline]
-    pub const fn clear() -> Self {
-        Self {
-            blur_radius_dp: LiquidGlassTokens::CLEAR_BLUR_RADIUS_DP,
-            saturation: 1.35,
-            tint_color: Some(ColorF::rgba(1.0, 1.0, 1.0, 0.12)),
-            refraction_height_dp: 10.0,
-            refraction_amount_dp: 10.0,
-            depth_effect: false,
-            chromatic_aberration: 0.0,
-            interactive: false,
-            stroke_rotation_deg: LiquidGlassTokens::PANEL_STROKE_ROTATION_DEG,
-            dark_highlight_strength: LiquidGlassTokens::DARK_HIGHLIGHT_STRENGTH,
-            is_identity: false,
-            own_optics: false,
-        }
-    }
-
-    /// Overlay glass for dialogs, bottom sheets, popovers, context menus, command palette.
-    #[inline]
-    pub const fn overlay() -> Self {
-        Self {
-            blur_radius_dp: LiquidGlassTokens::OVERLAY_BLUR_RADIUS_DP,
-            saturation: LiquidGlassTokens::DEFAULT_SATURATION,
-            tint_color: None,
-            refraction_height_dp: 12.0,
-            refraction_amount_dp: 10.0,
-            depth_effect: false,
-            chromatic_aberration: 0.0,
-            interactive: false,
-            stroke_rotation_deg: LiquidGlassTokens::PANEL_STROKE_ROTATION_DEG,
-            dark_highlight_strength: LiquidGlassTokens::DARK_HIGHLIGHT_STRENGTH,
-            is_identity: false,
-            own_optics: false,
-        }
-    }
-
-    /// Active floating pill lens with 7-band chromatic dispersion.
-    #[inline]
-    pub const fn pill_lens() -> Self {
-        Self {
-            blur_radius_dp: 0.0,
-            saturation: 1.0,
-            tint_color: Some(ColorF::TRANSPARENT),
-            refraction_height_dp: LiquidGlassTokens::PILL_REFRACTION_HEIGHT_DP,
-            refraction_amount_dp: LiquidGlassTokens::PILL_REFRACTION_AMOUNT_DP,
-            depth_effect: true,
-            chromatic_aberration: LiquidGlassTokens::PILL_CHROMATIC_ABERRATION,
-            interactive: true,
-            stroke_rotation_deg: LiquidGlassTokens::PILL_STROKE_ROTATION_DEG,
-            dark_highlight_strength: LiquidGlassTokens::DARK_PILL_HIGHLIGHT_STRENGTH,
-            is_identity: false,
-            own_optics: false,
-        }
-    }
-
-    /// Prominent tinted liquid glass for primary floating actions (`.glassProminent`).
-    #[inline]
-    pub const fn prominent(accent: ColorF) -> Self {
-        Self {
-            tint_color: Some(accent.with_alpha(0.86)),
-            refraction_height_dp: 18.0,
-            refraction_amount_dp: 16.0,
-            interactive: true,
-            ..Self::regular()
-        }
-    }
-
-    /// Disabled / identity glass (`Glass.identity`).
-    #[inline]
-    pub const fn identity() -> Self {
-        Self {
-            blur_radius_dp: 0.0,
-            saturation: 1.0,
-            tint_color: Some(ColorF::TRANSPARENT),
-            refraction_height_dp: 0.0,
-            refraction_amount_dp: 0.0,
-            depth_effect: false,
-            chromatic_aberration: 0.0,
-            interactive: false,
-            stroke_rotation_deg: 0.0,
-            dark_highlight_strength: 0.0,
-            is_identity: true,
-            own_optics: false,
-        }
-    }
-
-    /// Whether this glass surface draws the mandatory `AppleGlass-17` optical edge highlight.
-    /// Returns `false` for `Identity` and opaque `ReduceTransparency` fallbacks.
-    #[inline]
-    pub const fn has_edge(&self) -> bool {
-        !self.is_identity
-            && (self.blur_radius_dp > 0.0
-                || self.refraction_height_dp > 0.0
-                || self.refraction_amount_dp > 0.0)
-    }
-
-    #[inline]
-    pub const fn with_tint(mut self, color: ColorF) -> Self {
-        self.tint_color = Some(color);
-        self
-    }
-
-    #[inline]
-    pub const fn with_blur(mut self, radius_dp: f32) -> Self {
-        self.blur_radius_dp = radius_dp;
-        self
-    }
-
-    #[inline]
-    pub const fn with_interactive(mut self, enabled: bool) -> Self {
-        self.interactive = enabled;
-        self
-    }
-
-    #[inline]
-    pub const fn with_lens(
-        mut self,
-        refraction_height_dp: f32,
-        refraction_amount_dp: f32,
-        depth_effect: bool,
-        chromatic_aberration: f32,
-    ) -> Self {
-        self.refraction_height_dp = refraction_height_dp;
-        self.refraction_amount_dp = refraction_amount_dp;
-        self.depth_effect = depth_effect;
-        self.chromatic_aberration = chromatic_aberration;
-        self
-    }
-
-    /// Opt out of the global smooth-optics override so this glass keeps its own lens params.
-    #[inline]
-    pub const fn with_own_optics(mut self, enabled: bool) -> Self {
-        self.own_optics = enabled;
-        self
-    }
-
-    /// Resolves the effective fill tint for a material not built from a role.
-    ///
-    /// Role-resolved glasses (`GlassSurfaceRole::to_liquid_glass_with_range`) already carry the
-    /// window-inactive attenuation in `tint_color`, so this must NOT apply it a second time.
-    #[inline]
-    pub fn resolve_tint(&self, is_dark: bool) -> ColorF {
-        self.tint_color
-            .unwrap_or_else(|| LiquidGlassTokens::default_tint(is_dark))
-    }
-}
+/// Note: The legacy `LiquidGlass` struct has been merged into `LiquidGlassEffect`
+/// (declarative descriptor) and `ResolvedGlassSurface` (resolved GPU parameters).
 
 /// Semantic usage/environment role for Liquid Glass surfaces.
 ///
@@ -434,7 +242,8 @@ impl GlassClarityRange {
     }
 }
 
-/// Resolved concrete optical parameters for a specific `GlassSurfaceRole`.
+/// Resolved concrete optical parameters for a specific `GlassSurfaceRole` (single GPU input
+/// replacing the legacy `LiquidGlass` struct).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ResolvedGlassSurface {
     pub role: GlassSurfaceRole,
@@ -445,6 +254,73 @@ pub struct ResolvedGlassSurface {
     pub refraction_amount_dp: f32,
     pub saturation: f32,
     pub corner_radius_dp: f32,
+    pub depth_effect: bool,
+    pub chromatic_aberration: f32,
+    pub interactive: bool,
+    pub stroke_rotation_deg: f32,
+    pub dark_highlight_strength: f32,
+    pub is_identity: bool,
+    /// When `true`, the engine uses this surface's own `refraction_*` / `chromatic_aberration`
+    /// instead of the global smooth-optics parameters.
+    pub own_optics: bool,
+}
+
+impl ResolvedGlassSurface {
+    /// Whether this glass surface draws the mandatory `AppleGlass-17` optical edge highlight.
+    /// Returns `false` for `Identity` and opaque `ReduceTransparency` fallbacks.
+    #[inline]
+    pub const fn has_edge(&self) -> bool {
+        !self.is_identity
+            && (self.blur_dp > 0.0
+                || self.refraction_height_dp > 0.0
+                || self.refraction_amount_dp > 0.0)
+    }
+
+    #[inline]
+    pub const fn with_tint(mut self, color: ColorF) -> Self {
+        self.tint_color = color;
+        self.tint_alpha = color.a;
+        self
+    }
+
+    #[inline]
+    pub const fn with_blur(mut self, radius_dp: f32) -> Self {
+        self.blur_dp = radius_dp;
+        self
+    }
+
+    #[inline]
+    pub const fn with_interactive(mut self, enabled: bool) -> Self {
+        self.interactive = enabled;
+        self
+    }
+
+    #[inline]
+    pub const fn with_lens(
+        mut self,
+        refraction_height_dp: f32,
+        refraction_amount_dp: f32,
+        depth_effect: bool,
+        chromatic_aberration: f32,
+    ) -> Self {
+        self.refraction_height_dp = refraction_height_dp;
+        self.refraction_amount_dp = refraction_amount_dp;
+        self.depth_effect = depth_effect;
+        self.chromatic_aberration = chromatic_aberration;
+        self
+    }
+
+    /// Opt out of the global smooth-optics override so this surface keeps its own lens params.
+    #[inline]
+    pub const fn with_own_optics(mut self, enabled: bool) -> Self {
+        self.own_optics = enabled;
+        self
+    }
+
+    #[inline]
+    pub const fn resolve_tint(&self, _is_dark: bool) -> ColorF {
+        self.tint_color
+    }
 }
 
 impl GlassSurfaceRole {
@@ -535,6 +411,16 @@ impl GlassSurfaceRole {
                 refraction_amount_dp: 0.0,
                 saturation: 1.0,
                 corner_radius_dp: r.corner_radius_dp,
+                depth_effect: false,
+                chromatic_aberration: 0.0,
+                interactive: matches!(
+                    self,
+                    Self::Chrome | Self::ControlLens | Self::DesktopWidget | Self::TabBar | Self::Toolbar
+                ),
+                stroke_rotation_deg: LiquidGlassTokens::PANEL_STROKE_ROTATION_DEG,
+                dark_highlight_strength: LiquidGlassTokens::DARK_HIGHLIGHT_STRENGTH,
+                is_identity: false,
+                own_optics: false,
             };
         }
 
@@ -563,40 +449,8 @@ impl GlassSurfaceRole {
             refraction_amount_dp: refr_amt,
             saturation: lerp(r.sat_clear, r.sat_tinted),
             corner_radius_dp: r.corner_radius_dp,
-        }
-    }
-
-    /// Evaluates this role's default optical parameters for a global `clarity` (`0.0..=1.0`).
-    #[inline]
-    pub fn resolve(
-        self,
-        clarity: f32,
-        is_dark: bool,
-        appears_active: bool,
-        reduce_transparency: bool,
-    ) -> ResolvedGlassSurface {
-        self.resolve_with_range(self.range(), clarity, is_dark, appears_active, reduce_transparency)
-    }
-
-    /// Builds a `LiquidGlass` material descriptor directly from this role and global clarity.
-    #[inline]
-    pub fn to_liquid_glass_with_range(
-        self,
-        r: GlassClarityRange,
-        clarity: f32,
-        is_dark: bool,
-        appears_active: bool,
-        reduce_transparency: bool,
-    ) -> LiquidGlass {
-        let s = self.resolve_with_range(r, clarity, is_dark, appears_active, reduce_transparency);
-        LiquidGlass {
-            blur_radius_dp: s.blur_dp,
-            saturation: s.saturation,
-            tint_color: Some(s.tint_color),
-            refraction_height_dp: s.refraction_height_dp,
-            refraction_amount_dp: s.refraction_amount_dp,
             depth_effect: matches!(self, Self::ControlLens),
-            chromatic_aberration: if matches!(self, Self::ControlLens) && !reduce_transparency {
+            chromatic_aberration: if matches!(self, Self::ControlLens) {
                 LiquidGlassTokens::PILL_CHROMATIC_ABERRATION
             } else {
                 0.0
@@ -612,21 +466,16 @@ impl GlassSurfaceRole {
         }
     }
 
+    /// Evaluates this role's default optical parameters for a global `clarity` (`0.0..=1.0`).
     #[inline]
-    pub fn to_liquid_glass(
+    pub fn resolve(
         self,
         clarity: f32,
         is_dark: bool,
         appears_active: bool,
         reduce_transparency: bool,
-    ) -> LiquidGlass {
-        self.to_liquid_glass_with_range(
-            self.range(),
-            clarity,
-            is_dark,
-            appears_active,
-            reduce_transparency,
-        )
+    ) -> ResolvedGlassSurface {
+        self.resolve_with_range(self.range(), clarity, is_dark, appears_active, reduce_transparency)
     }
 }
 

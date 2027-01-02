@@ -4,7 +4,7 @@
 //! honor the unified backend's `accent_color_hex` instead of silently falling back to OS colors.
 
 use crate::tokens::{
-    GlassClarityRange, GlassSurfaceRole, LiquidGlass, LiquidGlassTokens, ResolvedGlassSurface,
+    GlassClarityRange, GlassSurfaceRole, LiquidGlassTokens, ResolvedGlassSurface,
 };
 
 /// Linear/sRGB floating-point RGBA color (`0.0..=1.0`).
@@ -491,15 +491,21 @@ impl ThemeConfig {
         )
     }
 
-    /// Builds a `LiquidGlass` material for a specific component role.
+    /// Resolves per-role optical parameters with an explicit `reduce_transparency` flag
+    /// (avoids cloning `ThemeConfig` for local `.environment(...)` subtrees).
     #[inline]
-    pub fn glass_for_role(&self, role: GlassSurfaceRole, is_dark: bool) -> LiquidGlass {
-        role.to_liquid_glass_with_range(
+    pub fn resolve_role_with_reduce(
+        &self,
+        role: GlassSurfaceRole,
+        is_dark: bool,
+        reduce_transparency: bool,
+    ) -> ResolvedGlassSurface {
+        role.resolve_with_range(
             self.role_specs[role as usize],
             self.glass_clarity,
             is_dark,
             self.appears_active,
-            self.reduce_transparency || !self.glass_enabled,
+            self.reduce_transparency || reduce_transparency || !self.glass_enabled,
         )
     }
 

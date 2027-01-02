@@ -138,7 +138,7 @@ impl GlassToolbar {
         let draw_rect = scale_about_center(rect, cap_scale);
         let (tb_glass, base_tint, rad) = match role_override {
             Some(role) => {
-                let g = ctx.theme.glass_for_role(role, ctx.is_dark);
+                let g = ctx.theme.resolve_role_with_reduce(role, ctx.is_dark, ctx.reduce_transparency);
                 (
                     g,
                     g.resolve_tint(ctx.is_dark),
@@ -506,7 +506,7 @@ impl GlassOverflowMenu {
         let r = scale_about_center(base, 0.96 + 0.04 * p);
         let menu_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::ContextMenu, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::ContextMenu, ctx.is_dark, ctx.reduce_transparency);
         let menu_rad = ctx.corner_radius(GlassSurfaceRole::ContextMenu, r);
 
         engine.draw_glass_dp_alpha(

@@ -2,7 +2,7 @@
 //!
 //! Zero platform dependencies: compiles cleanly to Windows `.dll`, Android `.so`,
 //! and macOS `.xcframework`, providing a single source of truth for:
-//! - Optical glass tokens (`LiquidGlassTokens` / `LiquidGlass`)
+//! - Optical glass tokens (`LiquidGlassTokens` / `LiquidGlassEffect` / `ResolvedGlassSurface`)
 //! - Theme contract & accent presets (`follow_system_accent = false`)
 //! - Folme-compatible physics springs (`GlassMotion`)
 //! - 16-byte aligned GPU constant buffer structs

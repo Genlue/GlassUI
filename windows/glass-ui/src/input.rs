@@ -1133,7 +1133,7 @@ impl GlassSearchField {
         let r_clear = frame.clear;
         let input_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::InputGlass, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::InputGlass, ctx.is_dark, ctx.reduce_transparency);
         let rad = ctx
             .corner_radius(GlassSurfaceRole::InputGlass, rect)
             .min(rect.h * 0.5);

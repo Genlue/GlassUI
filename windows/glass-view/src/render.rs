@@ -1547,27 +1547,28 @@ fn sheet_scrim_color(dark: bool) -> ColorF {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ResolvedAppearance {
     pub is_dark: bool,
-    pub glass: glass_core::LiquidGlass,
-    pub overlay_glass: glass_core::LiquidGlass,
+    pub glass: glass_core::ResolvedGlassSurface,
+    pub overlay_glass: glass_core::ResolvedGlassSurface,
     pub tint: ColorF,
     pub text_primary: ColorF,
     pub text_secondary: ColorF,
 }
 
-/// Resolves the material / colour set a context uses for `dark` under `theme`. This is the
-/// exact computation behind `GlassContext::from_engine` and the runtime's local
-/// `.dark(bool)` override (`resolve_dark_ctx`), so a dark subtree gets the dark glass
-/// material and tint (not just dark text) when the window is light, and vice versa.
+/// Resolves the material / colour set a context uses for `dark` under `theme` and an explicit
+/// `reduce_transparency` override (zero `ThemeConfig` cloning for local `.environment(...)`).
 pub fn resolve_appearance(
     theme: &glass_core::ThemeConfig,
     dark: bool,
     _accent: ColorF,
+    reduce_transparency: bool,
 ) -> ResolvedAppearance {
-    let res = theme.resolve_role(GlassSurfaceRole::Chrome, dark);
+    let res = theme.resolve_role_with_reduce(GlassSurfaceRole::Chrome, dark, reduce_transparency);
+    let overlay =
+        theme.resolve_role_with_reduce(GlassSurfaceRole::Popover, dark, reduce_transparency);
     ResolvedAppearance {
         is_dark: dark,
-        glass: theme.glass_for_role(GlassSurfaceRole::Chrome, dark),
-        overlay_glass: theme.glass_for_role(GlassSurfaceRole::Popover, dark),
+        glass: res,
+        overlay_glass: overlay,
         tint: res.tint_color,
         text_primary: theme.text_primary(dark),
         text_secondary: theme.text_secondary(dark),
@@ -1578,7 +1579,7 @@ pub fn resolve_appearance(
 /// overlay's anchor): glass material, overlay glass and tint are re-read from the theme for
 /// the local `is_dark`; backdrops (already blurred GpuTargets) stay the same.
 fn resolve_dark_ctx<'a>(ctx: &GlassContext<'a>, dark: bool) -> GlassContext<'a> {
-    let app = resolve_appearance(ctx.theme, dark, ctx.accent);
+    let app = resolve_appearance(ctx.theme, dark, ctx.accent, ctx.reduce_transparency);
     let mut c = *ctx;
     c.is_dark = app.is_dark;
     c.glass = app.glass;
@@ -2737,7 +2738,6 @@ fn render_node_body(
         }
         _ => (ctx, env),
     };
-    let env_theme_owned: glass_core::ThemeConfig;
     let env_ctx_owned;
     let env_owned;
     let (ctx, env) = if let Some(ref modifier) = props.environment {
@@ -2745,17 +2745,13 @@ fn render_node_body(
         modifier(&mut local_env);
         let eff_dark = local_env.color.is_dark();
         let eff_accent = local_env.color.effective_tint();
-        let eff_reduce =
-            local_env.color.transparency == glass_core::TransparencyPreference::Reduced;
-        env_theme_owned = glass_core::ThemeConfig {
-            reduce_transparency: ctx.theme.reduce_transparency || eff_reduce,
-            ..*ctx.theme
-        };
-        let app = resolve_appearance(&env_theme_owned, eff_dark, eff_accent);
+        let eff_reduce = ctx.reduce_transparency
+            || local_env.color.transparency == glass_core::TransparencyPreference::Reduced;
+        let app = resolve_appearance(ctx.theme, eff_dark, eff_accent, eff_reduce);
         let mut c = *ctx;
-        c.theme = &env_theme_owned;
         c.is_dark = app.is_dark;
         c.accent = eff_accent;
+        c.reduce_transparency = eff_reduce;
         c.contrast = local_env.color.contrast;
         c.glass = app.glass;
         c.overlay_glass = app.overlay_glass;
@@ -2777,7 +2773,7 @@ fn render_node_body(
     // strictly separated from Liquid Glass specular/refraction optics.
     if let Some((mat, mat_radius)) = props.standard_material {
         let mut mat_env = env.color;
-        if ctx.theme.reduce_transparency {
+        if ctx.reduce_transparency {
             mat_env.transparency = glass_core::TransparencyPreference::Reduced;
         }
         let resolved_mat = mat.resolve(&mat_env);
@@ -3880,16 +3876,12 @@ fn render_node_body(
                 opts = opts.radius(r);
             }
             if let Some(eff) = spec.effect {
-                let resolved = eff.resolve_surface(spec.role, ctx.theme, &env.color);
-                let mut g = ctx.theme.glass_for_role(spec.role, env.color.is_dark());
-                g.blur_radius_dp = resolved.blur_dp;
-                g.saturation = resolved.saturation;
-                g.refraction_height_dp = resolved.refraction_height_dp;
-                g.refraction_amount_dp = resolved.refraction_amount_dp;
-                g.interactive = eff.interactive;
+                let mut resolved = eff.resolve_surface(spec.role, ctx.theme, &env.color);
+                if ctx.reduce_transparency {
+                    resolved = ctx.theme.resolve_role_with_reduce(spec.role, env.color.is_dark(), true);
+                }
                 let tint = spec.tint.unwrap_or(resolved.tint_color);
-                g.tint_color = Some(tint);
-                opts = opts.glass(g).tint(tint);
+                opts = opts.glass(resolved.with_tint(tint)).tint(tint);
             } else if let Some(t) = spec.tint {
                 opts = opts.tint(t);
             }

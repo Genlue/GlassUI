@@ -260,6 +260,14 @@ impl LiquidGlassEffect {
         self
     }
 
+    pub const fn prominent(accent: ColorF) -> Self {
+        Self {
+            variant: LiquidGlassVariant::Regular,
+            interactive: true,
+            tint: Some(accent),
+        }
+    }
+
     /// Resolves this Liquid Glass effect for a given `GlassSurfaceRole`, `ThemeConfig`, and `ColorEnvironment`.
     /// Accessibility `TransparencyPreference::Reduced` always overrides `glass_clarity`.
     pub fn resolve_surface(
@@ -280,6 +288,13 @@ impl LiquidGlassEffect {
                 refraction_amount_dp: 0.0,
                 saturation: 1.0,
                 corner_radius_dp: theme.corner_radius_for(role),
+                depth_effect: false,
+                chromatic_aberration: 0.0,
+                interactive: false,
+                stroke_rotation_deg: 0.0,
+                dark_highlight_strength: 0.0,
+                is_identity: true,
+                own_optics: false,
             };
         }
         let clarity = match self.variant {
@@ -294,6 +309,7 @@ impl LiquidGlassEffect {
             env.window_active && theme.appears_active,
             reduce,
         );
+        resolved.interactive = self.interactive;
         if !reduce {
             if let Some(tint) = self.tint {
                 resolved.tint_color = resolved.tint_color.mix(tint.with_alpha(resolved.tint_alpha), 0.35);

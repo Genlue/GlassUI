@@ -6,31 +6,65 @@
 //! that state, so any later `set`/`update` marks the runtime dirty and wakes the host.
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 type Waker = Rc<dyn Fn()>;
 
 static NEXT_SIGNAL_ID: AtomicU64 = AtomicU64::new(1);
 
+/// Snapshot of a single `State` signal read during `App::body`, used by `Runtime` to skip
+/// redundant rebuilds when no actually-read signal changed version (Charter 6.4).
+#[derive(Clone)]
+pub(crate) struct SignalRead {
+    pub(crate) id: u64,
+    pub(crate) version: u64,
+    cell: Weak<Cell<u64>>,
+}
+
+impl SignalRead {
+    #[inline]
+    pub(crate) fn has_changed(&self) -> bool {
+        match self.cell.upgrade() {
+            Some(c) => c.get() != self.version,
+            None => false,
+        }
+    }
+}
+
 thread_local! {
+    static READ_LOG: RefCell<Option<Vec<SignalRead>>> = const { RefCell::new(None) };
     static TRACKER: RefCell<Option<Waker>> = const { RefCell::new(None) };
-    static READ_LOG: RefCell<Option<HashSet<u64>>> = const { RefCell::new(None) };
 }
 
 /// Runs `f` and returns both its result and the set of `State` signal IDs read during `f`
 /// (lightweight observation for predictable dependency tracking, Charter 6.4).
 pub fn observe_reads<R>(f: impl FnOnce() -> R) -> (R, HashSet<u64>) {
-    let prev = READ_LOG.with(|log| log.borrow_mut().replace(HashSet::new()));
+    let (out, reads) = observe_read_snapshots(f);
+    let ids = reads.into_iter().map(|r| r.id).collect();
+    (out, ids)
+}
+
+/// Runs `f` and captures deduplicated `(id, version, weak_cell)` snapshots of every `State`
+/// read during `f`, enabling the runtime to skip rebuilds when no dependency changed.
+pub(crate) fn observe_read_snapshots<R>(f: impl FnOnce() -> R) -> (R, Vec<SignalRead>) {
+    let prev = READ_LOG.with(|log| log.borrow_mut().replace(Vec::new()));
     let out = f();
-    let reads = READ_LOG.with(|log| {
+    let raw = READ_LOG.with(|log| {
         let cur = log.borrow_mut().take().unwrap_or_default();
         *log.borrow_mut() = prev;
         cur
     });
-    (out, reads)
+    let mut seen = HashSet::with_capacity(raw.len());
+    let mut dedup = Vec::with_capacity(raw.len());
+    for r in raw {
+        if seen.insert(r.id) {
+            dedup.push(r);
+        }
+    }
+    (out, dedup)
 }
 
 /// Runs `f` with `waker` installed as the current dependency tracker.
@@ -43,8 +77,12 @@ pub(crate) fn track<R>(waker: Waker, f: impl FnOnce() -> R) -> R {
 
 fn track_read(signal: &Rc<StateSignal>) {
     READ_LOG.with(|log| {
-        if let Some(set) = log.borrow_mut().as_mut() {
-            set.insert(signal.id);
+        if let Some(vec) = log.borrow_mut().as_mut() {
+            vec.push(SignalRead {
+                id: signal.id,
+                version: signal.version.get(),
+                cell: Rc::downgrade(&signal.version),
+            });
         }
     });
     if let Some(waker) = TRACKER.with(|t| t.borrow().clone()) {
@@ -56,6 +94,7 @@ fn track_read(signal: &Rc<StateSignal>) {
 
 struct StateSignal {
     id: u64,
+    version: Rc<Cell<u64>>,
     subs: RefCell<HashMap<usize, Waker>>,
 }
 
@@ -63,6 +102,7 @@ impl Default for StateSignal {
     fn default() -> Self {
         Self {
             id: NEXT_SIGNAL_ID.fetch_add(1, Ordering::Relaxed),
+            version: Rc::new(Cell::new(1)),
             subs: RefCell::new(HashMap::new()),
         }
     }
@@ -70,6 +110,7 @@ impl Default for StateSignal {
 
 impl StateSignal {
     fn notify(&self) {
+        self.version.set(self.version.get().wrapping_add(1));
         let subs: Vec<Waker> = self.subs.borrow().values().cloned().collect();
         for w in subs {
             w();
@@ -111,6 +152,12 @@ impl<T: 'static> State<T> {
     /// Stable runtime identifier for this state signal (used by [`observe_reads`]).
     pub fn id(&self) -> u64 {
         self.signal.id
+    }
+
+    /// Current monotonic mutation version (incremented on every `set` / `update`).
+    #[allow(dead_code)]
+    pub(crate) fn version(&self) -> u64 {
+        self.signal.version.get()
     }
 
     /// Reads the value (cloned) and subscribes the current runtime, if any.

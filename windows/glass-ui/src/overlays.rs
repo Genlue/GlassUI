@@ -90,7 +90,7 @@ impl GlassToast {
 
         let toast_glass = ctx
             .theme
-            .glass_for_role(glass_core::GlassSurfaceRole::Toast, ctx.is_dark);
+            .resolve_role_with_reduce(glass_core::GlassSurfaceRole::Toast, ctx.is_dark, ctx.reduce_transparency);
         let toast_rad = ctx
             .theme
             .corner_radius_for(glass_core::GlassSurfaceRole::Toast)
@@ -225,7 +225,7 @@ impl GlassMenuBar {
     ) -> Vec<Rect> {
         let bar_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::Toolbar, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::Toolbar, ctx.is_dark, ctx.reduce_transparency);
         let rad = ctx.corner_radius(GlassSurfaceRole::Toolbar, rect);
         engine.draw_glass_dp(
             ctx.backdrop,
@@ -455,7 +455,7 @@ impl GlassSubmenu {
         let m = scale_about_center(base, 0.96 + 0.04 * p);
         let menu_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::ContextMenu, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::ContextMenu, ctx.is_dark, ctx.reduce_transparency);
         let menu_rad = ctx.corner_radius(GlassSurfaceRole::ContextMenu, m);
         engine.draw_glass_dp_alpha(
             ctx.overlay_backdrop,
@@ -690,7 +690,7 @@ impl GlassContextMenu {
         );
         let menu_glass = ctx
             .theme
-            .glass_for_role(glass_core::GlassSurfaceRole::ContextMenu, ctx.is_dark);
+            .resolve_role_with_reduce(glass_core::GlassSurfaceRole::ContextMenu, ctx.is_dark, ctx.reduce_transparency);
         let menu_rad = ctx
             .theme
             .corner_radius_for(glass_core::GlassSurfaceRole::ContextMenu)
@@ -768,7 +768,7 @@ impl GlassCommandPalette {
         let pr = scale_about_center(shifted, 0.97 + 0.03 * p);
         let pop_glass = ctx
             .theme
-            .glass_for_role(glass_core::GlassSurfaceRole::Popover, ctx.is_dark);
+            .resolve_role_with_reduce(glass_core::GlassSurfaceRole::Popover, ctx.is_dark, ctx.reduce_transparency);
         let pop_rad = ctx
             .theme
             .corner_radius_for(glass_core::GlassSurfaceRole::Popover)

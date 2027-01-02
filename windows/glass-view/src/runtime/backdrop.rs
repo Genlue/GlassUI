@@ -61,12 +61,12 @@ impl Runtime {
     /// Evaluates `App::backdrop` and caches its laid-out arena (`None` when the app does
     /// not declare a backdrop). Called from `rebuild` with the runtime's state tracker
     /// installed, so `State` reads inside `backdrop()` subscribe exactly like `body()`.
-    pub(super) fn rebuild_backdrop(&mut self) {
+    pub(super) fn rebuild_backdrop(&mut self) -> Vec<crate::state::SignalRead> {
         let mut hooks = std::mem::take(&mut self.backdrop_hooks);
         let waker = self.waker.clone();
         let shared = self.shared.clone();
         let viewport = self.viewport;
-        let element = {
+        let (element, snaps) = {
             let app = &mut self.app;
             let mut cx = Cx {
                 hooks: &mut hooks,
@@ -74,14 +74,14 @@ impl Runtime {
                 viewport,
                 shared: &shared,
             };
-            track(waker, || app.backdrop(&mut cx))
+            crate::state::observe_read_snapshots(|| track(waker, || app.backdrop(&mut cx)))
         };
         self.backdrop_hooks = hooks;
         let Some(root) = element else {
             if self.backdrop.take().is_some() {
                 self.backdrop_gen = self.backdrop_gen.wrapping_add(1);
             }
-            return;
+            return snaps;
         };
         // Sequential ids in a private arena: backdrop nodes never collide with main-tree
         // node ids (separate `states` map) and never enter `path_ids` / `keys` / focus.
@@ -95,7 +95,7 @@ impl Runtime {
             if self.backdrop.take().is_some() {
                 self.backdrop_gen = self.backdrop_gen.wrapping_add(1);
             }
-            return;
+            return snaps;
         }
         let out = crate::layout::compute(
             &nodes,
@@ -121,6 +121,7 @@ impl Runtime {
         super::layout_pass::compute_arena_visuals(&nodes, &mut states, Some(0), &self.environment);
         self.backdrop = Some(BackdropArena { nodes, states });
         self.backdrop_gen = self.backdrop_gen.wrapping_add(1);
+        snaps
     }
 
     /// Whether the app currently declares a window backdrop (`App::backdrop` returned

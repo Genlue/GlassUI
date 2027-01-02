@@ -41,7 +41,7 @@ impl GlassTimePicker {
     ) {
         let glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::InputGlass, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::InputGlass, ctx.is_dark, ctx.reduce_transparency);
         let rad = ctx
             .corner_radius(GlassSurfaceRole::InputGlass, rect)
             .min(rect.h * 0.5);
@@ -201,7 +201,7 @@ impl GlassTimePicker {
         let panel = scale_about_center(base, 0.95 + 0.05 * p);
         let pop_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::Popover, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::Popover, ctx.is_dark, ctx.reduce_transparency);
         let rad = ctx.corner_radius(GlassSurfaceRole::Popover, panel);
         engine.draw_glass_dp_alpha(
             ctx.overlay_backdrop,
@@ -444,7 +444,7 @@ impl GlassActionButtons {
         let r = scale_about_center(rect, press_scale);
         let glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::Chrome, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::Chrome, ctx.is_dark, ctx.reduce_transparency);
         let base_tint = glass.resolve_tint(ctx.is_dark);
         let tint = base_tint.with_alpha(
             (base_tint.a + (if hovered { 0.08 } else { 0.0 }) + 0.14 * press_t).min(1.0),

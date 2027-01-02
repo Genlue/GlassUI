@@ -90,7 +90,7 @@ impl GlassToggle {
             let fill_alpha = 0.96 * (1.0 - gt) + lens_res.tint_alpha * gt;
             let lens_glass = ctx
                 .theme
-                .glass_for_role(glass_core::GlassSurfaceRole::ControlLens, ctx.is_dark)
+                .resolve_role_with_reduce(glass_core::GlassSurfaceRole::ControlLens, ctx.is_dark, ctx.reduce_transparency)
                 .with_lens(
                     6.0 + 4.0 * gt,
                     2.0 + (lens_res.refraction_amount_dp - 2.0).max(0.0) * gt,
@@ -219,7 +219,7 @@ impl GlassSlider {
             let fill_alpha = 0.96 * (1.0 - gt01) + lens_res.tint_alpha * gt01;
             let lens_glass = ctx
                 .theme
-                .glass_for_role(glass_core::GlassSurfaceRole::ControlLens, ctx.is_dark)
+                .resolve_role_with_reduce(glass_core::GlassSurfaceRole::ControlLens, ctx.is_dark, ctx.reduce_transparency)
                 .with_lens(
                     7.0 + 5.0 * gt01,
                     3.0 + (lens_res.refraction_amount_dp - 3.0).max(0.0) * gt01,

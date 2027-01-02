@@ -352,7 +352,7 @@ pub(crate) fn draw_shell_sidebar_page(
     surface: SidebarSurface,
     measure: &dyn crate::layout::TextMeasure,
 ) -> SidebarLayout {
-    use glass_core::{GlassSurfaceRole, LiquidGlass};
+    use glass_core::GlassSurfaceRole;
     use glass_ui::{draw_text, fill_rrect, GlassContext};
     use windows::Win32::Graphics::DirectWrite::{
         DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
@@ -360,14 +360,16 @@ pub(crate) fn draw_shell_sidebar_page(
     };
 
     let res = theme.resolve_role(GlassSurfaceRole::Chrome, is_dark);
+    let overlay_res = theme.resolve_role(GlassSurfaceRole::Popover, is_dark);
     let ctx = GlassContext {
         theme,
         is_dark,
         accent,
         appears_active: theme.appears_active,
+        reduce_transparency: theme.reduce_transparency,
         contrast: glass_core::ContrastPreference::Standard,
-        glass: LiquidGlass::regular(),
-        overlay_glass: LiquidGlass::overlay(),
+        glass: res,
+        overlay_glass: overlay_res,
         tint: res.tint_color,
         backdrop: &engine.pool.blur_b,
         crisp_backdrop: &engine.pool.page,

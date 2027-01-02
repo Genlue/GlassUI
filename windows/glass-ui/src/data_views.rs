@@ -458,7 +458,7 @@ impl GlassImageFrame {
             );
             let glass = ctx
                 .theme
-                .glass_for_role(GlassSurfaceRole::Chrome, ctx.is_dark);
+                .resolve_role_with_reduce(GlassSurfaceRole::Chrome, ctx.is_dark, ctx.reduce_transparency);
             engine.draw_glass_dp(
                 ctx.backdrop,
                 strip,

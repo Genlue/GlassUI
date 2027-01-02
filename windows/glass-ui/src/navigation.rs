@@ -99,7 +99,7 @@ impl GlassTabView {
         }
         let chrome_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::TabBar, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::TabBar, ctx.is_dark, ctx.reduce_transparency);
         let rad = ctx.corner_radius(GlassSurfaceRole::TabBar, rect);
         engine.draw_glass_dp(
             ctx.backdrop,
@@ -337,7 +337,7 @@ impl GlassTabView {
             );
             let lens_glass = ctx
                 .theme
-                .glass_for_role(GlassSurfaceRole::ControlLens, ctx.is_dark)
+                .resolve_role_with_reduce(GlassSurfaceRole::ControlLens, ctx.is_dark, ctx.reduce_transparency)
                 .with_lens(
                     ctx.theme.lens_refraction_height_dp * press,
                     ctx.theme.lens_refraction_amount_dp * press,
@@ -381,7 +381,7 @@ impl GlassBreadcrumbBar {
         }
         let chrome_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::Chrome, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::Chrome, ctx.is_dark, ctx.reduce_transparency);
         engine.draw_glass_dp(
             ctx.backdrop,
             rect,

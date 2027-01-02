@@ -183,11 +183,11 @@ fn transaction_without_animation_snaps_and_fires_completion() {
     assert!((rt.opacity_of_key("anim").unwrap() - 0.2).abs() < 1e-3);
 
     let done = completed.clone();
-    with_transaction(
+    rt.with_transaction(
         Transaction::new()
             .without_animation()
             .on_complete(move || done.set(true)),
-        || {
+        |_rt| {
             flag.set(true);
         },
     );
@@ -333,11 +333,11 @@ fn runtime_mount_instance_accepts_preconstructed_app_and_continuous_fx_does_not_
     rt.sync();
 
     let done = completed.clone();
-    with_transaction(
+    rt.with_transaction(
         Transaction::new()
             .with_animation(SpringSpec::snappy(0.1))
             .on_complete(move || done.set(true)),
-        || flag.set(true),
+        |_rt| flag.set(true),
     );
     rt.sync();
     for _ in 0..60 {
@@ -384,4 +384,145 @@ fn struct_app_noop() -> impl App {
         }
     }
     Noop
+}
+
+#[test]
+fn observe_reads_skips_rebuild_when_no_read_signal_changed() {
+    let read_state = State::new(1i32);
+    let unread_state = State::new(100i32);
+    let builds = Rc::new(Cell::new(0u32));
+
+    struct DepApp {
+        read_state: State<i32>,
+        builds: Rc<Cell<u32>>,
+    }
+    impl App for DepApp {
+        fn new(_cx: &mut AppCx) -> Self {
+            unreachable!()
+        }
+        fn body(&mut self, _cx: &mut Cx) -> Element {
+            self.builds.set(self.builds.get() + 1);
+            text(format!("val={}", self.read_state.get()))
+        }
+    }
+
+    let mut rt = Runtime::mount_instance(
+        DepApp {
+            read_state: read_state.clone(),
+            builds: builds.clone(),
+        },
+        glass_view::runtime::RuntimeOptions {
+            viewport: (320.0, 120.0),
+            ..Default::default()
+        },
+    );
+    rt.sync();
+    assert_eq!(builds.get(), 1);
+    assert!(rt.last_read_signals().contains(&read_state.id()));
+    assert!(!rt.last_read_signals().contains(&unread_state.id()));
+
+    // Spurious dirty signal (unread state mutated, none of the read signals changed version)
+    // should skip re-running App::body.
+    unread_state.set(200);
+    rt.tick(0.016);
+    rt.sync();
+    assert_eq!(builds.get(), 1);
+
+    // Triggering dirty directly via host wake without mutating any read signal also skips.
+    rt.toast("ping");
+    rt.sync();
+    assert_eq!(builds.get(), 1);
+
+    // Mutating the actually-read signal MUST rebuild.
+    read_state.set(2);
+    rt.sync();
+    assert_eq!(builds.get(), 2);
+}
+
+#[test]
+fn transaction_queues_are_isolated_per_runtime_instance() {
+    let mut rt_a = Runtime::mount_instance(
+        struct_app_noop(),
+        glass_view::runtime::RuntimeOptions {
+            viewport: (200.0, 120.0),
+            ..Default::default()
+        },
+    );
+    let mut rt_b = Runtime::mount_instance(
+        struct_app_noop(),
+        glass_view::runtime::RuntimeOptions {
+            viewport: (200.0, 120.0),
+            ..Default::default()
+        },
+    );
+    rt_a.sync();
+    rt_b.sync();
+
+    let done_a = Rc::new(Cell::new(false));
+    let done_a_c = done_a.clone();
+    rt_a.with_transaction(
+        Transaction::new()
+            .without_animation()
+            .on_complete(move || done_a_c.set(true)),
+        |_rt| {},
+    );
+    assert_eq!(rt_a.pending_transaction_count(), 1);
+    assert_eq!(rt_b.pending_transaction_count(), 0);
+
+    // Syncing/rebuilding rt_b must NOT drain or fire rt_a's transaction.
+    rt_b.mark_dirty();
+    rt_b.sync();
+    assert_eq!(rt_a.pending_transaction_count(), 1);
+    assert!(!done_a.get());
+
+    // Rebuilding rt_a drains and executes only rt_a's transaction.
+    rt_a.mark_dirty();
+    rt_a.sync();
+    assert_eq!(rt_a.pending_transaction_count(), 0);
+    assert!(done_a.get());
+}
+
+#[test]
+fn measure_node_respects_subtree_dynamic_type_scale() {
+    struct ScaledApp;
+    impl App for ScaledApp {
+        fn new(_cx: &mut AppCx) -> Self {
+            Self
+        }
+        fn body(&mut self, _cx: &mut Cx) -> Element {
+            vstack(vec![
+                text("Hello").font_size(14.0).key("normal-text"),
+                vstack(vec![text("Hello").font_size(14.0).key("scaled-text")])
+                    .environment(|env| env.color.dynamic_type_scale = 1.5),
+            ])
+        }
+    }
+
+    let mut rt = Runtime::new::<ScaledApp>((400.0, 300.0));
+    rt.sync();
+    let r_norm = rt.rect_of_key("normal-text").expect("normal rect");
+    let r_scaled = rt.rect_of_key("scaled-text").expect("scaled rect");
+    assert!(
+        r_scaled.h > r_norm.h * 1.25,
+        "expected scaled text height ({}) > normal ({}) * 1.25",
+        r_scaled.h,
+        r_norm.h
+    );
+}
+
+#[test]
+fn presentation_stack_updates_immediately_on_toast() {
+    let mut rt = Runtime::mount_instance(
+        struct_app_noop(),
+        glass_view::runtime::RuntimeOptions {
+            viewport: (360.0, 240.0),
+            ..Default::default()
+        },
+    );
+    rt.sync();
+    assert!(rt.presentations().is_empty());
+    rt.toast("saved");
+    let pres = rt.presentations();
+    assert_eq!(pres.len(), 1);
+    assert_eq!(pres[0].kind, PresentationKind::Toast);
 }

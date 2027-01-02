@@ -15,7 +15,7 @@
 //!   any further blur/overlay passes. Use this when a screen shows several panels of the
 //!   same role (N panels = 1 role blur instead of N blur passes per frame).
 
-use glass_core::{ColorF, GlassSurfaceRole, LiquidGlass, Rect};
+use glass_core::{ColorF, GlassSurfaceRole, Rect, ResolvedGlassSurface};
 use glass_win::GlassEngine;
 
 use crate::primitives::GlassContext;
@@ -74,7 +74,7 @@ pub struct GlassPanelOptions {
     /// the content closure's context (`glass` / `overlay_glass`). `None` (default) uses the
     /// role's material from the prepared context. A material with `own_optics: true` uses
     /// its own refraction/chromatic parameters, exactly as in [`GlassEngine::draw_glass_dp`].
-    pub glass: Option<LiquidGlass>,
+    pub glass: Option<ResolvedGlassSurface>,
 }
 
 impl Default for GlassPanelOptions {
@@ -173,7 +173,7 @@ impl GlassPanelOptions {
     /// Overrides the optical material used for the panel surface and forwarded to content
     /// children through the content context.
     #[inline]
-    pub const fn glass(mut self, glass: LiquidGlass) -> Self {
+    pub const fn glass(mut self, glass: ResolvedGlassSurface) -> Self {
         self.glass = Some(glass);
         self
     }
@@ -225,9 +225,9 @@ pub(crate) fn panel_frame(rect: Rect, radius: f32, padding: f32) -> GlassPanelFr
 #[inline]
 pub(crate) fn resolve_panel_surface(
     options: &GlassPanelOptions,
-    role_glass: LiquidGlass,
+    role_glass: ResolvedGlassSurface,
     role_tint: ColorF,
-) -> (LiquidGlass, ColorF) {
+) -> (ResolvedGlassSurface, ColorF) {
     (
         options.glass.unwrap_or(role_glass),
         options.tint.unwrap_or(role_tint),
@@ -261,7 +261,7 @@ impl GlassPanel {
     ///
     /// The returned context carries:
     /// - `theme`, `is_dark`, `accent`, `appears_active`: copied from `ctx`;
-    /// - `glass` and `overlay_glass`: `theme.glass_for_role(role, is_dark)`;
+    /// - `glass` and `overlay_glass`: `theme.resolve_role_with_reduce(role, is_dark, ctx.reduce_transparency)`;
     /// - `tint`: the role's resolved tint colour (`theme.resolve_role(role, is_dark).tint_color`);
     /// - `backdrop`, `crisp_backdrop`, `overlay_backdrop`: all `&engine.pool.role_tmp`, so
     ///   glass children drawn inside a prepared panel sample the role blur.
@@ -319,12 +319,15 @@ impl GlassPanel {
             );
             &engine.pool.role_tmp
         };
-        let glass = ctx.theme.glass_for_role(role, ctx.is_dark);
+        let glass = ctx
+            .theme
+            .resolve_role_with_reduce(role, ctx.is_dark, ctx.reduce_transparency);
         GlassContext {
             theme: ctx.theme,
             is_dark: ctx.is_dark,
             accent: ctx.accent,
             appears_active: ctx.appears_active,
+            reduce_transparency: ctx.reduce_transparency,
             contrast: ctx.contrast,
             glass,
             overlay_glass: glass,
@@ -595,7 +598,8 @@ mod tests {
     #[test]
     fn panel_options_builder_overrides_every_field() {
         let tint = ColorF::rgba(0.2, 0.4, 0.6, 0.5);
-        let glass = LiquidGlass::clear();
+        let glass = GlassSurfaceRole::Popover.resolve(0.5, false, true, false);
+        let inspector_glass = GlassSurfaceRole::Inspector.resolve(0.5, false, true, false);
         let o = GlassPanelOptions::new()
             .role(GlassSurfaceRole::Inspector)
             .radius(18.0)
@@ -622,8 +626,7 @@ mod tests {
             .opacity(0.5)
             .padding(4.0)
             .blur_dp(16.0)
-            .saturation(1.2)
-            .glass(LiquidGlass::overlay());
+            .saturation(1.2);
         let copied = o;
         assert_eq!(copied.radius, Some(18.0));
         assert_eq!(copied.blur_dp, Some(24.0));
@@ -632,7 +635,8 @@ mod tests {
         assert_eq!(CONST_PANEL.radius, Some(10.0));
         assert_eq!(CONST_PANEL.blur_dp, Some(16.0));
         assert_eq!(CONST_PANEL.saturation, Some(1.2));
-        assert_eq!(CONST_PANEL.glass, Some(LiquidGlass::overlay()));
+        let with_glass = CONST_PANEL.glass(inspector_glass);
+        assert_eq!(with_glass.glass, Some(inspector_glass));
         // Unset builder fields stay `None` (role defaults), never 0.0.
         let bare = GlassPanelOptions::new();
         assert_eq!(bare.blur_dp, None);
@@ -642,9 +646,9 @@ mod tests {
 
     #[test]
     fn panel_surface_resolution_prefers_options_and_falls_back_to_role() {
-        let role_glass = LiquidGlass::overlay();
+        let role_glass = GlassSurfaceRole::Modal.resolve(0.5, false, true, false);
         let role_tint = ColorF::rgba(0.1, 0.2, 0.3, 0.4);
-        let custom_glass = LiquidGlass::clear();
+        let custom_glass = GlassSurfaceRole::Popover.resolve(0.5, false, true, false);
         let custom_tint = ColorF::rgba(0.9, 0.8, 0.7, 0.6);
 
         // Defaults: the role's material and tint pass through unchanged.
@@ -653,7 +657,7 @@ mod tests {
         assert_eq!(tint, role_tint);
 
         // Explicit overrides win; a custom material keeps its own optics settings.
-        let mut own = LiquidGlass::regular();
+        let mut own = GlassSurfaceRole::Chrome.resolve(0.5, false, true, false);
         own.own_optics = true;
         own.refraction_height_dp = 21.0;
         own.refraction_amount_dp = 17.0;

@@ -136,7 +136,7 @@ fn draw_thumb(engine: &GlassEngine, ctx: &GlassContext, cx: f32, cy: f32, grab_t
         let fill_alpha = 0.96 * (1.0 - gt) + lens_res.tint_alpha * gt;
         let lens_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::ControlLens, ctx.is_dark)
+            .resolve_role_with_reduce(GlassSurfaceRole::ControlLens, ctx.is_dark, ctx.reduce_transparency)
             .with_lens(
                 6.0 + 4.0 * gt,
                 2.0 + (lens_res.refraction_amount_dp - 2.0).max(0.0) * gt,
@@ -267,7 +267,7 @@ impl GlassComboBox {
     ) -> Rect {
         let input_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::InputGlass, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::InputGlass, ctx.is_dark, ctx.reduce_transparency);
         let rad = ctx
             .corner_radius(GlassSurfaceRole::InputGlass, rect)
             .min(rect.h * 0.5);
@@ -410,7 +410,7 @@ impl GlassComboBox {
         let r = scale_about_center(base, 0.97 + 0.03 * p);
         let menu_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::ContextMenu, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::ContextMenu, ctx.is_dark, ctx.reduce_transparency);
         let rad = ctx.corner_radius(GlassSurfaceRole::ContextMenu, r);
         engine.draw_glass_dp_alpha(
             ctx.overlay_backdrop,
@@ -455,7 +455,7 @@ impl GlassTokenField {
     ) -> Vec<Rect> {
         let input_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::InputGlass, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::InputGlass, ctx.is_dark, ctx.reduce_transparency);
         let rad = ctx.corner_radius(GlassSurfaceRole::InputGlass, rect);
         engine.draw_glass_dp(
             ctx.backdrop,
@@ -568,7 +568,7 @@ impl GlassNumberPicker {
     ) -> (Rect, Rect) {
         let input_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::InputGlass, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::InputGlass, ctx.is_dark, ctx.reduce_transparency);
         let rad = ctx
             .corner_radius(GlassSurfaceRole::InputGlass, rect)
             .min(14.0);

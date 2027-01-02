@@ -22,7 +22,7 @@ use crate::element::{
 };
 use crate::layout::{self, LayoutOut, Measured, TextMeasure, TextRequest};
 use crate::render;
-use crate::state::{observe_reads, track, AppCx, HookStore, State};
+use crate::state::{observe_read_snapshots, track, AppCx, HookStore, SignalRead, State};
 use crate::tree::{flatten_tree, Node, OverlayRoot};
 use shell::ShellState;
 
@@ -908,6 +908,10 @@ pub struct Runtime {
     path_ids: HashMap<String, u32>,
     node_discriminants: HashMap<u32, std::mem::Discriminant<ElementKind>>,
     last_read_signals: HashSet<u64>,
+    last_read_versions: Vec<SignalRead>,
+    force_rebuild: bool,
+    tx_queue: Rc<crate::transaction::TransactionQueue>,
+    presentation_stack: Vec<crate::presentation::PresentationEntry>,
     keys: HashMap<String, Vec<u32>>,
     next_id: u32,
     hooks: HookStore,
@@ -1148,6 +1152,10 @@ impl Runtime {
             path_ids: HashMap::new(),
             node_discriminants: HashMap::new(),
             last_read_signals: HashSet::new(),
+            last_read_versions: Vec::new(),
+            force_rebuild: true,
+            tx_queue: Rc::new(crate::transaction::TransactionQueue::new()),
+            presentation_stack: Vec::new(),
             keys: HashMap::new(),
             next_id: 1,
             hooks: HookStore::default(),
@@ -1285,6 +1293,7 @@ impl Runtime {
         let cur = glass_core::ui_scale();
         if (cur - self.last_ui_scale).abs() > 1e-6 {
             self.last_ui_scale = cur;
+            self.force_rebuild = true;
             self.dirty.set(true);
             self.layout_dirty = true;
             self.needs_redraw = true;
@@ -1294,26 +1303,55 @@ impl Runtime {
         }
     }
 
+    /// Pending transactions queued inside this specific `Runtime` instance (Charter 6.7).
+    pub fn pending_transaction_count(&self) -> usize {
+        self.tx_queue.pending_len()
+    }
+
+    /// Runs `f` with `tx` bound to this specific `Runtime`'s transaction queue (never leaking
+    /// into other `Runtime` instances on the same thread).
+    pub fn with_transaction<R>(
+        &mut self,
+        tx: crate::transaction::Transaction,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let queue = self.tx_queue.clone();
+        crate::transaction::with_runtime_queue(&queue, || {
+            crate::transaction::with_transaction(tx, || f(self))
+        })
+    }
+
     fn sync_internal(&mut self) {
         self.check_ui_scale_change();
         if self.dirty.get() || self.build_count == 0 {
-            self.rebuild();
+            let can_skip = self.build_count > 0
+                && !self.force_rebuild
+                && !self.last_read_versions.is_empty()
+                && self.last_read_versions.iter().all(|r| !r.has_changed());
+            if can_skip {
+                self.dirty.set(false);
+            } else {
+                self.rebuild();
+            }
         }
         if self.layout_dirty {
             self.run_layout();
         }
         self.compute_visuals();
         self.sanitize_pickers();
+        self.sync_presentations();
     }
 
     fn rebuild(&mut self) {
         self.dirty.set(false);
+        self.force_rebuild = false;
         let first_build = self.build_count == 0;
         self.build_count += 1;
         let waker = self.waker.clone();
         let mut hooks = std::mem::take(&mut self.hooks);
         let shared = self.shared.clone();
-        let (mut element, mut read_signals) = {
+        let tx_queue = self.tx_queue.clone();
+        let (mut element, mut read_snaps) = {
             let app = &mut self.app;
             let mut cx = Cx {
                 hooks: &mut hooks,
@@ -1321,7 +1359,9 @@ impl Runtime {
                 viewport: self.viewport,
                 shared: &shared,
             };
-            observe_reads(|| track(waker.clone(), || app.body(&mut cx)))
+            crate::transaction::with_runtime_queue(&tx_queue, || {
+                observe_read_snapshots(|| track(waker.clone(), || app.body(&mut cx)))
+            })
         };
         // Declarative three-state `.preferred_color_scheme(ColorMode)` synced from the root element.
         if let Some(mode) = element.props.preferred_color_mode {
@@ -1342,17 +1382,25 @@ impl Runtime {
                     viewport: self.viewport,
                     shared: &shared,
                 };
-                let (rebuilt, signals) = observe_reads(|| track(waker, || app.body(&mut cx)));
+                let (rebuilt, snaps) = crate::transaction::with_runtime_queue(&tx_queue, || {
+                    observe_read_snapshots(|| track(waker, || app.body(&mut cx)))
+                });
                 element = rebuilt;
-                read_signals = signals;
+                read_snaps = snaps;
             }
         }
-        self.last_read_signals = read_signals;
+        self.last_read_signals = read_snaps.iter().map(|r| r.id).collect();
+        self.last_read_versions = read_snaps;
         self.hooks = hooks;
 
         // App-declared window backdrop: evaluated here (rebuild phase, inside the state
         // tracker) so `State` reads subscribe like `body()` and render never touches the app.
-        self.rebuild_backdrop();
+        let backdrop_snaps = self.rebuild_backdrop();
+        for snap in backdrop_snaps {
+            if self.last_read_signals.insert(snap.id) {
+                self.last_read_versions.push(snap);
+            }
+        }
 
         let old_paths = std::mem::take(&mut self.path_ids);
         let old_disc = std::mem::take(&mut self.node_discriminants);
@@ -1692,8 +1740,8 @@ impl Runtime {
             }
         }
 
-        // Process pending update transactions & global reduce_motion (Charter 6.7 & Chapter 11).
-        let txs = crate::transaction::drain_pending_transactions();
+        // Process pending update transactions owned by this Runtime instance (Charter 6.7).
+        let txs = self.tx_queue.drain_pending();
         let disable_all = self.environment.reduce_motion
             || txs.iter().any(|t| t.disables_animations);
         let tx_anim = txs.iter().rev().find_map(|t| t.animation);

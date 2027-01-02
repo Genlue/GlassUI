@@ -891,16 +891,16 @@ fn node_dark_resolves_local_material_and_applies_to_overlays() {
     // window.
     let theme = glass_core::ThemeConfig::default();
     let accent = theme.accent_color();
-    let light = resolve_appearance(&theme, false, accent);
-    let dark = resolve_appearance(&theme, true, accent);
+    let light = resolve_appearance(&theme, false, accent, false);
+    let dark = resolve_appearance(&theme, true, accent, false);
     assert!(!light.is_dark && dark.is_dark);
     assert_ne!(light.tint, dark.tint, "dark tint differs from light tint");
     assert_ne!(light.text_primary, dark.text_primary);
     assert_ne!(light.glass, dark.glass, "dark glass material differs from light");
-    assert_eq!(dark.glass, theme.glass_for_role(GlassSurfaceRole::Chrome, true));
+    assert_eq!(dark.glass, theme.resolve_role(GlassSurfaceRole::Chrome, true));
     assert_eq!(
         dark.overlay_glass,
-        theme.glass_for_role(GlassSurfaceRole::Popover, true)
+        theme.resolve_role(GlassSurfaceRole::Popover, true)
     );
 
     // Runtime: nearest ancestor wins for nodes; overlays inherit it from the anchor chain.

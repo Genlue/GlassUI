@@ -639,10 +639,19 @@ fn stretch_height(kind: &ElementKind) -> bool {
     )
 }
 
-fn text_request<'a>(spec: &'a TextSpec, max_width: f32) -> TextRequest<'a> {
+fn text_request_scaled<'a>(
+    spec: &'a TextSpec,
+    max_width: f32,
+    type_scale: f32,
+) -> TextRequest<'a> {
+    let scale = if type_scale.is_finite() && type_scale > 0.1 {
+        type_scale
+    } else {
+        1.0
+    };
     TextRequest {
         text: &spec.content,
-        size: spec.size,
+        size: spec.size * scale,
         weight: spec.weight,
         wrap: spec.wrap,
         max_width,
@@ -657,20 +666,25 @@ struct Layout<'a> {
     /// Animated docked-sidebar width override for `window_shell` (dp). `None` uses the
     /// shell's declared `SidebarSpec::collapsed` state (pure layout / tests).
     shell_split: Option<f32>,
-    /// Per-layout-pass memoization for `measure_node(idx, avail_w, avail_h)`: prevents
-    /// exponential re-measurement across deeply nested `HStack`/`VStack`/`Scroll`/`Card`
-    /// trees (e.g. `glass-demo`'s Components page).
-    measure_cache: std::cell::RefCell<HashMap<(usize, u32, u32), (f32, f32)>>,
-    /// Inherited runtime environment stack for subtree-scoped `LayoutDirection` (Charter 6.5).
-    env_stack: Vec<crate::environment::Environment>,
+    /// Per-layout-pass memoization for `measure_node(idx, avail_w, avail_h)` keyed by
+    /// `(node_idx, avail_w_bits, avail_h_bits, layout_direction, dynamic_type_scale_bits)`.
+    measure_cache: std::cell::RefCell<HashMap<(usize, u32, u32, u8, u32), (f32, f32)>>,
+    /// Inherited runtime environment stack for subtree-scoped `LayoutDirection` and
+    /// `dynamic_type_scale` during both measure and arrange (Charter 6.5).
+    env_stack: std::cell::RefCell<Vec<crate::environment::Environment>>,
     out: LayoutOut,
 }
 
 impl<'a> Layout<'a> {
     fn is_rtl(&self) -> bool {
         self.env_stack
+            .borrow()
             .last()
             .is_some_and(|e| e.layout_direction == crate::environment::LayoutDirection::Rtl)
+    }
+
+    fn current_env(&self) -> crate::environment::Environment {
+        self.env_stack.borrow().last().cloned().unwrap_or_default()
     }
 
     fn mirror_x(&self, content: Rect, x: f32, w: f32) -> f32 {
@@ -745,24 +759,48 @@ impl<'a> Layout<'a> {
         (w.max(0.0), h.max(0.0))
     }
 
-    /// Measures a node given the space available to it; returns its outer size.
+    /// Measures a node given the space available to it under the active `Environment`;
+    /// returns its outer size.
     fn measure_node(&self, idx: usize, avail_w: f32, avail_h: f32) -> (f32, f32) {
         let avail_w = avail_w.max(0.0);
         let avail_h = avail_h.max(0.0);
+        let pushed_env = if let Some(ref modifier) = self.nodes[idx].el.props.environment {
+            let mut next = self.current_env();
+            modifier(&mut next);
+            self.env_stack.borrow_mut().push(next);
+            true
+        } else {
+            false
+        };
+        let env = self.current_env();
         let cache_key = (
             idx,
             if avail_w == 0.0 { 0 } else { avail_w.to_bits() },
             if avail_h == 0.0 { 0 } else { avail_h.to_bits() },
+            env.layout_direction as u8,
+            env.color.dynamic_type_scale.to_bits(),
         );
-        if let Some(&hit) = self.measure_cache.borrow().get(&cache_key) {
-            return hit;
+        let cached = self.measure_cache.borrow().get(&cache_key).copied();
+        let result = if let Some(hit) = cached {
+            hit
+        } else {
+            let measured = self.measure_node_uncached(idx, avail_w, avail_h, &env);
+            self.measure_cache.borrow_mut().insert(cache_key, measured);
+            measured
+        };
+        if pushed_env {
+            self.env_stack.borrow_mut().pop();
         }
-        let result = self.measure_node_uncached(idx, avail_w, avail_h);
-        self.measure_cache.borrow_mut().insert(cache_key, result);
         result
     }
 
-    fn measure_node_uncached(&self, idx: usize, avail_w: f32, avail_h: f32) -> (f32, f32) {
+    fn measure_node_uncached(
+        &self,
+        idx: usize,
+        avail_w: f32,
+        avail_h: f32,
+        env: &crate::environment::Environment,
+    ) -> (f32, f32) {
         let node = &self.nodes[idx];
         let el = &node.el;
         let p = &el.props;
@@ -774,7 +812,9 @@ impl<'a> Layout<'a> {
                     Some(w) => w.max(1.0),
                     None => avail_w.max(1.0),
                 };
-                let m = self.measure.measure(&text_request(t, probe_w));
+                let m = self
+                    .measure
+                    .measure(&text_request_scaled(t, probe_w, env.color.dynamic_type_scale));
                 if t.wrap {
                     let w = match p.width {
                         Some(w) => w,
@@ -1297,9 +1337,9 @@ impl<'a> Layout<'a> {
         };
         let child_clip = intersect(clip, own_clip);
         let pushed_env = if let Some(ref modifier) = p.environment {
-            let mut next = self.env_stack.last().cloned().unwrap_or_default();
+            let mut next = self.current_env();
             modifier(&mut next);
-            self.env_stack.push(next);
+            self.env_stack.borrow_mut().push(next);
             true
         } else {
             false
@@ -1335,9 +1375,8 @@ impl<'a> Layout<'a> {
                         .iter()
                         .map(|f| crate::geometry::LayoutSubview::new(f))
                         .collect();
-                    let default_env = crate::environment::Environment::default();
-                    let cur_env = this.env_stack.last().unwrap_or(&default_env);
-                    custom.place_subviews_in(content, proposal, &subviews, cur_env)
+                    let cur_env = this.current_env();
+                    custom.place_subviews_in(content, proposal, &subviews, &cur_env)
                 };
                 for (&c, r) in child_indices.iter().zip(rects.into_iter()) {
                     self.arrange_node(c, r, child_clip);
@@ -1484,7 +1523,7 @@ impl<'a> Layout<'a> {
             _ => {}
         }
         if pushed_env {
-            self.env_stack.pop();
+            self.env_stack.borrow_mut().pop();
         }
     }
 
@@ -2173,7 +2212,7 @@ pub(crate) fn compute(
         hscrolls,
         shell_split,
         measure_cache: std::cell::RefCell::new(HashMap::with_capacity(nodes.len() * 2)),
-        env_stack: vec![root_env.clone()],
+        env_stack: std::cell::RefCell::new(vec![root_env.clone()]),
         out: LayoutOut {
             rects: vec![Rect::default(); nodes.len()],
             clips: vec![None; nodes.len()],

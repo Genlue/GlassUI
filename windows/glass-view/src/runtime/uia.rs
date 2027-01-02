@@ -146,10 +146,16 @@ impl Runtime {
         tree
     }
 
-    /// Unified snapshot of all active and exiting presentations (Menu, Popover, Sheet,
-    /// FullScreenCover, Alert, ActionSheet, Overlay, Toast, Tooltip) in presentation order
-    /// (Charter 8.5).
+    /// Authoritative runtime-managed presentation stack (Menu, Popover, Sheet, FullScreenCover,
+    /// Alert, ActionSheet, Overlay, Toast, Tooltip) in presentation order (Charter 8.5).
+    /// Synchronized by `sync_presentations()` and used directly by modality/dismissal queries.
     pub fn presentations(&self) -> Vec<crate::presentation::PresentationEntry> {
+        self.presentation_stack.clone()
+    }
+
+    /// Synchronizes the authoritative `self.presentation_stack` from active overlays, exiting
+    /// overlays, live toasts, and tooltips.
+    pub(super) fn sync_presentations(&mut self) {
         use crate::presentation::{PresentationEntry, PresentationKind, PresentationPhase};
 
         let mut out = Vec::new();
@@ -317,7 +323,7 @@ impl Runtime {
             });
         }
 
-        out
+        self.presentation_stack = out;
     }
 
     /// Executes one UIA client action (`Focus` / `Invoke` / `Toggle` / `SetValue`) on the UI thread.

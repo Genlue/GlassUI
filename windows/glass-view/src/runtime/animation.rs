@@ -226,36 +226,44 @@ impl Runtime {
         set_spring(&mut st.anim.scale, ts, spec);
     }
 
-    /// Runs a plain + `ActionCx` callback pair, then applies the queued commands.
+    /// Runs a plain + `ActionCx` callback pair bound to this `Runtime`'s transaction queue,
+    /// then applies queued commands.
     pub(super) fn run_callbacks(&mut self, plain: Option<Action>, with_cx: Option<ActionCxAction>) {
-        if let Some(f) = plain {
-            f();
-        }
-        if let Some(f) = with_cx {
-            let mut acx = ActionCx {
-                shared: self.shared.clone(),
-            };
-            f(&mut acx);
-        }
+        let tx_queue = self.tx_queue.clone();
+        crate::transaction::with_runtime_queue(&tx_queue, || {
+            if let Some(f) = plain {
+                f();
+            }
+            if let Some(f) = with_cx {
+                let mut acx = ActionCx {
+                    shared: self.shared.clone(),
+                };
+                f(&mut acx);
+            }
+        });
         self.drain_commands();
     }
 
-    /// Runs a `bool`-flag callback pair (`on_hover` / `on_press`), then drains commands.
+    /// Runs a `bool`-flag callback pair (`on_hover` / `on_press`) bound to this `Runtime`'s
+    /// transaction queue, then drains commands.
     pub(super) fn run_flag_callbacks(
         &mut self,
         plain: Option<FlagAction>,
         with_cx: Option<FlagActionCx>,
         flag: bool,
     ) {
-        if let Some(f) = plain {
-            f(flag);
-        }
-        if let Some(f) = with_cx {
-            let mut acx = ActionCx {
-                shared: self.shared.clone(),
-            };
-            f(&mut acx, flag);
-        }
+        let tx_queue = self.tx_queue.clone();
+        crate::transaction::with_runtime_queue(&tx_queue, || {
+            if let Some(f) = plain {
+                f(flag);
+            }
+            if let Some(f) = with_cx {
+                let mut acx = ActionCx {
+                    shared: self.shared.clone(),
+                };
+                f(&mut acx, flag);
+            }
+        });
         self.drain_commands();
     }
 
@@ -417,6 +425,7 @@ impl Runtime {
             self.compute_visuals();
         }
         let redraw = had_dirty || active || self.needs_redraw;
+        self.sync_presentations();
         self.needs_redraw = false;
         // Continuous ambient effects must not starve transaction completion callbacks.
         if !finite_active && !self.pending_completions.is_empty() {

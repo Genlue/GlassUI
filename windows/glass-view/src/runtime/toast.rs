@@ -34,6 +34,7 @@ impl Runtime {
         } else {
             self.toast_queue.push_back(payload);
         }
+        self.sync_presentations();
         self.needs_redraw = true;
         (self.waker)();
     }

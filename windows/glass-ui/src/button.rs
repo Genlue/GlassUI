@@ -6,7 +6,7 @@
 
 use glass_core::{
     resolve_component_style, ColorEnvironment, ColorF, ComponentInteractionState,
-    ComponentSemantic, ContrastPreference, GlassSurfaceRole, LiquidGlass, Rect, StatusRole,
+    ComponentSemantic, ContrastPreference, GlassSurfaceRole, Rect, StatusRole,
 };
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::DirectWrite::{
@@ -461,7 +461,11 @@ impl GlassButton {
                 );
             }
             GlassButtonStyle::Prominent => {
-                let prom = LiquidGlass::prominent(ctx.accent);
+                let prom = ctx
+                    .glass
+                    .with_tint(ctx.accent.with_alpha(0.86))
+                    .with_lens(18.0, 16.0, false, 0.0)
+                    .with_interactive(true);
                 let eff_alpha = if ctx.appears_active {
                     ((if hovered { 0.94 } else { 0.86 }) + 0.10 * press_t).min(1.0)
                 } else {
@@ -538,7 +542,7 @@ impl GlassButton {
             GlassButtonStyle::Destructive => {
                 let red = env.status(StatusRole::Danger);
                 let alpha = ((if hovered { 0.24 } else { 0.16 }) + 0.16 * press_t).min(1.0);
-                let d_glass = LiquidGlass::regular().with_tint(red.with_alpha(alpha));
+                let d_glass = ctx.glass.with_tint(red.with_alpha(alpha));
                 engine.draw_glass_dp_alpha(
                     ctx.backdrop,
                     r,
@@ -901,7 +905,11 @@ impl GlassIconButton {
         if draw_surface {
             if prominent {
                 let c = accent_override.unwrap_or(ctx.accent);
-                let prom = LiquidGlass::prominent(c);
+                let prom = ctx
+                    .glass
+                    .with_tint(c.with_alpha(0.86))
+                    .with_lens(18.0, 16.0, false, 0.0)
+                    .with_interactive(true);
                 engine.draw_glass_dp(
                     ctx.backdrop,
                     r,

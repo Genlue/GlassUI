@@ -454,7 +454,7 @@ impl GlassPicker {
 
         let menu_glass = ctx
             .theme
-            .glass_for_role(glass_core::GlassSurfaceRole::ContextMenu, ctx.is_dark);
+            .resolve_role_with_reduce(glass_core::GlassSurfaceRole::ContextMenu, ctx.is_dark, ctx.reduce_transparency);
         let menu_rad = ctx
             .theme
             .corner_radius_for(glass_core::GlassSurfaceRole::ContextMenu)

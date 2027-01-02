@@ -45,7 +45,7 @@ impl GlassDesktopWidget {
             .resolve_role(GlassSurfaceRole::DesktopWidget, ctx.is_dark);
         let glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::DesktopWidget, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::DesktopWidget, ctx.is_dark, ctx.reduce_transparency);
         let rad = resolved.corner_radius_dp.max(0.0);
         engine.draw_glass_dp(
             role_backdrop,
@@ -271,7 +271,7 @@ impl GlassDatePicker {
     ) {
         let chrome_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::Chrome, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::Chrome, ctx.is_dark, ctx.reduce_transparency);
         let rad = ctx.corner_radius(GlassSurfaceRole::Chrome, rect);
         engine.draw_glass_dp(
             ctx.backdrop,
@@ -404,7 +404,7 @@ impl GlassMenuButton {
     ) {
         let chrome_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::Chrome, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::Chrome, ctx.is_dark, ctx.reduce_transparency);
         let chrome_tint = chrome_glass.resolve_tint(ctx.is_dark);
         let rad = ctx.corner_radius(GlassSurfaceRole::Chrome, rect);
         engine.draw_glass_dp(
@@ -697,7 +697,7 @@ impl GlassDatePicker {
         );
         let pop_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::Popover, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::Popover, ctx.is_dark, ctx.reduce_transparency);
         let pop_rad = ctx
             .theme
             .corner_radius_for(GlassSurfaceRole::Popover)

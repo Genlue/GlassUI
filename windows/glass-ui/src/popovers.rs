@@ -312,7 +312,7 @@ fn draw_popover_surface(
 ) {
     let pop_glass = ctx
         .theme
-        .glass_for_role(glass_core::GlassSurfaceRole::Popover, ctx.is_dark);
+        .resolve_role_with_reduce(glass_core::GlassSurfaceRole::Popover, ctx.is_dark, ctx.reduce_transparency);
     let pop_rad = ctx
         .theme
         .corner_radius_for(glass_core::GlassSurfaceRole::Popover)
@@ -777,7 +777,7 @@ fn draw_sheet_surface(
 
     let modal_glass = ctx
         .theme
-        .glass_for_role(glass_core::GlassSurfaceRole::Modal, ctx.is_dark);
+        .resolve_role_with_reduce(glass_core::GlassSurfaceRole::Modal, ctx.is_dark, ctx.reduce_transparency);
     let modal_rad = ctx
         .theme
         .corner_radius_for(glass_core::GlassSurfaceRole::Modal)
@@ -1025,7 +1025,7 @@ impl GlassAlert {
 
         let modal_glass = ctx
             .theme
-            .glass_for_role(glass_core::GlassSurfaceRole::Modal, ctx.is_dark);
+            .resolve_role_with_reduce(glass_core::GlassSurfaceRole::Modal, ctx.is_dark, ctx.reduce_transparency);
         let modal_rad = ctx
             .theme
             .corner_radius_for(glass_core::GlassSurfaceRole::Modal)
@@ -1226,7 +1226,7 @@ impl GlassTooltip {
         let ctx = &ctx.overlay(engine, glass_core::GlassSurfaceRole::Popover);
         let pop_glass = ctx
             .theme
-            .glass_for_role(glass_core::GlassSurfaceRole::Popover, ctx.is_dark);
+            .resolve_role_with_reduce(glass_core::GlassSurfaceRole::Popover, ctx.is_dark, ctx.reduce_transparency);
         let pop_rad = ctx
             .theme
             .corner_radius_for(glass_core::GlassSurfaceRole::Popover)
@@ -1547,7 +1547,7 @@ impl GlassConfirmationDialog {
         let base = Rect::new((win_w - w) * 0.5, win_h - h - 28.0 + (1.0 - p) * 20.0, w, h);
         let modal_glass = ctx
             .theme
-            .glass_for_role(glass_core::GlassSurfaceRole::Modal, ctx.is_dark);
+            .resolve_role_with_reduce(glass_core::GlassSurfaceRole::Modal, ctx.is_dark, ctx.reduce_transparency);
         let modal_rad = ctx
             .theme
             .corner_radius_for(glass_core::GlassSurfaceRole::Modal)

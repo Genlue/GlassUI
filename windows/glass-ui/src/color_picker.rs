@@ -345,7 +345,7 @@ impl GlassColorPickerPanel {
         let ctx = &ctx.overlay(engine, GlassSurfaceRole::Popover);
         let is_dark = ctx.is_dark;
         let pop_res = ctx.theme.resolve_role(GlassSurfaceRole::Popover, is_dark);
-        let pop_glass = ctx.theme.glass_for_role(GlassSurfaceRole::Popover, is_dark);
+        let pop_glass = ctx.theme.resolve_role_with_reduce(GlassSurfaceRole::Popover, is_dark, ctx.reduce_transparency);
         let rad = ctx.corner_radius(GlassSurfaceRole::Popover, panel);
         engine.draw_glass_dp(
             ctx.overlay_backdrop,

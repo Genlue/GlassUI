@@ -38,7 +38,7 @@ impl GlassInspector {
         let ctx = &ctx.overlay(engine, GlassSurfaceRole::Inspector);
         let insp_glass = ctx
             .theme
-            .glass_for_role(GlassSurfaceRole::Inspector, ctx.is_dark);
+            .resolve_role_with_reduce(GlassSurfaceRole::Inspector, ctx.is_dark, ctx.reduce_transparency);
         let insp_res = ctx
             .theme
             .resolve_role(GlassSurfaceRole::Inspector, ctx.is_dark);

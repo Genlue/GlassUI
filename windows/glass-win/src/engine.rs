@@ -7,7 +7,7 @@ use std::path::Path;
 
 use glass_core::{
     AppleGlassEdgeParams, AutoContrastCB, BloomStrokeCB, BlurCB, ColorF, GlassLensCB, GlassUnionCB,
-    LiquidGlass, LiquidGlassTokens, Rect, ShadowCB, TopPyramidCB,
+    LiquidGlassTokens, Rect, ResolvedGlassSurface, ShadowCB, TopPyramidCB,
     corner_radius_for_shape, corner_smoothing_for, is_square,
 };
 use windows::core::{Interface, Result, HSTRING};
@@ -2332,7 +2332,7 @@ impl GlassEngine {
         backdrop: &GpuTarget,
         shapes_dp: &[(Rect, f32)],
         smooth_k_dp: f32,
-        glass: &LiquidGlass,
+        glass: &ResolvedGlassSurface,
         is_dark: bool,
         appears_active: bool,
         show_shadow: bool,
@@ -2359,7 +2359,7 @@ impl GlassEngine {
         backdrop: &GpuTarget,
         shapes_dp: &[(Rect, f32)],
         smooth_k_dp: f32,
-        glass: &LiquidGlass,
+        glass: &ResolvedGlassSurface,
         is_dark: bool,
         appears_active: bool,
         show_shadow: bool,
@@ -2545,7 +2545,7 @@ impl GlassEngine {
         backdrop: &GpuTarget,
         rect_dp: Rect,
         radius_dp: f32,
-        glass: &LiquidGlass,
+        glass: &ResolvedGlassSurface,
         is_dark: bool,
         appears_active: bool,
         show_shadow: bool,
@@ -2574,7 +2574,7 @@ impl GlassEngine {
         backdrop: &GpuTarget,
         rect_dp: Rect,
         radius_dp: f32,
-        glass: &LiquidGlass,
+        glass: &ResolvedGlassSurface,
         is_dark: bool,
         appears_active: bool,
         show_shadow: bool,
