@@ -38,7 +38,7 @@ pub use element::{
     area_chart, badge, bar_chart, button, card, checkbox, color_picker, date_picker, disclosure,
     divider, donut_chart, for_each, gauge, glass_panel, gregorian_days_in_month,
     gregorian_first_day_weekday, grid, heatmap_chart, hstack, icon, icon_button, if_else,
-    list_row, optional, picker, progress, progress_ring, radio_group, rectangle, scatter_chart,
+    image_bgra, list_row, optional, picker, progress, progress_ring, radio_group, rectangle, scatter_chart,
     scroll_view, search_field, secure_field, segmented, selectable_list, slider, slider_range,
     sparkline, spacer, stepper, table, text, text_editor, text_field, top_bar, toggle, tree_view,
     vstack, wrap, zstack, ActionSheetOptions, AlertButton, AlertButtonStyle, AlertOptions,

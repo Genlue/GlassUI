@@ -74,14 +74,26 @@ impl Runtime {
                     // and is swallowed so the click does not leak to the tree underneath.
                     return HitTarget::Blocked { overlay: oi, dismiss: true };
                 }
-                OverlayKind::Sheet { .. } | OverlayKind::FullScreenCover { .. } => {
+                OverlayKind::Sheet { .. } => {
+                    if rect_contains(rect, x, y) {
+                        if let Some(id) = self.hit_node_in(ov.root, x, y) {
+                            return HitTarget::Node(id);
+                        }
+                        // Clicking non-interactive padding inside the sheet keeps it open
+                        // and swallows the click so nothing underneath runs.
+                        return HitTarget::Blocked { overlay: oi, dismiss: false };
+                    }
+                    // Clicking the dimmed scrim outside the centered sheet dismisses it
+                    // and swallows the click so nothing underneath runs.
+                    return HitTarget::Blocked { overlay: oi, dismiss: true };
+                }
+                OverlayKind::FullScreenCover { .. } => {
                     if rect_contains(rect, x, y) {
                         if let Some(id) = self.hit_node_in(ov.root, x, y) {
                             return HitTarget::Node(id);
                         }
                     }
-                    // Modal: everything outside the sheet's interactive nodes is blocked
-                    // (scrim clicks do nothing, nothing underneath can be clicked).
+                    // Full-screen modal covers block everything behind them.
                     return HitTarget::Blocked { overlay: oi, dismiss: false };
                 }
                 OverlayKind::Alert { options, .. } => {
@@ -119,11 +131,17 @@ impl Runtime {
                                 };
                             }
                         }
+                        // Panel padding swallows clicks without dismissing.
+                        return HitTarget::Blocked {
+                            overlay: oi,
+                            dismiss: false,
+                        };
                     }
-                    // Modal: scrim and panel padding swallow every hit.
+                    // Clicking the dimmed scrim outside the action sheet dismisses it
+                    // and swallows the click so nothing underneath runs.
                     return HitTarget::Blocked {
                         overlay: oi,
-                        dismiss: false,
+                        dismiss: true,
                     };
                 }
                 OverlayKind::Overlay { .. } => {

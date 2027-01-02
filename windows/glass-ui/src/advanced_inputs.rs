@@ -124,20 +124,12 @@ fn draw_thumb(engine: &GlassEngine, ctx: &GlassContext, cx: f32, cy: f32, grab_t
         );
         engine.end_d2d();
     } else {
-        if let Some(bb) = engine.backbuffer_tex.as_ref() {
-            unsafe {
-                engine
-                    .d3d_ctx
-                    .CopyResource(&engine.pool.combined.texture, bb);
-            }
-        }
         let lens_res = ctx
             .theme
             .resolve_role(GlassSurfaceRole::ControlLens, ctx.is_dark);
-        engine.blur_pass(
-            &engine.pool.combined,
-            &engine.pool.blur_a,
-            &engine.pool.role_tmp,
+        engine.blur_backbuffer_region_to_role(
+            knob,
+            24.0,
             lens_res.blur_dp * engine.dpi_scale,
             lens_res.saturation.min(1.25),
         );

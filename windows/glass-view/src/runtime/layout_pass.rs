@@ -7,9 +7,15 @@ impl Runtime {
         let mut scrolls: HashMap<u32, f32> = HashMap::new();
         let mut hscrolls: HashMap<u32, f32> = HashMap::new();
         for node in &self.nodes {
-            if let Some(st) = self.states.get(&node.id) {
-                scrolls.insert(node.id, st.scroll.value);
-                hscrolls.insert(node.id, st.scroll_x.value);
+            if matches!(node.el.kind, ElementKind::Scroll) {
+                if let Some(st) = self.states.get(&node.id) {
+                    if st.scroll.value.abs() > 1e-6 {
+                        scrolls.insert(node.id, st.scroll.value);
+                    }
+                    if st.scroll_x.value.abs() > 1e-6 {
+                        hscrolls.insert(node.id, st.scroll_x.value);
+                    }
+                }
             }
         }
         let out = crate::layout::compute(

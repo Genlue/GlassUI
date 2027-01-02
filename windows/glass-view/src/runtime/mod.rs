@@ -428,9 +428,10 @@ impl WidgetState {
             WidgetState::Segmented(s) => s.step(dt),
             WidgetState::Text(t) => {
                 if focused_text {
-                    t.step(dt);
+                    t.step_changed(dt)
+                } else {
+                    false
                 }
-                false
             }
             WidgetState::Button(p) | WidgetState::IconButton(p) => p.step(dt),
             WidgetState::Checkbox(s) => s.step(dt, SpringParams::snappy(0.20)),
@@ -590,6 +591,12 @@ impl NodeState {
             || (self.scroll_x.value - before_scroll_x).abs() > 1e-4;
         if let Some(spec) = self.anim.spec.or(self.anim.enter) {
             let params = spec.params;
+            let before = (
+                self.anim.opacity.value,
+                self.anim.off_x.value,
+                self.anim.off_y.value,
+                self.anim.scale.value,
+            );
             let mut moving = false;
             moving |= self.anim.opacity.step(dt, params);
             moving |= self.anim.off_x.step(dt, params);
@@ -598,19 +605,56 @@ impl NodeState {
             if self.anim.spec.is_none() && !moving {
                 self.anim.enter = None;
             }
-            active |= moving;
+            let after = (
+                self.anim.opacity.value,
+                self.anim.off_x.value,
+                self.anim.off_y.value,
+                self.anim.scale.value,
+            );
+            active |= moving || before != after;
         }
         (active, scroll_moved)
     }
 }
 
-/// Measurement adapter that reads through a raw engine pointer refreshed by the host.
-struct EnginePtrMeasure(*const GlassEngine);
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct TextMeasureCacheKey {
+    text: String,
+    size_bits: u32,
+    weight: glass_ui::FontWeight,
+    wrap: bool,
+    max_width_bits: u32,
+}
+
+/// Measurement adapter that reads through a raw engine pointer refreshed by the host,
+/// with a bounded exact cache so scrolling / animation / hover frames skip redundant
+/// DirectWrite `CreateTextLayout` + `GetMetrics` calls.
+struct EnginePtrMeasure {
+    engine: *const GlassEngine,
+    cache: RefCell<HashMap<TextMeasureCacheKey, Measured>>,
+}
 impl TextMeasure for EnginePtrMeasure {
     fn measure(&self, req: &TextRequest<'_>) -> Measured {
+        let fbits = |v: f32| if v == 0.0 { 0u32 } else { v.to_bits() };
+        let key = TextMeasureCacheKey {
+            text: req.text.to_owned(),
+            size_bits: fbits(req.size),
+            weight: req.weight,
+            wrap: req.wrap,
+            max_width_bits: fbits(req.max_width),
+        };
+        if let Some(&hit) = self.cache.borrow().get(&key) {
+            return hit;
+        }
         // SAFETY: host refreshes this pointer before every sync/render while the engine is alive.
-        let engine = unsafe { &*self.0 };
-        layout::EngineTextMeasure::new(engine).measure(req)
+        let engine = unsafe { &*self.engine };
+        let measured = layout::EngineTextMeasure::new(engine).measure(req);
+        let mut cache = self.cache.borrow_mut();
+        if cache.len() >= 1024 {
+            cache.clear();
+        }
+        cache.insert(key, measured);
+        measured
     }
 }
 
@@ -692,6 +736,8 @@ pub(crate) fn runtime_overlay_tag(kind: &OverlayKind) -> Option<u8> {
         OverlayKind::Menu { .. } => Some(1),
         OverlayKind::Alert { .. } => Some(2),
         OverlayKind::ActionSheet { .. } => Some(3),
+        OverlayKind::FullScreenCover { .. } => Some(4),
+        OverlayKind::Sheet { .. } => Some(5),
         _ => None,
     }
 }
@@ -826,6 +872,12 @@ pub struct Runtime {
     /// App-declared window background ([`App::backdrop`]) laid out at the viewport, or
     /// `None` for the plain solid `theme.window_bg(dark)` page layer.
     pub(crate) backdrop: Option<backdrop::BackdropArena>,
+    /// Monotonic generation bumped when `App::backdrop` is rebuilt (or toggled on/off).
+    pub(crate) backdrop_gen: u64,
+    /// Monotonic generation bumped when `Runtime::set_theme` is called.
+    pub(crate) theme_gen: u64,
+    /// Cached key describing the contents currently drawn into `engine.pool.page`.
+    pub(crate) page_cache: Option<PageCacheKey>,
     /// Hook slots for `App::backdrop` (its own call-order namespace, separate from `body`).
     backdrop_hooks: HookStore,
     /// Last observed `glass_core::ui_scale()`, so runtime calls to `set_ui_scale(...)`
@@ -837,6 +889,52 @@ pub struct Runtime {
     pub(crate) external_menu: bool,
     pub(crate) external_picker: bool,
     pub(crate) external_tooltip: bool,
+}
+
+/// Exact visual key of a single `SidebarItem` for cross-frame `pool.page` caching.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct CachedSidebarItem {
+    pub icon: glass_ui::Icon,
+    pub label: String,
+    pub tag: Option<String>,
+    pub badge: Option<String>,
+}
+
+/// Exact visual key of `ShellPaint` for cross-frame `pool.page` caching.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct CachedShellPaint {
+    pub shell_rect_bits: [u32; 4],
+    pub split_bits: u32,
+    pub scroll_bits: u32,
+    pub hovered_item: Option<usize>,
+    pub pill_bits: [u32; 2],
+    pub pill_ready: bool,
+    pub width_bits: u32,
+    pub brand: String,
+    pub section_title: Option<String>,
+    pub active: usize,
+    pub footer: Option<(String, Option<String>)>,
+    pub items: Vec<CachedSidebarItem>,
+}
+
+/// Exact key of everything painted into `engine.pool.page` so unchanged frames skip both
+/// page recording and downstream `blur_b` / `role_tmp` full-screen Gaussian blurs.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct PageCacheKey {
+    pub engine_page_gen: u64,
+    pub engine_size: (u32, u32),
+    pub dpi_bits: u32,
+    pub viewport_bits: (u32, u32),
+    pub ui_scale_bits: u32,
+    pub dark: bool,
+    pub use_live: bool,
+    pub appears_active: bool,
+    pub bg_bits: [u32; 4],
+    pub accent_bits: [u32; 4],
+    pub sidebar_tint_bits: [u32; 4],
+    pub backdrop_gen: u64,
+    pub theme_gen: u64,
+    pub shell: Option<CachedShellPaint>,
 }
 
 /// Multi-click tracking record (`Runtime::last_click`): consecutive clicks at (almost) the
@@ -968,6 +1066,9 @@ impl Runtime {
             last_click: None,
             window_action_log: Vec::new(),
             backdrop: None,
+            backdrop_gen: 1,
+            theme_gen: 1,
+            page_cache: None,
             backdrop_hooks: HookStore::default(),
             last_ui_scale: glass_core::ui_scale(),
             external_menu: false,

@@ -32,7 +32,10 @@ impl Runtime {
         let dpi = engine.dpi_scale.max(0.01);
         let changed = self.engine != Some(ptr) || (self.input.dpi_scale - dpi).abs() > 1e-6;
         if changed {
-            self.measure = Box::new(EnginePtrMeasure(ptr));
+            self.measure = Box::new(EnginePtrMeasure {
+                engine: ptr,
+                cache: RefCell::new(HashMap::new()),
+            });
             self.engine = Some(ptr);
             self.input.dpi_scale = dpi;
             self.layout_dirty = true;
@@ -45,6 +48,7 @@ impl Runtime {
 
     pub fn set_theme(&mut self, theme: ThemeConfig) {
         self.theme = theme;
+        self.theme_gen = self.theme_gen.wrapping_add(1);
         self.needs_redraw = true;
     }
 

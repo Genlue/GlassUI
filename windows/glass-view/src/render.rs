@@ -217,6 +217,9 @@ fn paint_raw_leaf(
             let fill = spec.color.unwrap_or(paint.accent);
             paint_badge_pill(engine, visual, &spec.text, fill, alpha);
         }
+        ElementKind::Image(spec) => {
+            paint_image_bgra(engine, spec, visual, alpha);
+        }
         _ => return false,
     }
     true
@@ -335,56 +338,167 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
     let use_live = engine.sidebar_liquid_ready && sidebar_visible;
     let transparent = [0.0f32, 0.0, 0.0, 0.0];
     let opaque = [bg.r, bg.g, bg.b, 1.0];
-    engine.clear_backbuffer(if use_live { transparent } else { opaque });
+    let page_matches_bb =
+        engine.pool.page.width == engine.width && engine.pool.page.height == engine.height;
+    if !page_matches_bb {
+        engine.clear_backbuffer(if use_live { transparent } else { opaque });
+    }
 
     // 2) Page layer: solid window background + optional app-declared backdrop + sidebar.
-    //    The background is the plain solid `theme.window_bg(dark)` (the colour the
-    //    backbuffer was cleared with). Colourful content behind the glass is never
-    //    hard-coded by the runtime: an app opts in by returning elements from
-    //    `App::backdrop`, which are painted raw right here, below the sidebar and glass.
-    engine.begin_d2d(
-        Some(&engine.pool.page),
-        Some(if use_live { transparent } else { opaque }),
-    );
+    //    Skipped completely when nothing that affects `pool.page` changed since last frame,
+    //    keeping `engine.page_gen` stable so `blur_b` / `role_tmp` full-res blurs stay cached.
     let (vw, vh) = rt.viewport();
-    if use_live {
-        // Only the detail column gets an opaque background; the sidebar area stays
-        // transparent so the live-liquid lens behind the window shows through the veil.
-        if let Some(p) = &shell_paint {
-            let detail = crate::shell::shell_detail_rect(p.shell_rect, p.split);
-            fill_rect(engine, detail, bg);
-            // Backdrop content stays inside the detail column for the same reason.
-            rounded_clip(engine, detail, 0.0, || render_backdrop_page(rt, engine));
-        }
+    let sidebar_tint = if use_live {
+        let res = theme.resolve_role(GlassSurfaceRole::Sidebar, dark);
+        res.tint_color.with_alpha(res.tint_alpha.clamp(0.0, 1.0))
     } else {
-        fill_rect(engine, Rect::new(0.0, 0.0, vw.max(0.0), vh.max(0.0)), bg);
-        render_backdrop_page(rt, engine);
-    }
-    if let Some(p) = &shell_paint {
-        if sidebar_visible {
-            let panel = Rect::new(p.shell_rect.x, p.shell_rect.y, p.split, p.shell_rect.h);
-            let surface = if use_live {
-                let res = theme.resolve_role(GlassSurfaceRole::Sidebar, dark);
-                SidebarSurface::Veil(res.tint_color.with_alpha(res.tint_alpha.clamp(0.0, 1.0)))
-            } else {
-                SidebarSurface::Solid
-            };
-            crate::shell::draw_shell_sidebar_page(
-                engine,
-                &theme,
-                dark,
-                accent,
-                &p.spec,
-                panel,
-                p.hovered_item,
-                if p.pill_ready { p.pill } else { (0.0, 0.0) },
-                p.scroll,
-                surface,
-                &*rt.measure,
-            );
+        ColorF::rgba(0.0, 0.0, 0.0, 0.0)
+    };
+    let bits4 = |c: ColorF| [c.r.to_bits(), c.g.to_bits(), c.b.to_bits(), c.a.to_bits()];
+    let fbits = |v: f32| if v == 0.0 { 0.0f32.to_bits() } else { v.to_bits() };
+    let engine_page_gen = engine.page_gen();
+    let cache_hit = rt.page_cache.as_ref().is_some_and(|k| {
+        if k.engine_page_gen != engine_page_gen
+            || k.engine_size != (engine.width, engine.height)
+            || k.dpi_bits != fbits(engine.dpi_scale)
+            || k.viewport_bits != (fbits(vw), fbits(vh))
+            || k.ui_scale_bits != fbits(glass_core::ui_scale())
+            || k.dark != dark
+            || k.use_live != use_live
+            || k.appears_active != theme.appears_active
+            || k.bg_bits != bits4(bg)
+            || k.accent_bits != bits4(accent)
+            || k.sidebar_tint_bits != bits4(sidebar_tint)
+            || k.backdrop_gen != rt.backdrop_gen
+            || k.theme_gen != rt.theme_gen
+        {
+            return false;
         }
+        match (&k.shell, &shell_paint, sidebar_visible) {
+            (None, None, _) | (None, Some(_), false) => true,
+            (Some(cs), Some(p), true) => {
+                cs.shell_rect_bits
+                    == [
+                        fbits(p.shell_rect.x),
+                        fbits(p.shell_rect.y),
+                        fbits(p.shell_rect.w),
+                        fbits(p.shell_rect.h),
+                    ]
+                    && cs.split_bits == fbits(p.split)
+                    && cs.scroll_bits == fbits(p.scroll)
+                    && cs.hovered_item == p.hovered_item
+                    && cs.pill_bits == [fbits(p.pill.0), fbits(p.pill.1)]
+                    && cs.pill_ready == p.pill_ready
+                    && cs.width_bits == fbits(p.spec.width)
+                    && cs.brand == p.spec.brand
+                    && cs.section_title == p.spec.section_title
+                    && cs.active == p.spec.active
+                    && cs.footer == p.spec.footer
+                    && cs.items.len() == p.spec.items.len()
+                    && cs.items.iter().zip(p.spec.items.iter()).all(|(a, b)| {
+                        a.icon == b.icon
+                            && a.label == b.label
+                            && a.tag == b.tag
+                            && a.badge == b.badge
+                    })
+            }
+            _ => false,
+        }
+    });
+
+    if !cache_hit {
+        engine.begin_d2d(
+            Some(&engine.pool.page),
+            Some(if use_live { transparent } else { opaque }),
+        );
+        if use_live {
+            // Only the detail column gets an opaque background; the sidebar area stays
+            // transparent so the live-liquid lens behind the window shows through the veil.
+            if let Some(p) = &shell_paint {
+                let detail = crate::shell::shell_detail_rect(p.shell_rect, p.split);
+                fill_rect(engine, detail, bg);
+                // Backdrop content stays inside the detail column for the same reason.
+                rounded_clip(engine, detail, 0.0, || render_backdrop_page(rt, engine));
+            }
+        } else {
+            fill_rect(engine, Rect::new(0.0, 0.0, vw.max(0.0), vh.max(0.0)), bg);
+            render_backdrop_page(rt, engine);
+        }
+        if let Some(p) = &shell_paint {
+            if sidebar_visible {
+                let panel = Rect::new(p.shell_rect.x, p.shell_rect.y, p.split, p.shell_rect.h);
+                let surface = if use_live {
+                    SidebarSurface::Veil(sidebar_tint)
+                } else {
+                    SidebarSurface::Solid
+                };
+                crate::shell::draw_shell_sidebar_page(
+                    engine,
+                    &theme,
+                    dark,
+                    accent,
+                    &p.spec,
+                    panel,
+                    p.hovered_item,
+                    if p.pill_ready { p.pill } else { (0.0, 0.0) },
+                    p.scroll,
+                    surface,
+                    &*rt.measure,
+                );
+            }
+        }
+        engine.end_d2d();
+
+        let cached_shell = if sidebar_visible {
+            shell_paint.as_ref().map(|p| crate::runtime::CachedShellPaint {
+                shell_rect_bits: [
+                    fbits(p.shell_rect.x),
+                    fbits(p.shell_rect.y),
+                    fbits(p.shell_rect.w),
+                    fbits(p.shell_rect.h),
+                ],
+                split_bits: fbits(p.split),
+                scroll_bits: fbits(p.scroll),
+                hovered_item: p.hovered_item,
+                pill_bits: [fbits(p.pill.0), fbits(p.pill.1)],
+                pill_ready: p.pill_ready,
+                width_bits: fbits(p.spec.width),
+                brand: p.spec.brand.clone(),
+                section_title: p.spec.section_title.clone(),
+                active: p.spec.active,
+                footer: p.spec.footer.clone(),
+                items: p
+                    .spec
+                    .items
+                    .iter()
+                    .map(|it| crate::runtime::CachedSidebarItem {
+                        icon: it.icon,
+                        label: it.label.clone(),
+                        tag: it.tag.clone(),
+                        badge: it.badge.clone(),
+                    })
+                    .collect(),
+            })
+        } else {
+            None
+        };
+        rt.page_cache = Some(crate::runtime::PageCacheKey {
+            engine_page_gen: engine.page_gen(),
+            engine_size: (engine.width, engine.height),
+            dpi_bits: fbits(engine.dpi_scale),
+            viewport_bits: (fbits(vw), fbits(vh)),
+            ui_scale_bits: fbits(glass_core::ui_scale()),
+            dark,
+            use_live,
+            appears_active: theme.appears_active,
+            bg_bits: bits4(bg),
+            accent_bits: bits4(accent),
+            sidebar_tint_bits: bits4(sidebar_tint),
+            backdrop_gen: rt.backdrop_gen,
+            theme_gen: rt.theme_gen,
+            shell: cached_shell,
+        });
     }
-    engine.end_d2d();
     engine.blit_to_backbuffer(&engine.pool.page, false);
 
     // 2b) `.scroll_edge_blur()` frost pyramids are built lazily at composite time: the top-bar
@@ -1464,6 +1578,34 @@ fn animated_overlay_rect(rect: Rect, t: f32, slide_y: f32) -> Rect {
     Rect::new(x, y, w, h)
 }
 
+fn apply_overlay_anim(
+    nodes: &[Node],
+    states: &mut HashMap<u32, NodeState>,
+    idx: usize,
+    t: f32,
+    slide_y: f32,
+    saved: &mut Vec<(u32, f32, f32)>,
+) {
+    let id = nodes[idx].id;
+    if let Some(st) = states.get_mut(&id) {
+        saved.push((id, st.eff_opacity, st.visual.y));
+        st.eff_opacity *= t;
+        st.visual.y += slide_y;
+    }
+    for &c in &nodes[idx].children {
+        apply_overlay_anim(nodes, states, c, t, slide_y, saved);
+    }
+}
+
+fn restore_overlay_anim(states: &mut HashMap<u32, NodeState>, saved: Vec<(u32, f32, f32)>) {
+    for (id, op, y) in saved {
+        if let Some(st) = states.get_mut(&id) {
+            st.eff_opacity = op;
+            st.visual.y = y;
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_overlays(
     nodes: &[Node],
@@ -1550,11 +1692,13 @@ fn render_overlays(
         };
         match &ov.kind {
             OverlayKind::Sheet { .. } => {
+                let anim_t = t.clamp(0.0, 1.0);
                 let fade = ov
                     .root
                     .and_then(|r| states.get(&nodes[r].id))
                     .map(|s| s.eff_opacity)
-                    .unwrap_or(1.0);
+                    .unwrap_or(1.0)
+                    * anim_t;
                 let scrim = sheet_scrim_color(ctx.is_dark);
                 draw_solid_block(
                     engine,
@@ -1565,15 +1709,25 @@ fn render_overlays(
                     fade,
                 );
                 if let Some(root) = ov.root {
+                    let mut saved = Vec::new();
+                    if anim_t < 0.999 {
+                        let slide_y = (1.0 - anim_t) * 28.0;
+                        apply_overlay_anim(nodes, states, root, anim_t, slide_y, &mut saved);
+                    }
                     render_node(nodes, states, focus, engine, ctx, root, None);
+                    if !saved.is_empty() {
+                        restore_overlay_anim(states, saved);
+                    }
                 }
             }
             OverlayKind::FullScreenCover { .. } => {
+                let anim_t = t.clamp(0.0, 1.0);
                 let fade = ov
                     .root
                     .and_then(|r| states.get(&nodes[r].id))
                     .map(|s| s.eff_opacity)
-                    .unwrap_or(1.0);
+                    .unwrap_or(1.0)
+                    * anim_t;
                 let bg = ctx.theme.window_bg(ctx.is_dark);
                 draw_solid_block(
                     engine,
@@ -1584,7 +1738,15 @@ fn render_overlays(
                     fade,
                 );
                 if let Some(root) = ov.root {
+                    let mut saved = Vec::new();
+                    if anim_t < 0.999 {
+                        let slide_y = (1.0 - anim_t) * (viewport.1 * 0.14).clamp(48.0, 120.0);
+                        apply_overlay_anim(nodes, states, root, anim_t, slide_y, &mut saved);
+                    }
                     render_node(nodes, states, focus, engine, ctx, root, None);
+                    if !saved.is_empty() {
+                        restore_overlay_anim(states, saved);
+                    }
                 }
             }
             OverlayKind::Menu { items, .. } => {
@@ -2393,6 +2555,18 @@ fn render_node(
         }
         st.visual
     };
+    // Viewport culling: skip nodes (and pure subtrees) completely outside the active scroll clip
+    // with a generous margin for shadows / press swell. Overlays are painted in their own pass.
+    if let Some(c) = clip {
+        const CULL_MARGIN: f32 = 40.0;
+        let outside = visual.right() < c.x - CULL_MARGIN
+            || visual.x > c.right() + CULL_MARGIN
+            || visual.bottom() < c.y - CULL_MARGIN
+            || visual.y > c.bottom() + CULL_MARGIN;
+        if outside && node.el.overlays.is_empty() && !matches!(node.el.kind, ElementKind::Scroll) {
+            return;
+        }
+    }
     // Only this node's own drawing runs under its paint clip; children are rendered by
     // `render_node_body` with the *inherited* viewport so their own allowance is not
     // clipped away by an ancestor's smaller one.
@@ -2400,6 +2574,39 @@ fn render_node(
     with_children_clip(engine, paint, || {
         render_node_body(nodes, states, focus, engine, ctx, idx, clip)
     });
+}
+
+/// Returns `true` when every node in subtree `idx` is a pure raw-Direct2D primitive or plain
+/// container (no glass shaders, offscreen masks, clips, dark overrides, or native widgets).
+/// Safe to wrap in a single backbuffer `d2d_session`, collapsing dozens of GPU BeginDraw/EndDraw
+/// flushes into one.
+fn is_pure_raw_subtree(nodes: &[Node], idx: usize, parent_dark: bool) -> bool {
+    let node = &nodes[idx];
+    if node.el.props.dark.is_some_and(|d| d != parent_dark)
+        || node.el.props.clip
+        || node.el.props.scroll_edge_blur
+    {
+        return false;
+    }
+    let ok = matches!(
+        node.el.kind,
+        ElementKind::Stack(_)
+            | ElementKind::Group
+            | ElementKind::Spacer
+            | ElementKind::Text(_)
+            | ElementKind::Icon(_)
+            | ElementKind::Shape(_)
+            | ElementKind::Divider(_)
+            | ElementKind::Badge(_)
+            | ElementKind::Image(_)
+            | ElementKind::ListRow { .. }
+    );
+    if !ok {
+        return false;
+    }
+    node.children
+        .iter()
+        .all(|&c| is_pure_raw_subtree(nodes, c, parent_dark))
 }
 
 /// Body of [`render_node`]: paints node `idx`'s surface / content and recurses into its
@@ -2495,7 +2702,10 @@ fn render_node_body(
         // already composited under the bar), not the static page backdrop — the page layer
         // only holds the window background/backdrop, so blurring it would render the band as
         // a flat opaque strip. Snapshot the backbuffer and rebuild the pyramid from it.
-        if engine.build_top_blur_pyramid_from_backbuffer(theme.top_blur_radius_scale) {
+        if engine.build_top_blur_pyramid_from_backbuffer_band(
+            theme.top_blur_radius_scale,
+            band.bottom(),
+        ) {
             engine.draw_top_blur_pyramid_in_rect(band, band_h, strength, tint);
         }
         if scrolled > 1.0 {
@@ -2526,8 +2736,54 @@ fn render_node_body(
                 clip
             };
             with_detached_clip(engine, || {
-                for &c in children {
-                    render_node(nodes, states, focus, engine, ctx, c, child_clip);
+                // Batch contiguous runs of >= 2 pure-raw children into a single backbuffer
+                // Direct2D session so headers/cards/sections flush once instead of N times.
+                if engine.active_d2d_layer().is_some() || children.len() < 2 {
+                    for &c in children {
+                        render_node(nodes, states, focus, engine, ctx, c, child_clip);
+                    }
+                    return;
+                }
+                let child_clip_bleed =
+                    |states: &HashMap<u32, NodeState>, c_idx: usize| -> (bool, Option<Rect>) {
+                        if !is_pure_raw_subtree(nodes, c_idx, ctx.is_dark) {
+                            return (false, None);
+                        }
+                        let Some(c_vis) = states.get(&nodes[c_idx].id).map(|s| s.visual) else {
+                            return (true, child_clip);
+                        };
+                        (true, paint_clip_for(child_clip, c_vis))
+                    };
+                let mut i = 0usize;
+                while i < children.len() {
+                    let (raw0, clip0) = child_clip_bleed(states, children[i]);
+                    if !raw0 {
+                        render_node(nodes, states, focus, engine, ctx, children[i], child_clip);
+                        i += 1;
+                        continue;
+                    }
+                    let mut j = i + 1;
+                    while j < children.len() {
+                        let (rawj, clipj) = child_clip_bleed(states, children[j]);
+                        if rawj && clipj == clip0 {
+                            j += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    if j - i >= 2 {
+                        let run = &children[i..j];
+                        with_children_clip(engine, clip0, || {
+                            d2d_session(engine, |_| {
+                                for &c in run {
+                                    render_node(nodes, states, focus, engine, ctx, c, child_clip);
+                                }
+                            });
+                        });
+                    } else {
+                        render_node(nodes, states, focus, engine, ctx, children[i], child_clip);
+                    }
+                    i = j;
                 }
             });
         }
@@ -2570,11 +2826,28 @@ fn render_node_body(
             } else {
                 clip
             };
-            with_detached_clip(engine, || {
-                for &c in children {
-                    render_node(nodes, states, focus, engine, ctx, c, child_clip);
-                }
-            });
+            // Batch pure-raw rows (e.g. track list rows with cover/text/badges/flat icons)
+            // inside one backbuffer D2D session so we flush once per row instead of 10-15x.
+            let batch_raw = engine.active_d2d_layer().is_none()
+                && children
+                    .iter()
+                    .all(|&c| is_pure_raw_subtree(nodes, c, ctx.is_dark))
+                && clip.is_none_or(|c| {
+                    visual.x >= c.x && visual.right() <= c.right() && visual.y >= c.y && visual.bottom() <= c.bottom()
+                });
+            if batch_raw {
+                d2d_session(engine, |_| {
+                    for &c in children {
+                        render_node(nodes, states, focus, engine, ctx, c, child_clip);
+                    }
+                });
+            } else {
+                with_detached_clip(engine, || {
+                    for &c in children {
+                        render_node(nodes, states, focus, engine, ctx, c, child_clip);
+                    }
+                });
+            }
             if !enabled {
                 draw_disabled_veil(engine, ctx, visual, 10.0);
             }
@@ -2647,7 +2920,8 @@ fn render_node_body(
         | ElementKind::Icon(_)
         | ElementKind::Shape(_)
         | ElementKind::Divider(_)
-        | ElementKind::Badge(_) => {
+        | ElementKind::Badge(_)
+        | ElementKind::Image(_) => {
             let paint = RawPaint {
                 theme: ctx.theme,
                 dark: ctx.is_dark,
@@ -3475,7 +3749,10 @@ fn render_node_body(
                         // Sidebar rows live in the page layer, so build the pyramid from it
                         // right before compositing (a `.scroll_edge_blur()` top bar earlier in
                         // the tree may have rebuilt the pyramid textures from the backbuffer).
-                        engine.build_top_blur_pyramid(theme.top_blur_radius_scale);
+                        engine.build_top_blur_pyramid_band(
+                            theme.top_blur_radius_scale,
+                            sidebar.y + theme.sidebar_blur_height_dp,
+                        );
                         engine.draw_sidebar_pyramid_in_rect(
                             sidebar,
                             theme.sidebar_blur_height_dp,
@@ -3513,5 +3790,117 @@ fn render_node_body(
     // to its top-right corner, inside the enclosing (ancestor) clip.
     if let Some(badge) = &props.badge {
         draw_badge_overlay(engine, visual, badge, ctx.accent, alpha);
+    }
+}
+
+/// Renders a cached premultiplied BGRA8 image inside `rect` with exact rounded corners
+/// (aspect-fill centered, never forcing square rects into circles).
+fn paint_image_bgra(
+    engine: &GlassEngine,
+    spec: &crate::element::ImageSpec,
+    rect: Rect,
+    alpha: f32,
+) {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use windows::core::Interface;
+    use windows::Win32::Graphics::Direct2D::Common::{
+        D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_U,
+    };
+    use windows::Win32::Graphics::Direct2D::{
+        ID2D1Bitmap1, D2D1_BITMAP_BRUSH_PROPERTIES1, D2D1_BITMAP_OPTIONS_NONE,
+        D2D1_BITMAP_PROPERTIES1, D2D1_BRUSH_PROPERTIES, D2D1_EXTEND_MODE_CLAMP,
+        D2D1_INTERPOLATION_MODE_LINEAR, D2D1_ROUNDED_RECT,
+    };
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+
+    if spec.width == 0 || spec.height == 0 || rect.w <= 0.5 || rect.h <= 0.5 {
+        return;
+    }
+    let expected = (spec.width as usize).saturating_mul(spec.height as usize).saturating_mul(4);
+    if spec.pixels.len() < expected || alpha <= 0.005 {
+        return;
+    }
+
+    thread_local! {
+        static BMP_CACHE: RefCell<HashMap<(usize, String), ID2D1Bitmap1>> = RefCell::new(HashMap::new());
+    }
+
+    let dc = &engine.d2d_dc;
+    let cache_key = (dc.as_raw() as usize, spec.key.clone());
+    let bmp = BMP_CACHE.with(|cache| {
+        let mut map = cache.borrow_mut();
+        if let Some(existing) = map.get(&cache_key) {
+            return Some(existing.clone());
+        }
+        if map.len() > 220 {
+            map.clear();
+        }
+        let props = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            bitmapOptions: D2D1_BITMAP_OPTIONS_NONE,
+            colorContext: std::mem::ManuallyDrop::new(None),
+        };
+        let size = D2D_SIZE_U {
+            width: spec.width,
+            height: spec.height,
+        };
+        let pitch = spec.width * 4;
+        let created = unsafe {
+            dc.CreateBitmap(size, Some(spec.pixels.as_ptr() as *const _), pitch, &props)
+        }
+        .ok()?;
+        map.insert(cache_key, created.clone());
+        Some(created)
+    });
+
+    let Some(bmp) = bmp else { return };
+
+    // Aspect-fill (cover) transform centered in `rect`.
+    let sw = spec.width as f32;
+    let sh = spec.height as f32;
+    let scale = (rect.w / sw).max(rect.h / sh);
+    let tx = rect.x + (rect.w - sw * scale) * 0.5;
+    let ty = rect.y + (rect.h - sh * scale) * 0.5;
+
+    let bmp_props = D2D1_BITMAP_BRUSH_PROPERTIES1 {
+        extendModeX: D2D1_EXTEND_MODE_CLAMP,
+        extendModeY: D2D1_EXTEND_MODE_CLAMP,
+        interpolationMode: D2D1_INTERPOLATION_MODE_LINEAR,
+    };
+    let mut brush_props = D2D1_BRUSH_PROPERTIES::default();
+    brush_props.opacity = alpha.clamp(0.0, 1.0);
+    brush_props.transform.M11 = scale;
+    brush_props.transform.M12 = 0.0;
+    brush_props.transform.M21 = 0.0;
+    brush_props.transform.M22 = scale;
+    brush_props.transform.M31 = tx;
+    brush_props.transform.M32 = ty;
+
+    let Ok(brush) = (unsafe { dc.CreateBitmapBrush(&bmp, Some(&bmp_props), Some(&brush_props)) })
+    else {
+        return;
+    };
+    let r = spec.radius.clamp(0.0, rect.w.min(rect.h) * 0.5);
+    let d2d_r = D2D_RECT_F {
+        left: rect.x,
+        top: rect.y,
+        right: rect.x + rect.w,
+        bottom: rect.y + rect.h,
+    };
+    if r > 0.2 {
+        let rr = D2D1_ROUNDED_RECT {
+            rect: d2d_r,
+            radiusX: r,
+            radiusY: r,
+        };
+        unsafe { dc.FillRoundedRectangle(&rr, &brush) };
+    } else {
+        unsafe { dc.FillRectangle(&d2d_r, &brush) };
     }
 }

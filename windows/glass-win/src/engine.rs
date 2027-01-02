@@ -1,6 +1,7 @@
 //! Native Windows D3D11 + Direct2D + DirectWrite + HLSL Liquid Glass engine.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::CString;
 use std::path::Path;
 
@@ -15,7 +16,7 @@ use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_RECT_F,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1CreateFactory, ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext, ID2D1Factory1,
+    D2D1CreateFactory, ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext, ID2D1Factory1, ID2D1Layer,
     ID2D1SolidColorBrush, D2D1_ANTIALIAS_MODE_ALIASED, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
     D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
     D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
@@ -314,6 +315,42 @@ fn clip_to_d2d(clip: Rect, dpi_scale: f32, width: u32, height: u32) -> D2D_RECT_
     }
 }
 
+/// Returns the vertical/horizontal tap halo (in `dst` pixels) of `blur_pass` for `radius_px`.
+#[inline]
+fn blur_halo_px(radius_px: f32) -> f32 {
+    let sigma = (radius_px * 0.65).max(0.0);
+    if sigma < 0.15 {
+        return 0.0;
+    }
+    let step = (sigma / 9.5).max(1.0);
+    let sigma_eff = sigma / step;
+    let taps = (sigma_eff * 2.5).ceil().clamp(0.0, 24.0);
+    taps * step + 2.0
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct TextFormatKey {
+    size_bits: u32,
+    weight: i32,
+    h_align: i32,
+    v_align: i32,
+    wrap: bool,
+}
+
+#[inline]
+fn f32_cache_bits(v: f32) -> u32 {
+    if v == 0.0 {
+        0.0f32.to_bits()
+    } else {
+        v.to_bits()
+    }
+}
+
+#[inline]
+fn expanded_dp(r: Rect, pad: f32) -> Rect {
+    Rect::new(r.x - pad, r.y - pad, r.w + pad * 2.0, r.h + pad * 2.0)
+}
+
 /// Core hardware-accelerated Liquid Glass engine backed by D3D11 + Direct2D + DirectWrite.
 pub struct GlassEngine {
     pub d3d_device: ID3D11Device,
@@ -403,6 +440,26 @@ pub struct GlassEngine {
     /// `true` when the active top blur pyramid was built from `pool.combined` (backbuffer snapshot)
     /// rather than `pool.page`, so level 4 (`t4`) stays consistent with the blurred levels.
     top_pyr_from_combined: Cell<bool>,
+    /// Monotonic generation bumped whenever `pool.page` is recorded or resized, used to skip
+    /// redundant full-res `blur_pass` work within a frame (or across unchanged page frames).
+    page_gen: Cell<u64>,
+    /// Cached `(page_gen, radius_bits, sat_bits)` currently residing in `pool.blur_b`.
+    blur_b_cache: Cell<Option<(u64, u32, u32)>>,
+    /// Cached `(page_gen, radius_bits, sat_bits)` currently residing in `pool.role_tmp`.
+    role_tmp_cache: Cell<Option<(u64, u32, u32)>>,
+    /// Alias-safe solid color brush cache keyed by exact RGBA float bits (bounded to 256).
+    brush_cache: RefCell<HashMap<[u32; 4], ID2D1SolidColorBrush>>,
+    /// DirectWrite `IDWriteTextFormat` cache keyed by exact typography + alignment tuple (bounded to 128).
+    text_format_cache: RefCell<HashMap<TextFormatKey, windows::Win32::Graphics::DirectWrite::IDWriteTextFormat>>,
+    /// DirectWrite ellipsis trimming sign cache keyed by exact `TextFormatKey` (bounded to 128).
+    ellipsis_sign_cache: RefCell<HashMap<TextFormatKey, windows::Win32::Graphics::DirectWrite::IDWriteInlineObject>>,
+    /// Reusable Direct2D `ID2D1Layer` pool (avoids per-clip / per-fade COM layer allocations).
+    layer_pool: RefCell<Vec<ID2D1Layer>>,
+    /// Active layers pushed by `push_opacity_layer` (returned to `layer_pool` on `pop_opacity_layer`).
+    opacity_layers: RefCell<Vec<ID2D1Layer>>,
+    /// Cached base `IDWriteTextFormat` factory inputs (avoids repeated `HSTRING` allocs).
+    font_family: HSTRING,
+    font_locale: HSTRING,
 }
 
 impl GlassEngine {
@@ -762,6 +819,16 @@ impl GlassEngine {
             clip_stack: RefCell::new(Vec::new()),
             d2d_clip_pushed: Cell::new(false),
             top_pyr_from_combined: Cell::new(false),
+            page_gen: Cell::new(1),
+            blur_b_cache: Cell::new(None),
+            role_tmp_cache: Cell::new(None),
+            brush_cache: RefCell::new(HashMap::new()),
+            text_format_cache: RefCell::new(HashMap::new()),
+            ellipsis_sign_cache: RefCell::new(HashMap::new()),
+            layer_pool: RefCell::new(Vec::new()),
+            opacity_layers: RefCell::new(Vec::new()),
+            font_family: HSTRING::from("Microsoft YaHei UI"),
+            font_locale: HSTRING::from("zh-CN"),
         };
         engine.create_backbuffer_views()?;
         Ok(engine)
@@ -863,13 +930,26 @@ impl GlassEngine {
         unsafe { self.d2d_dc.SetDpi(dpi, dpi) };
         self.create_backbuffer_views()?;
         self.pool = BackdropPool::create(&self.d3d_device, &self.d2d_dc, width, height, dpi)?;
+        self.page_gen.set(self.page_gen.get().wrapping_add(1));
+        self.blur_b_cache.set(None);
+        self.role_tmp_cache.set(None);
         Ok(())
     }
 
-    /// Creates a Direct2D solid color brush from our platform-agnostic `ColorF`.
+    /// Creates (or returns a cached) Direct2D solid color brush from our platform-agnostic `ColorF`.
+    /// Keyed by exact RGBA bits so callers holding two different-color brushes simultaneously never alias.
     #[inline]
     pub fn brush(&self, c: ColorF) -> Result<ID2D1SolidColorBrush> {
-        unsafe {
+        let key = [
+            f32_cache_bits(c.r),
+            f32_cache_bits(c.g),
+            f32_cache_bits(c.b),
+            f32_cache_bits(c.a),
+        ];
+        if let Some(b) = self.brush_cache.borrow().get(&key) {
+            return Ok(b.clone());
+        }
+        let b = unsafe {
             self.d2d_dc.CreateSolidColorBrush(
                 &D2D1_COLOR_F {
                     r: c.r,
@@ -878,8 +958,14 @@ impl GlassEngine {
                     a: c.a,
                 },
                 None,
-            )
+            )?
+        };
+        let mut cache = self.brush_cache.borrow_mut();
+        if cache.len() >= 256 {
+            cache.clear();
         }
+        cache.insert(key, b.clone());
+        Ok(b)
     }
 
     #[inline]
@@ -918,6 +1004,74 @@ impl GlassEngine {
             self.d3d_ctx
                 .OMSetRenderTargets(Some(&[Some(target.clone())]), None);
         }
+    }
+
+    /// Binds fullscreen pipeline state directly with the hardware scissor restricted to
+    /// `region_dp ∩ active clip` (avoids the plain -> scissor -> plain rasterizer thrash).
+    /// Returns `false` if the resulting scissor rect is empty.
+    #[inline]
+    fn bind_fullscreen_scissored(
+        &self,
+        target: &ID3D11RenderTargetView,
+        w: u32,
+        h: u32,
+        blend: &ID3D11BlendState,
+        region_dp: Rect,
+    ) -> bool {
+        let sc = scissor_for_region(
+            region_dp,
+            self.clip.get(),
+            self.dpi_scale,
+            self.width,
+            self.height,
+        );
+        if sc.right <= sc.left || sc.bottom <= sc.top {
+            return false;
+        }
+        let vp = D3D11_VIEWPORT {
+            TopLeftX: 0.0,
+            TopLeftY: 0.0,
+            Width: w as f32,
+            Height: h as f32,
+            MinDepth: 0.0,
+            MaxDepth: 1.0,
+        };
+        unsafe {
+            self.d2d_dc.SetTarget(None);
+            self.d3d_ctx
+                .IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            self.d3d_ctx.IASetInputLayout(None);
+            self.d3d_ctx.VSSetShader(&self.vs_fullscreen, None);
+            self.d3d_ctx.RSSetState(&self.rasterizer_scissor);
+            self.d3d_ctx.RSSetScissorRects(Some(&[sc]));
+            self.d3d_ctx.RSSetViewports(Some(&[vp]));
+            self.d3d_ctx
+                .PSSetSamplers(0, Some(&[Some(self.sampler_linear.clone())]));
+            self.d3d_ctx.OMSetBlendState(blend, None, 0xFFFF_FFFF);
+            self.d3d_ctx
+                .OMSetRenderTargets(Some(&[Some(target.clone())]), None);
+        }
+        true
+    }
+
+    /// Updates only the backbuffer scissor rectangle while the scissor-enabled rasterizer is
+    /// already bound. Returns `false` if the intersection is empty.
+    #[inline]
+    fn set_backbuffer_scissor(&self, region_dp: Rect) -> bool {
+        let sc = scissor_for_region(
+            region_dp,
+            self.clip.get(),
+            self.dpi_scale,
+            self.width,
+            self.height,
+        );
+        if sc.right <= sc.left || sc.bottom <= sc.top {
+            return false;
+        }
+        unsafe {
+            self.d3d_ctx.RSSetScissorRects(Some(&[sc]));
+        }
+        true
     }
 
     /// Returns `true` when `target` is the swap-chain backbuffer render target view.
@@ -1029,6 +1183,14 @@ impl GlassEngine {
             // Nested backbuffer overlay: the outer session already owns the target and clip.
             return;
         }
+        // Recording into `pool.page` invalidates any cached blurs derived from the previous page.
+        if let Some(t) = target {
+            if t.texture.as_raw() == self.pool.page.texture.as_raw() {
+                self.page_gen.set(self.page_gen.get().wrapping_add(1));
+                self.blur_b_cache.set(None);
+                self.role_tmp_cache.set(None);
+            }
+        }
         unsafe {
             self.unbind_srvs();
             self.d3d_ctx.OMSetRenderTargets(None, None);
@@ -1091,6 +1253,33 @@ impl GlassEngine {
         self.d2d_phase.active.get()
     }
 
+    /// Monotonic generation of `pool.page` (bumped on every `begin_d2d(Some(&pool.page), ..)`,
+    /// `blur_pass(..., &pool.page, ...)`, or `resize`). Callers can compare this alongside their
+    /// own backdrop/sidebar key to skip re-recording an unchanged page layer across frames.
+    #[inline]
+    pub fn page_gen(&self) -> u64 {
+        self.page_gen.get()
+    }
+
+    /// Acquires a reusable Direct2D `ID2D1Layer` from the engine pool (creating one only if the
+    /// pool is empty). Pair with [`Self::release_layer`] after `PopLayer`.
+    #[inline]
+    pub fn acquire_layer(&self) -> Result<ID2D1Layer> {
+        if let Some(layer) = self.layer_pool.borrow_mut().pop() {
+            return Ok(layer);
+        }
+        unsafe { self.d2d_dc.CreateLayer(None) }
+    }
+
+    /// Returns a popped Direct2D `ID2D1Layer` to the engine pool (capped at 16 entries).
+    #[inline]
+    pub fn release_layer(&self, layer: ID2D1Layer) {
+        let mut pool = self.layer_pool.borrow_mut();
+        if pool.len() < 16 {
+            pool.push(layer);
+        }
+    }
+
     /// Returns `true` while an offscreen (page/mask/blur) layer is recording.
     #[inline]
     pub fn is_offscreen_recording(&self) -> bool {
@@ -1105,10 +1294,10 @@ impl GlassEngine {
         if op >= 0.999 {
             return false;
         }
+        let Ok(layer) = self.acquire_layer() else {
+            return false;
+        };
         unsafe {
-            let Ok(layer) = self.d2d_dc.CreateLayer(None) else {
-                return false;
-            };
             let params = windows::Win32::Graphics::Direct2D::D2D1_LAYER_PARAMETERS1 {
                 contentBounds: windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F {
                     left: f32::NEG_INFINITY,
@@ -1126,6 +1315,7 @@ impl GlassEngine {
             };
             self.d2d_dc.PushLayer(&params, Some(&layer));
         }
+        self.opacity_layers.borrow_mut().push(layer);
         true
     }
 
@@ -1133,6 +1323,9 @@ impl GlassEngine {
         if pushed {
             unsafe {
                 self.d2d_dc.PopLayer();
+            }
+            if let Some(layer) = self.opacity_layers.borrow_mut().pop() {
+                self.release_layer(layer);
             }
         }
     }
@@ -1159,6 +1352,222 @@ impl GlassEngine {
             "{}",
             blur_phase_error(self.active_d2d_layer()).unwrap_or_default()
         );
+        let page_ptr = self.pool.page.texture.as_raw();
+        let blur_b_ptr = self.pool.blur_b.texture.as_raw();
+        let role_ptr = self.pool.role_tmp.texture.as_raw();
+        let src_is_page = src.texture.as_raw() == page_ptr;
+        let dst_ptr = dst.texture.as_raw();
+        let dst_is_blur_b = dst_ptr == blur_b_ptr;
+        let dst_is_role = dst_ptr == role_ptr;
+        let cur_gen = self.page_gen.get();
+        let key = (cur_gen, f32_cache_bits(radius_px), f32_cache_bits(saturation));
+
+        if dst_ptr == page_ptr {
+            self.page_gen.set(cur_gen.wrapping_add(1));
+            self.blur_b_cache.set(None);
+            self.role_tmp_cache.set(None);
+        } else if src_is_page && dst_is_blur_b {
+            if self.blur_b_cache.get() == Some(key) {
+                return;
+            }
+            // Reuse sibling `role_tmp` via a pure GPU copy if it holds the exact same blur.
+            if self.role_tmp_cache.get() == Some(key) {
+                self.unbind_srvs();
+                unsafe {
+                    self.d2d_dc.SetTarget(None);
+                    self.d3d_ctx.OMSetRenderTargets(None, None);
+                    self.d3d_ctx.CopyResource(&dst.texture, &self.pool.role_tmp.texture);
+                }
+                self.blur_b_cache.set(Some(key));
+                return;
+            }
+        } else if src_is_page && dst_is_role {
+            if self.role_tmp_cache.get() == Some(key) {
+                return;
+            }
+            // Reuse sibling `blur_b` via a pure GPU copy if it holds the exact same blur.
+            if self.blur_b_cache.get() == Some(key) {
+                self.unbind_srvs();
+                unsafe {
+                    self.d2d_dc.SetTarget(None);
+                    self.d3d_ctx.OMSetRenderTargets(None, None);
+                    self.d3d_ctx.CopyResource(&dst.texture, &self.pool.blur_b.texture);
+                }
+                self.role_tmp_cache.set(Some(key));
+                return;
+            }
+        }
+
+        self.blur_pass_raw(src, scratch, dst, radius_px, saturation, None, None);
+
+        if dst_is_blur_b {
+            self.blur_b_cache.set(if src_is_page { Some(key) } else { None });
+        } else if dst_is_role {
+            self.role_tmp_cache.set(if src_is_page { Some(key) } else { None });
+        }
+    }
+
+    /// Copies only `region_dp` (+ exact refraction & separable Gaussian tap halo) from the
+    /// current swap-chain backbuffer into `pool.combined`, and blurs only that sub-region into
+    /// `pool.role_tmp`. Avoids a full-screen copy + blur while dragging tiny `Toggle`/`Slider`
+    /// liquid-glass knobs.
+    #[track_caller]
+    pub fn blur_backbuffer_region_to_role(
+        &self,
+        region_dp: Rect,
+        refract_pad_dp: f32,
+        radius_px: f32,
+        saturation: f32,
+    ) -> bool {
+        assert!(
+            self.active_d2d_layer().is_none(),
+            "{}",
+            blur_phase_error(self.active_d2d_layer()).unwrap_or_default()
+        );
+        let Some(bb) = self.backbuffer_tex.as_ref() else {
+            return false;
+        };
+        let s = self.dpi_scale;
+        let w = self.width as i32;
+        let h = self.height as i32;
+        let out_rect = expanded_dp(region_dp, refract_pad_dp.max(0.0) + 2.0);
+        let ox0 = (out_rect.x * s).floor().clamp(0.0, w as f32) as i32;
+        let oy0 = (out_rect.y * s).floor().clamp(0.0, h as f32) as i32;
+        let ox1 = (out_rect.right() * s).ceil().clamp(0.0, w as f32) as i32;
+        let oy1 = (out_rect.bottom() * s).ceil().clamp(0.0, h as f32) as i32;
+        if ox1 <= ox0 || oy1 <= oy0 {
+            return false;
+        }
+        let halo = blur_halo_px(radius_px).ceil() as i32;
+        let cx0 = (ox0 - halo).clamp(0, w);
+        let cy0 = (oy0 - halo).clamp(0, h);
+        let cx1 = (ox1 + halo).clamp(0, w);
+        let cy1 = (oy1 + halo).clamp(0, h);
+
+        self.unbind_srvs();
+        unsafe {
+            self.d2d_dc.SetTarget(None);
+            self.d3d_ctx.OMSetRenderTargets(None, None);
+            let bx = windows::Win32::Graphics::Direct3D11::D3D11_BOX {
+                left: cx0 as u32,
+                top: cy0 as u32,
+                front: 0,
+                right: cx1 as u32,
+                bottom: cy1 as u32,
+                back: 1,
+            };
+            self.d3d_ctx.CopySubresourceRegion(
+                &self.pool.combined.texture,
+                0,
+                cx0 as u32,
+                cy0 as u32,
+                0,
+                bb,
+                0,
+                Some(&bx),
+            );
+        }
+
+        let src = &self.pool.combined;
+        let scratch = &self.pool.blur_a;
+        let dst = &self.pool.role_tmp;
+        self.role_tmp_cache.set(None);
+
+        let sigma = (radius_px * 0.65).max(0.0);
+        let step = (sigma / 9.5).max(1.0);
+        let sigma_eff = sigma / step;
+        let taps = (sigma_eff * 2.5).ceil().clamp(0.0, 24.0);
+        let out_sc = windows::Win32::Foundation::RECT {
+            left: ox0,
+            top: oy0,
+            right: ox1,
+            bottom: oy1,
+        };
+        let h_sc = windows::Win32::Foundation::RECT {
+            left: ox0,
+            top: cy0,
+            right: ox1,
+            bottom: cy1,
+        };
+
+        if sigma < 0.15 {
+            let cb = BlurCB {
+                dir_and_tex: [0.0, 0.0, 1.0 / dst.width as f32, 1.0 / dst.height as f32],
+                params: [0.0, 0.0, saturation, 1.0],
+            };
+            upload_cb(&self.d3d_ctx, &self.cb_blur, &cb);
+            self.bind_fullscreen_base(&dst.rtv, dst.width, dst.height, &self.blend_opaque);
+            unsafe {
+                self.d3d_ctx.RSSetState(&self.rasterizer_scissor);
+                self.d3d_ctx.RSSetScissorRects(Some(&[out_sc]));
+                self.d3d_ctx.PSSetShader(&self.ps_copy, None);
+                self.d3d_ctx
+                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
+                self.d3d_ctx
+                    .PSSetShaderResources(0, Some(&[Some(src.srv.clone())]));
+                self.d3d_ctx.Draw(3, 0);
+                self.d3d_ctx.RSSetState(&self.rasterizer);
+            }
+            self.unbind_srvs();
+            return true;
+        }
+
+        // Horizontal pass (rows [cy0, cy1), cols [ox0, ox1)).
+        let cb_h = BlurCB {
+            dir_and_tex: [step, 0.0, 1.0 / scratch.width as f32, 1.0 / scratch.height as f32],
+            params: [sigma_eff, taps, 1.0, 1.0],
+        };
+        upload_cb(&self.d3d_ctx, &self.cb_blur, &cb_h);
+        self.bind_fullscreen_base(&scratch.rtv, scratch.width, scratch.height, &self.blend_opaque);
+        unsafe {
+            self.d3d_ctx.RSSetState(&self.rasterizer_scissor);
+            self.d3d_ctx.RSSetScissorRects(Some(&[h_sc]));
+            self.d3d_ctx.PSSetShader(&self.ps_blur, None);
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
+            self.d3d_ctx
+                .PSSetShaderResources(0, Some(&[Some(src.srv.clone())]));
+            self.d3d_ctx.Draw(3, 0);
+            self.d3d_ctx.RSSetState(&self.rasterizer);
+        }
+
+        // Vertical pass (only [ox0, ox1) × [oy0, oy1)).
+        let cb_v = BlurCB {
+            dir_and_tex: [0.0, step, 1.0 / dst.width as f32, 1.0 / dst.height as f32],
+            params: [sigma_eff, taps, saturation, 1.0],
+        };
+        upload_cb(&self.d3d_ctx, &self.cb_blur, &cb_v);
+        self.unbind_srvs();
+        self.bind_fullscreen_base(&dst.rtv, dst.width, dst.height, &self.blend_opaque);
+        unsafe {
+            self.d3d_ctx.RSSetState(&self.rasterizer_scissor);
+            self.d3d_ctx.RSSetScissorRects(Some(&[out_sc]));
+            self.d3d_ctx.PSSetShader(&self.ps_blur, None);
+            self.d3d_ctx
+                .PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
+            self.d3d_ctx
+                .PSSetShaderResources(0, Some(&[Some(scratch.srv.clone())]));
+            self.d3d_ctx.Draw(3, 0);
+            self.d3d_ctx.RSSetState(&self.rasterizer);
+        }
+        self.unbind_srvs();
+        true
+    }
+
+    /// Executes separable Gaussian blur + optional vibrancy saturation from `src` into `dst`,
+    /// optionally restricting the horizontal (`h_max_y`) and vertical (`v_max_y`) passes to
+    /// `[0, max_y)` pixels in `scratch`/`dst` coordinates.
+    #[allow(clippy::too_many_arguments)]
+    fn blur_pass_raw(
+        &self,
+        src: &GpuTarget,
+        scratch: &GpuTarget,
+        dst: &GpuTarget,
+        radius_px: f32,
+        saturation: f32,
+        h_max_y: Option<i32>,
+        v_max_y: Option<i32>,
+    ) {
         let sigma = (radius_px * 0.65).max(0.0);
         // Scale tap stride smoothly for wide blurs so ANY radius (0..40+ dp) stays continuous
         // on full-res targets without tap clamping or discrete half-res switching jumps.
@@ -1179,12 +1588,25 @@ impl GlassEngine {
             self.unbind_srvs();
             self.bind_fullscreen_base(&dst.rtv, dst.width, dst.height, &self.blend_opaque);
             unsafe {
+                if let Some(my) = v_max_y {
+                    let sc = windows::Win32::Foundation::RECT {
+                        left: 0,
+                        top: 0,
+                        right: dst.width as i32,
+                        bottom: my.clamp(0, dst.height as i32),
+                    };
+                    self.d3d_ctx.RSSetState(&self.rasterizer_scissor);
+                    self.d3d_ctx.RSSetScissorRects(Some(&[sc]));
+                }
                 self.d3d_ctx.PSSetShader(&self.ps_copy, None);
                 self.d3d_ctx
                     .PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
                 self.d3d_ctx
                     .PSSetShaderResources(0, Some(&[Some(src.srv.clone())]));
                 self.d3d_ctx.Draw(3, 0);
+                if v_max_y.is_some() {
+                    self.d3d_ctx.RSSetState(&self.rasterizer);
+                }
             }
             self.unbind_srvs();
             return;
@@ -1204,12 +1626,25 @@ impl GlassEngine {
             &self.blend_opaque,
         );
         unsafe {
+            if let Some(my) = h_max_y {
+                let sc = windows::Win32::Foundation::RECT {
+                    left: 0,
+                    top: 0,
+                    right: scratch.width as i32,
+                    bottom: my.clamp(0, scratch.height as i32),
+                };
+                self.d3d_ctx.RSSetState(&self.rasterizer_scissor);
+                self.d3d_ctx.RSSetScissorRects(Some(&[sc]));
+            }
             self.d3d_ctx.PSSetShader(&self.ps_blur, None);
             self.d3d_ctx
                 .PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
             self.d3d_ctx
                 .PSSetShaderResources(0, Some(&[Some(src.srv.clone())]));
             self.d3d_ctx.Draw(3, 0);
+            if h_max_y.is_some() {
+                self.d3d_ctx.RSSetState(&self.rasterizer);
+            }
         }
 
         // Vertical pass: scratch -> dst (applies vibrancy saturation boost once)
@@ -1221,12 +1656,25 @@ impl GlassEngine {
         self.unbind_srvs();
         self.bind_fullscreen_base(&dst.rtv, dst.width, dst.height, &self.blend_opaque);
         unsafe {
+            if let Some(my) = v_max_y {
+                let sc = windows::Win32::Foundation::RECT {
+                    left: 0,
+                    top: 0,
+                    right: dst.width as i32,
+                    bottom: my.clamp(0, dst.height as i32),
+                };
+                self.d3d_ctx.RSSetState(&self.rasterizer_scissor);
+                self.d3d_ctx.RSSetScissorRects(Some(&[sc]));
+            }
             self.d3d_ctx.PSSetShader(&self.ps_blur, None);
             self.d3d_ctx
                 .PSSetConstantBuffers(0, Some(&[Some(self.cb_blur.clone())]));
             self.d3d_ctx
                 .PSSetShaderResources(0, Some(&[Some(scratch.srv.clone())]));
             self.d3d_ctx.Draw(3, 0);
+            if v_max_y.is_some() {
+                self.d3d_ctx.RSSetState(&self.rasterizer);
+            }
         }
         self.unbind_srvs();
     }
@@ -1386,6 +1834,20 @@ impl GlassEngine {
 
     /// Blits a texture directly onto the backbuffer (or another RTV) with optional premul alpha blending.
     pub fn blit_to_backbuffer(&self, src: &GpuTarget, premul_blend: bool) {
+        if !premul_blend
+            && self.clip.get().is_none()
+            && src.width == self.width
+            && src.height == self.height
+        {
+            if let Some(bb) = self.backbuffer_tex.as_ref() {
+                unsafe {
+                    self.d2d_dc.SetTarget(None);
+                    self.unbind_srvs();
+                    self.d3d_ctx.CopyResource(bb, &src.texture);
+                }
+                return;
+            }
+        }
         let cb = BlurCB {
             dir_and_tex: [0.0; 4],
             params: [0.0, 0.0, 1.0, 1.0],
@@ -1410,41 +1872,100 @@ impl GlassEngine {
         self.unbind_srvs();
     }
 
-    /// Builds the 5-level top progressive Gaussian blur pyramid (`[32, 18, 8, 2, 0] dp` x `radius_scale`)
+    /// Builds the top progressive Gaussian blur pyramid (`[32, 18, 8, 2, 0] dp` x `radius_scale`)
     /// from `src`, which must be a full-size backbuffer-shaped target (BGRA8).
-    pub fn build_top_blur_pyramid_from(&self, src: &GpuTarget, radius_scale: f32) {
+    ///
+    /// When `band_bottom_dp` is `Some(y)`, only the rows needed to produce bit-exact pixels in
+    /// `[0, y]` (plus exact separable Gaussian tap halos) are blurred. When `include_level3` is
+    /// `false`, the full-res `pyr_2` level (unused by `TOP_BLUR_PYRAMID_PS`) is skipped.
+    fn build_top_blur_pyramid_impl(
+        &self,
+        src: &GpuTarget,
+        radius_scale: f32,
+        band_bottom_dp: Option<f32>,
+        include_level3: bool,
+    ) {
+        assert!(
+            self.active_d2d_layer().is_none(),
+            "{}",
+            blur_phase_error(self.active_d2d_layer()).unwrap_or_default()
+        );
         let k = radius_scale.clamp(0.25, 3.0);
         let s = self.dpi_scale;
+        let r18 = 18.0 * s * 0.5 * k;
+        let r32 = 24.0 * s * 0.5 * k;
+        let r8 = 8.0 * s * k;
+        let r2 = 2.0 * s * k;
+
+        let (h18, v18, h32, v32, h8, v8, h2, v2) = if let Some(bot_dp) = band_bottom_dp {
+            let full_bot = (bot_dp * s).ceil() as i32 + 2;
+            let half_bot = (full_bot as f32 * 0.5).ceil() as i32 + 2;
+            let halo_32 = blur_halo_px(r32).ceil() as i32;
+            let halo_18 = blur_halo_px(r18).ceil() as i32;
+            let halo_8 = blur_halo_px(r8).ceil() as i32;
+            let halo_2 = blur_halo_px(r2).ceil() as i32;
+            let pyr18_valid = half_bot + halo_32;
+            (
+                Some(pyr18_valid + halo_18),
+                Some(pyr18_valid),
+                Some(half_bot + halo_32),
+                Some(half_bot),
+                Some(full_bot + halo_8),
+                Some(full_bot),
+                Some(full_bot + halo_2),
+                Some(full_bot),
+            )
+        } else {
+            (None, None, None, None, None, None, None, None)
+        };
+
         // Downsample source into half-res levels for crisp, fast 18 & 32 dp wide blurs.
-        self.blur_pass(
+        self.blur_pass_raw(
             src,
             &self.pool.pyr_tmp_a,
             &self.pool.pyr_18,
-            18.0 * s * 0.5 * k,
+            r18,
             1.12,
+            h18,
+            v18,
         );
-        self.blur_pass(
+        self.blur_pass_raw(
             &self.pool.pyr_18,
             &self.pool.pyr_tmp_a,
             &self.pool.pyr_32,
-            24.0 * s * 0.5 * k,
+            r32,
             1.0,
+            h32,
+            v32,
         );
-        // Full-res crisp 8 dp & 2 dp levels.
-        self.blur_pass(
+        // Full-res crisp 8 dp level.
+        self.blur_pass_raw(
             src,
             &self.pool.blur_a,
             &self.pool.pyr_8,
-            8.0 * s * k,
+            r8,
             1.15,
+            h8,
+            v8,
         );
-        self.blur_pass(
-            src,
-            &self.pool.blur_a,
-            &self.pool.pyr_2,
-            2.0 * s * k,
-            1.1,
-        );
+        if include_level3 {
+            // Full-res crisp 2 dp level (used by `SIDEBAR_PYRAMID_PS`; unused by uniform top bar).
+            self.blur_pass_raw(
+                src,
+                &self.pool.blur_a,
+                &self.pool.pyr_2,
+                r2,
+                1.1,
+                h2,
+                v2,
+            );
+        }
+    }
+
+    /// Builds the 5-level top progressive Gaussian blur pyramid (`[32, 18, 8, 2, 0] dp` x `radius_scale`)
+    /// from `src`, which must be a full-size backbuffer-shaped target (BGRA8).
+    pub fn build_top_blur_pyramid_from(&self, src: &GpuTarget, radius_scale: f32) {
+        self.build_top_blur_pyramid_impl(src, radius_scale, None, true);
     }
 
     /// Builds the top blur pyramid from the static page layer (`pool.page`: window background +
@@ -1453,6 +1974,13 @@ impl GlassEngine {
     pub fn build_top_blur_pyramid(&self, radius_scale: f32) {
         self.top_pyr_from_combined.set(false);
         self.build_top_blur_pyramid_from(&self.pool.page, radius_scale);
+    }
+
+    /// Band-scoped variant of [`Self::build_top_blur_pyramid`] for a top-edge sidebar frost
+    /// ending at `band_bottom_dp`, skipping rows strictly below the blur halo.
+    pub fn build_top_blur_pyramid_band(&self, radius_scale: f32, band_bottom_dp: f32) {
+        self.top_pyr_from_combined.set(false);
+        self.build_top_blur_pyramid_impl(&self.pool.page, radius_scale, Some(band_bottom_dp), true);
     }
 
     /// Snapshots the current swap-chain backbuffer into `pool.combined` and builds the top blur
@@ -1470,7 +1998,59 @@ impl GlassEngine {
             self.d3d_ctx.CopyResource(&self.pool.combined.texture, bb);
         }
         self.top_pyr_from_combined.set(true);
-        self.build_top_blur_pyramid_from(&self.pool.combined, radius_scale);
+        self.build_top_blur_pyramid_impl(&self.pool.combined, radius_scale, None, false);
+        true
+    }
+
+    /// Band-scoped variant of [`Self::build_top_blur_pyramid_from_backbuffer`] for a
+    /// `.scroll_edge_blur()` bar ending at `band_bottom_dp`. Copies only the required top rows
+    /// of the backbuffer, skips the unused `pyr_2` level, and scissors every blur pass to its
+    /// exact tap halo.
+    pub fn build_top_blur_pyramid_from_backbuffer_band(
+        &self,
+        radius_scale: f32,
+        band_bottom_dp: f32,
+    ) -> bool {
+        let Some(bb) = self.backbuffer_tex.as_ref() else {
+            return false;
+        };
+        let k = radius_scale.clamp(0.25, 3.0);
+        let s = self.dpi_scale;
+        let full_bot = (band_bottom_dp * s).ceil() as i32 + 2;
+        let half_bot = (full_bot as f32 * 0.5).ceil() as i32 + 2;
+        let halo_32 = blur_halo_px(24.0 * s * 0.5 * k).ceil() as i32;
+        let halo_18 = blur_halo_px(18.0 * s * 0.5 * k).ceil() as i32;
+        let halo_8 = blur_halo_px(8.0 * s * k).ceil() as i32;
+        let copy_bottom = ((half_bot + halo_32 + halo_18 + 2) * 2)
+            .max(full_bot + halo_8 + 2)
+            .clamp(1, self.height as i32) as u32;
+
+        self.unbind_srvs();
+        unsafe {
+            self.d2d_dc.SetTarget(None);
+            self.d3d_ctx.OMSetRenderTargets(None, None);
+            if copy_bottom >= self.height {
+                self.d3d_ctx.CopyResource(&self.pool.combined.texture, bb);
+            } else {
+                let bx = windows::Win32::Graphics::Direct3D11::D3D11_BOX {
+                    left: 0,
+                    top: 0,
+                    front: 0,
+                    right: self.width,
+                    bottom: copy_bottom,
+                    back: 1,
+                };
+                self.d3d_ctx
+                    .CopySubresourceRegion(&self.pool.combined.texture, 0, 0, 0, 0, bb, 0, Some(&bx));
+            }
+        }
+        self.top_pyr_from_combined.set(true);
+        self.build_top_blur_pyramid_impl(
+            &self.pool.combined,
+            radius_scale,
+            Some(band_bottom_dp),
+            false,
+        );
         true
     }
 
@@ -1667,13 +2247,23 @@ impl GlassEngine {
         };
         upload_cb(&self.d3d_ctx, &self.cb_shadow, &cb);
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
+        let pad = blur_dp.max(1.0) * 2.4 + 2.0;
+        let region = Rect::new(
+            rect_dp.x - pad,
+            rect_dp.y + offset_y_dp - pad,
+            rect_dp.w + pad * 2.0,
+            rect_dp.h + pad * 2.0,
+        );
         self.unbind_srvs();
-        self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
-        unsafe {
-            self.d3d_ctx.PSSetShader(&self.ps_shadow, None);
-            self.d3d_ctx
-                .PSSetConstantBuffers(0, Some(&[Some(self.cb_shadow.clone())]));
-            self.d3d_ctx.Draw(3, 0);
+        if self.bind_fullscreen_scissored(rtv, self.width, self.height, &self.blend_premul, region)
+        {
+            unsafe {
+                self.d3d_ctx.PSSetShader(&self.ps_shadow, None);
+                self.d3d_ctx
+                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_shadow.clone())]));
+                self.d3d_ctx.Draw(3, 0);
+            }
+            self.apply_rasterizer_for_target(rtv);
         }
     }
 
@@ -1820,39 +2410,73 @@ impl GlassEngine {
         };
         upload_cb(&self.d3d_ctx, &self.cb_union, &cb);
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
+        let (mut min_x, mut min_y, mut max_x, mut max_y) =
+            (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
+        for (r, _) in shapes_dp.iter().take(count) {
+            min_x = min_x.min(r.x);
+            min_y = min_y.min(r.y);
+            max_x = max_x.max(r.right());
+            max_y = max_y.max(r.bottom());
+        }
+        let union_bounds = Rect::new(min_x, min_y, (max_x - min_x).max(0.0), (max_y - min_y).max(0.0));
+        let k_pad = smooth_k_dp.max(0.0) * 0.3 + 2.5;
+        let lens_region = expanded_dp(union_bounds, k_pad);
+        let want_shadow = show_shadow && shadow_alpha > 0.001;
+        let s_region = if want_shadow {
+            let s_pad = k_pad + LiquidGlassTokens::SHADOW_BLUR_RADIUS_DP.max(1.0) * 2.4;
+            Rect::new(
+                union_bounds.x - s_pad,
+                union_bounds.y + 1.5 - s_pad,
+                union_bounds.w + s_pad * 2.0,
+                union_bounds.h + s_pad * 2.0,
+            )
+        } else {
+            lens_region
+        };
 
-        if show_shadow && shadow_alpha > 0.001 {
-            self.unbind_srvs();
-            self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
-            unsafe {
-                self.d3d_ctx.PSSetShader(&self.ps_shadow_union, None);
-                self.d3d_ctx
-                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
-                self.d3d_ctx.Draw(3, 0);
+        // Bind fullscreen pipeline state once for both shadow and lens (shared premul blend).
+        self.unbind_srvs();
+        if self.bind_fullscreen_scissored(rtv, self.width, self.height, &self.blend_premul, s_region)
+        {
+            if want_shadow {
+                unsafe {
+                    self.d3d_ctx.PSSetShader(&self.ps_shadow_union, None);
+                    self.d3d_ctx
+                        .PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
+                    self.d3d_ctx.Draw(3, 0);
+                }
+            }
+            if !want_shadow || self.set_backbuffer_scissor(lens_region) {
+                unsafe {
+                    self.d3d_ctx.PSSetShader(&self.ps_glass_union, None);
+                    self.d3d_ctx
+                        .PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
+                    self.d3d_ctx
+                        .PSSetShaderResources(0, Some(&[Some(backdrop.srv.clone())]));
+                    self.d3d_ctx.Draw(3, 0);
+                }
+                self.unbind_srvs();
             }
         }
-
-        self.unbind_srvs();
-        self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
-        unsafe {
-            self.d3d_ctx.PSSetShader(&self.ps_glass_union, None);
-            self.d3d_ctx
-                .PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
-            self.d3d_ctx
-                .PSSetShaderResources(0, Some(&[Some(backdrop.srv.clone())]));
-            self.d3d_ctx.Draw(3, 0);
-        }
-        self.unbind_srvs();
 
         if glass.stroke_enabled && !ae.enabled {
-            self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_additive);
-            unsafe {
-                self.d3d_ctx.PSSetShader(&self.ps_bloom_union, None);
-                self.d3d_ctx
-                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
-                self.d3d_ctx.Draw(3, 0);
+            let bloom_region = expanded_dp(union_bounds, k_pad + LiquidGlassTokens::STROKE_WIDTH_DP);
+            if self.bind_fullscreen_scissored(
+                rtv,
+                self.width,
+                self.height,
+                &self.blend_additive,
+                bloom_region,
+            ) {
+                unsafe {
+                    self.d3d_ctx.PSSetShader(&self.ps_bloom_union, None);
+                    self.d3d_ctx
+                        .PSSetConstantBuffers(0, Some(&[Some(self.cb_union.clone())]));
+                    self.d3d_ctx.Draw(3, 0);
+                }
             }
         }
+        self.apply_rasterizer_for_target(rtv);
     }
 
     /// Draws a complete Liquid Glass surface over `backdrop_srv` (usually `pool.blur_b` or `pool.combined`):
@@ -1989,17 +2613,25 @@ impl GlassEngine {
         upload_cb(&self.d3d_ctx, &self.cb_lens, &lens_cb);
 
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
+        let lens_region = expanded_dp(rect_dp, 2.5);
         self.unbind_srvs();
-        self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
-        unsafe {
-            self.d3d_ctx.PSSetShader(&self.ps_lens, None);
-            self.d3d_ctx
-                .PSSetConstantBuffers(0, Some(&[Some(self.cb_lens.clone())]));
-            self.d3d_ctx
-                .PSSetShaderResources(0, Some(&[Some(backdrop.srv.clone())]));
-            self.d3d_ctx.Draw(3, 0);
+        if self.bind_fullscreen_scissored(
+            rtv,
+            self.width,
+            self.height,
+            &self.blend_premul,
+            lens_region,
+        ) {
+            unsafe {
+                self.d3d_ctx.PSSetShader(&self.ps_lens, None);
+                self.d3d_ctx
+                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_lens.clone())]));
+                self.d3d_ctx
+                    .PSSetShaderResources(0, Some(&[Some(backdrop.srv.clone())]));
+                self.d3d_ctx.Draw(3, 0);
+            }
+            self.unbind_srvs();
         }
-        self.unbind_srvs();
 
         if glass.stroke_enabled && !ae.enabled {
             let stroke_cb = BloomStrokeCB::build(
@@ -2015,14 +2647,23 @@ impl GlassEngine {
                 smoothing,
             );
             upload_cb(&self.d3d_ctx, &self.cb_stroke, &stroke_cb);
-            self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_additive);
-            unsafe {
-                self.d3d_ctx.PSSetShader(&self.ps_stroke, None);
-                self.d3d_ctx
-                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_stroke.clone())]));
-                self.d3d_ctx.Draw(3, 0);
+            let bloom_region = expanded_dp(rect_dp, LiquidGlassTokens::STROKE_WIDTH_DP + 2.5);
+            if self.bind_fullscreen_scissored(
+                rtv,
+                self.width,
+                self.height,
+                &self.blend_additive,
+                bloom_region,
+            ) {
+                unsafe {
+                    self.d3d_ctx.PSSetShader(&self.ps_stroke, None);
+                    self.d3d_ctx
+                        .PSSetConstantBuffers(0, Some(&[Some(self.cb_stroke.clone())]));
+                    self.d3d_ctx.Draw(3, 0);
+                }
             }
         }
+        self.apply_rasterizer_for_target(rtv);
     }
 
     /// Composites the glyph mask (`pool.mask`) onto the backbuffer using 9-tap disc GPU auto-contrast.
@@ -2057,19 +2698,23 @@ impl GlassEngine {
         };
         upload_cb(&self.d3d_ctx, &self.cb_auto_contrast, &cb);
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
+        let region = expanded_dp(sample_rect_dp, 6.0);
         self.unbind_srvs();
-        self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
-        unsafe {
-            self.d3d_ctx.PSSetShader(&self.ps_auto_contrast, None);
-            self.d3d_ctx
-                .PSSetConstantBuffers(0, Some(&[Some(self.cb_auto_contrast.clone())]));
-            self.d3d_ctx.PSSetShaderResources(
-                0,
-                Some(&[Some(backdrop.srv.clone()), Some(self.pool.mask.srv.clone())]),
-            );
-            self.d3d_ctx.Draw(3, 0);
+        if self.bind_fullscreen_scissored(rtv, self.width, self.height, &self.blend_premul, region)
+        {
+            unsafe {
+                self.d3d_ctx.PSSetShader(&self.ps_auto_contrast, None);
+                self.d3d_ctx
+                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_auto_contrast.clone())]));
+                self.d3d_ctx.PSSetShaderResources(
+                    0,
+                    Some(&[Some(backdrop.srv.clone()), Some(self.pool.mask.srv.clone())]),
+                );
+                self.d3d_ctx.Draw(3, 0);
+            }
+            self.unbind_srvs();
+            self.apply_rasterizer_for_target(rtv);
         }
-        self.unbind_srvs();
     }
 
     /// Presents the swapchain frame and re-binds the new back buffer.
@@ -2201,19 +2846,92 @@ impl GlassEngine {
         size_dp: f32,
         weight: windows::Win32::Graphics::DirectWrite::DWRITE_FONT_WEIGHT,
     ) -> Result<windows::Win32::Graphics::DirectWrite::IDWriteTextFormat> {
-        let family = HSTRING::from("Microsoft YaHei UI");
-        let locale = HSTRING::from("zh-CN");
         unsafe {
             self.dwrite.CreateTextFormat(
-                &family,
+                &self.font_family,
                 None,
                 weight,
                 windows::Win32::Graphics::DirectWrite::DWRITE_FONT_STYLE_NORMAL,
                 windows::Win32::Graphics::DirectWrite::DWRITE_FONT_STRETCH_NORMAL,
                 size_dp,
-                &locale,
+                &self.font_locale,
             )
         }
+    }
+
+    /// Returns a cached immutable `IDWriteTextFormat` matching `(size_dp, weight, h_align, v_align, wrap)`.
+    /// Callers must NOT mutate the returned format (each unique style tuple gets its own entry).
+    pub fn text_format_cached(
+        &self,
+        size_dp: f32,
+        weight: windows::Win32::Graphics::DirectWrite::DWRITE_FONT_WEIGHT,
+        h_align: windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_ALIGNMENT,
+        v_align: windows::Win32::Graphics::DirectWrite::DWRITE_PARAGRAPH_ALIGNMENT,
+        wrap: bool,
+    ) -> Result<windows::Win32::Graphics::DirectWrite::IDWriteTextFormat> {
+        let key = TextFormatKey {
+            size_bits: f32_cache_bits(size_dp),
+            weight: weight.0,
+            h_align: h_align.0,
+            v_align: v_align.0,
+            wrap,
+        };
+        if let Some(fmt) = self.text_format_cache.borrow().get(&key) {
+            return Ok(fmt.clone());
+        }
+        let fmt = self.text_format(size_dp, weight)?;
+        unsafe {
+            let _ = fmt.SetTextAlignment(h_align);
+            let _ = fmt.SetParagraphAlignment(v_align);
+            let _ = fmt.SetWordWrapping(if wrap {
+                windows::Win32::Graphics::DirectWrite::DWRITE_WORD_WRAPPING_WRAP
+            } else {
+                windows::Win32::Graphics::DirectWrite::DWRITE_WORD_WRAPPING_NO_WRAP
+            });
+        }
+        let mut cache = self.text_format_cache.borrow_mut();
+        if cache.len() >= 128 {
+            cache.clear();
+        }
+        cache.insert(key, fmt.clone());
+        Ok(fmt)
+    }
+
+    /// Returns a cached immutable `IDWriteTextFormat` together with a cached ellipsis trimming
+    /// sign (`IDWriteInlineObject`) for the exact same typography key.
+    pub fn text_format_cached_with_ellipsis(
+        &self,
+        size_dp: f32,
+        weight: windows::Win32::Graphics::DirectWrite::DWRITE_FONT_WEIGHT,
+        h_align: windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_ALIGNMENT,
+        v_align: windows::Win32::Graphics::DirectWrite::DWRITE_PARAGRAPH_ALIGNMENT,
+        wrap: bool,
+        want_ellipsis: bool,
+    ) -> Result<(
+        windows::Win32::Graphics::DirectWrite::IDWriteTextFormat,
+        Option<windows::Win32::Graphics::DirectWrite::IDWriteInlineObject>,
+    )> {
+        let fmt = self.text_format_cached(size_dp, weight, h_align, v_align, wrap)?;
+        if !want_ellipsis {
+            return Ok((fmt, None));
+        }
+        let key = TextFormatKey {
+            size_bits: f32_cache_bits(size_dp),
+            weight: weight.0,
+            h_align: h_align.0,
+            v_align: v_align.0,
+            wrap,
+        };
+        if let Some(sign) = self.ellipsis_sign_cache.borrow().get(&key) {
+            return Ok((fmt, Some(sign.clone())));
+        }
+        let sign = unsafe { self.dwrite.CreateEllipsisTrimmingSign(&fmt)? };
+        let mut cache = self.ellipsis_sign_cache.borrow_mut();
+        if cache.len() >= 128 {
+            cache.clear();
+        }
+        cache.insert(key, sign.clone());
+        Ok((fmt, Some(sign)))
     }
 
     /// Helper to create a DirectWrite `IDWriteTextLayout` for exact caret/selection measurement.

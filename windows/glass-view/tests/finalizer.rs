@@ -397,16 +397,21 @@ fn action_sheet_bottom_stacked_buttons_focus_trap_enter_esc_and_click() {
     assert_eq!(rt.alert_focus_index(), Some(2), "Shift+Tab wraps backwards");
     assert_eq!(rt.focused(), None);
 
-    // Scrim click is swallowed (does not dismiss, does not click through to background).
+    // Scrim click outside the action sheet dismisses it without clicking through to background.
     rt.click(4.0, 4.0);
-    assert!(open.peek());
-    assert!(sheet_log(&log).is_empty());
+    assert!(!open.peek(), "scrim click dismisses action sheet");
+    assert_eq!(sheet_log(&log), vec!["dismiss"]);
+    rt.sync();
+    assert!(rt.action_sheet_geometry().is_none());
+    assert_eq!(rt.focused(), Some(opener_id), "focus restored to opener");
 
-    // Enter activates the focused (default) button → action + dismiss + restore focus.
-    rt.key_down(0x09, false, false); // back to 0
+    // Reopen; Enter activates the focused (default) button → action + dismiss + restore focus.
+    open.set(true);
+    rt.sync();
+    rt.settle_animations();
     assert_eq!(rt.alert_focus_index(), Some(0));
     rt.key_down(0x0D, false, false);
-    assert_eq!(sheet_log(&log), vec!["archive", "dismiss"]);
+    assert_eq!(sheet_log(&log), vec!["dismiss", "archive", "dismiss"]);
     assert!(!open.peek());
     rt.sync();
     assert!(rt.action_sheet_geometry().is_none());
@@ -420,7 +425,7 @@ fn action_sheet_bottom_stacked_buttons_focus_trap_enter_esc_and_click() {
     let (_, layout) = rt.action_sheet_geometry().unwrap();
     let del = layout.iter().find(|(i, _)| *i == 1).unwrap().1;
     rt.click(del.x + del.w * 0.5, del.y + del.h * 0.5);
-    assert_eq!(sheet_log(&log), vec!["archive", "dismiss", "delete", "dismiss"]);
+    assert_eq!(sheet_log(&log), vec!["dismiss", "archive", "dismiss", "delete", "dismiss"]);
     rt.sync();
     assert!(!open.peek());
     assert_eq!(rt.focused(), Some(opener_id));
@@ -431,7 +436,7 @@ fn action_sheet_bottom_stacked_buttons_focus_trap_enter_esc_and_click() {
     rt.key_down(0x1B, false, false);
     assert_eq!(
         sheet_log(&log),
-        vec!["archive", "dismiss", "delete", "dismiss", "cancel", "dismiss"]
+        vec!["dismiss", "archive", "dismiss", "delete", "dismiss", "cancel", "dismiss"]
     );
     rt.sync();
     assert!(!open.peek());

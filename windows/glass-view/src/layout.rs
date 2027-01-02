@@ -653,6 +653,10 @@ struct Layout<'a> {
     /// Animated docked-sidebar width override for `window_shell` (dp). `None` uses the
     /// shell's declared `SidebarSpec::collapsed` state (pure layout / tests).
     shell_split: Option<f32>,
+    /// Per-layout-pass memoization for `measure_node(idx, avail_w, avail_h)`: prevents
+    /// exponential re-measurement across deeply nested `HStack`/`VStack`/`Scroll`/`Card`
+    /// trees (e.g. `glass-demo`'s Components page).
+    measure_cache: std::cell::RefCell<HashMap<(usize, u32, u32), (f32, f32)>>,
     out: LayoutOut,
 }
 
@@ -723,11 +727,25 @@ impl<'a> Layout<'a> {
 
     /// Measures a node given the space available to it; returns its outer size.
     fn measure_node(&self, idx: usize, avail_w: f32, avail_h: f32) -> (f32, f32) {
+        let avail_w = avail_w.max(0.0);
+        let avail_h = avail_h.max(0.0);
+        let cache_key = (
+            idx,
+            if avail_w == 0.0 { 0 } else { avail_w.to_bits() },
+            if avail_h == 0.0 { 0 } else { avail_h.to_bits() },
+        );
+        if let Some(&hit) = self.measure_cache.borrow().get(&cache_key) {
+            return hit;
+        }
+        let result = self.measure_node_uncached(idx, avail_w, avail_h);
+        self.measure_cache.borrow_mut().insert(cache_key, result);
+        result
+    }
+
+    fn measure_node_uncached(&self, idx: usize, avail_w: f32, avail_h: f32) -> (f32, f32) {
         let node = &self.nodes[idx];
         let el = &node.el;
         let p = &el.props;
-        let avail_w = avail_w.max(0.0);
-        let avail_h = avail_h.max(0.0);
 
         let (natural_w, natural_h) = match &el.kind {
             ElementKind::Spacer => (0.0, 0.0),
@@ -1190,6 +1208,7 @@ impl<'a> Layout<'a> {
                     ((m.width + BADGE_PAD_X).max(BADGE_MIN_SIDE), BADGE_MIN_SIDE)
                 }
             }
+            ElementKind::Image(img) => (img.width as f32, img.height as f32),
             ElementKind::Group => {
                 let n = node.children.len();
                 let spacing = p.spacing.unwrap_or(8.0);
@@ -2059,6 +2078,7 @@ pub(crate) fn compute(
         scrolls,
         hscrolls,
         shell_split,
+        measure_cache: std::cell::RefCell::new(HashMap::with_capacity(nodes.len() * 2)),
         out: LayoutOut {
             rects: vec![Rect::default(); nodes.len()],
             clips: vec![None; nodes.len()],

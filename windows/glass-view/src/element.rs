@@ -524,6 +524,27 @@ pub(crate) struct BadgeSpec {
     pub color: Option<ColorF>,
 }
 
+/// Payload for [`image_bgra`]: premultiplied BGRA8 bitmap drawn via Direct2D with rounded corners.
+#[derive(Clone)]
+pub(crate) struct ImageSpec {
+    pub key: String,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: std::sync::Arc<[u8]>,
+    pub radius: f32,
+}
+
+impl std::fmt::Debug for ImageSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ImageSpec")
+            .field("key", &self.key)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("radius", &self.radius)
+            .finish()
+    }
+}
+
 /// Solid rounded background painted under a node's own rectangle by `.background(color, radius)`.
 #[derive(Debug, Clone)]
 pub(crate) struct BackgroundSpec {
@@ -670,12 +691,14 @@ pub(crate) enum ElementKind {
     Card {
         radius: f32,
     },
-    /// Solid raw-Direct2D rectangle (`rectangle()`).
+        /// Solid raw-Direct2D rectangle (`rectangle()`).
     Shape(ShapeSpec),
     /// Hairline divider (`divider()`).
     Divider(DividerSpec),
     /// Accent capsule badge (`badge("3")`).
     Badge(BadgeSpec),
+    /// Cached premultiplied BGRA8 image (`image_bgra(...)`).
+    Image(ImageSpec),
     Scroll,
     /// Standard window shell (`window_shell(sidebar, detail)`): docked full-height glass
     /// sidebar + window chrome on the left, the single child (detail) filling the rest.
@@ -1710,6 +1733,7 @@ impl Element {
             ElementKind::Card { radius: r } => *r = radius,
             ElementKind::IconButton(b) => b.radius = Some(radius),
             ElementKind::Shape(s) => s.radius = radius.max(0.0),
+            ElementKind::Image(img) => img.radius = radius.max(0.0),
             _ => {}
         }
         self
@@ -1836,6 +1860,23 @@ pub fn badge(label: impl Into<String>) -> Element {
         text: normalize_badge_label(&label.into()),
         dot: false,
         color: None,
+    }))
+}
+
+/// Draws a premultiplied BGRA8 bitmap with exact rounded corners (aspect-fill centered).
+/// Bitmaps are cached in the renderer by `key` so repeated frames never re-upload textures.
+pub fn image_bgra(
+    key: impl Into<String>,
+    width: u32,
+    height: u32,
+    pixels: std::sync::Arc<[u8]>,
+) -> Element {
+    Element::new(ElementKind::Image(ImageSpec {
+        key: key.into(),
+        width,
+        height,
+        pixels,
+        radius: 0.0,
     }))
 }
 

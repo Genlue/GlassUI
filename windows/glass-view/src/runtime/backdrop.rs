@@ -48,6 +48,7 @@ fn primitive_kind(kind: &ElementKind) -> Option<&'static str> {
         ElementKind::Shape(_) => "rectangle",
         ElementKind::Divider(_) => "divider",
         ElementKind::Badge(_) => "badge",
+        ElementKind::Image(_) => "image",
         // Everything else (panel / card / button / fields / widgets / window_shell) is a
         // glass node and is ignored by the backdrop painter.
         _ => return None,
@@ -75,7 +76,9 @@ impl Runtime {
         };
         self.backdrop_hooks = hooks;
         let Some(root) = element else {
-            self.backdrop = None;
+            if self.backdrop.take().is_some() {
+                self.backdrop_gen = self.backdrop_gen.wrapping_add(1);
+            }
             return;
         };
         // Sequential ids in a private arena: backdrop nodes never collide with main-tree
@@ -87,7 +90,9 @@ impl Runtime {
             id
         });
         if nodes.is_empty() {
-            self.backdrop = None;
+            if self.backdrop.take().is_some() {
+                self.backdrop_gen = self.backdrop_gen.wrapping_add(1);
+            }
             return;
         }
         let out = crate::layout::compute(
@@ -112,6 +117,7 @@ impl Runtime {
         }
         super::layout_pass::compute_arena_visuals(&nodes, &mut states, Some(0));
         self.backdrop = Some(BackdropArena { nodes, states });
+        self.backdrop_gen = self.backdrop_gen.wrapping_add(1);
     }
 
     /// Whether the app currently declares a window backdrop (`App::backdrop` returned

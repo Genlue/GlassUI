@@ -341,7 +341,15 @@ impl TextInputState {
     }
 
     pub fn step(&mut self, dt: f32) {
+        let _ = self.step_changed(dt);
+    }
+
+    /// Advances caret blink time and returns `true` only when `caret_visible()` flips state,
+    /// allowing hosts to skip redundant full-frame redraws between blinks.
+    pub fn step_changed(&mut self, dt: f32) -> bool {
+        let before = self.caret_visible();
         self.blink_time = (self.blink_time + dt) % 1.06;
+        self.caret_visible() != before
     }
 
     #[inline]

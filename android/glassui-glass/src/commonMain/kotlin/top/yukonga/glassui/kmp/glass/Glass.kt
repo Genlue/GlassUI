@@ -11,15 +11,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -224,11 +222,13 @@ internal fun Modifier.glassShadow(
  * rounded silhouette (only the background is rounded). `Modifier.clip(shape)` on a content
  * container clips every descendant and truncates those effects at the boundary.
  */
-internal fun Modifier.glassBackgroundFill(shape: Shape, color: Color): Modifier = drawBehind {
-    if (color.alpha <= 0f) return@drawBehind
-    val path = Path()
-    path.addOutline(shape.createOutline(size, layoutDirection, this))
-    clipPath(path) { drawRect(color) }
+internal fun Modifier.glassBackgroundFill(shape: Shape, color: Color): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    onDrawBehind {
+        if (color.alpha > 0f) {
+            drawOutline(outline, color)
+        }
+    }
 }
 
 /** Hardware-accelerated ambient drop shadow matching AppleGlass' 7.5 dp soft shadow. */

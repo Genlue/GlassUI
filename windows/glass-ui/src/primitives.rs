@@ -19,7 +19,7 @@ use windows::Win32::Graphics::Direct2D::{
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_WEIGHT, DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT,
-    DWRITE_TEXT_ALIGNMENT, DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP,
+    DWRITE_TEXT_ALIGNMENT, DWRITE_WORD_WRAPPING_NO_WRAP,
 };
 use windows_numerics::{Matrix3x2, Vector2};
 
@@ -367,16 +367,12 @@ pub fn draw_text(
     v_align: DWRITE_PARAGRAPH_ALIGNMENT,
     wrap: bool,
 ) {
-    if let (Ok(fmt), Ok(brush)) = (engine.text_format(size_dp, weight), engine.brush(color)) {
+    if let (Ok(fmt), Ok(brush)) = (
+        engine.text_format_cached(size_dp, weight, h_align, v_align, wrap),
+        engine.brush(color),
+    ) {
         let ws = HSTRING::from(text);
         unsafe {
-            let _ = fmt.SetTextAlignment(h_align);
-            let _ = fmt.SetParagraphAlignment(v_align);
-            let _ = fmt.SetWordWrapping(if wrap {
-                DWRITE_WORD_WRAPPING_WRAP
-            } else {
-                DWRITE_WORD_WRAPPING_NO_WRAP
-            });
             engine.d2d_dc.DrawText(
                 &ws,
                 &fmt,
@@ -428,17 +424,20 @@ pub fn rounded_clip_radius(rect: Rect, radius: f32) -> f32 {
     glass_core::corner_radius_for_shape(rect, radius)
 }
 
-/// Pops the Direct2D layer pushed by [`rounded_clip`] when the closure returns **or unwinds**.
-/// Holds the layer resource so it outlives the pushed layer until `PopLayer` runs.
+/// Pops the Direct2D layer pushed by [`rounded_clip`] when the closure returns **or unwinds**,
+/// returning the layer to the engine's reusable pool so subsequent clips avoid COM allocations.
 struct RoundedClipLayer<'a> {
-    dc: &'a ID2D1DeviceContext,
-    _layer: ID2D1Layer,
+    engine: &'a GlassEngine,
+    layer: Option<ID2D1Layer>,
 }
 
 impl Drop for RoundedClipLayer<'_> {
     fn drop(&mut self) {
         // `ID2D1DeviceContext` reaches `PopLayer` through its `ID2D1RenderTarget` deref.
-        unsafe { self.dc.PopLayer() };
+        unsafe { self.engine.d2d_dc.PopLayer() };
+        if let Some(layer) = self.layer.take() {
+            self.engine.release_layer(layer);
+        }
     }
 }
 
@@ -505,7 +504,7 @@ pub fn rounded_clip<R>(engine: &GlassEngine, rect: Rect, radius: f32, f: impl Fn
             Err(_) => return f(),
         }
     };
-    let layer = match unsafe { engine.d2d_dc.CreateLayer(None) } {
+    let layer = match engine.acquire_layer() {
         Ok(layer) => layer,
         Err(_) => return f(),
     };
@@ -528,12 +527,12 @@ pub fn rounded_clip<R>(engine: &GlassEngine, rect: Rect, radius: f32, f: impl Fn
     }
     // `PushLayer` consumed the description synchronously; reclaim the mask reference so the
     // `ManuallyDrop` does not leak one COM ref per call. Declaration order matters: the
-    // guard below drops first (popping the layer) and only then are the geometry and layer
-    // resources released.
+    // guard below drops first (popping the layer and returning it to the pool) and only then
+    // is the geometry resource released.
     let _geometry: Option<ID2D1Geometry> = unsafe { ManuallyDrop::take(&mut params.geometricMask) };
     let _clip = RoundedClipLayer {
-        dc: &engine.d2d_dc,
-        _layer: layer,
+        engine,
+        layer: Some(layer),
     };
     f()
 }

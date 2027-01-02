@@ -329,17 +329,9 @@ impl GlassTabView {
 
         // Pressed lens ALWAYS draws last on top so it genuinely refracts prominent tabs & badges too!
         if press > 0.001 {
-            if let Some(bb) = engine.backbuffer_tex.as_ref() {
-                unsafe {
-                    engine
-                        .d3d_ctx
-                        .CopyResource(&engine.pool.combined.texture, bb);
-                }
-            }
-            engine.blur_pass(
-                &engine.pool.combined,
-                &engine.pool.blur_a,
-                &engine.pool.role_tmp,
+            engine.blur_backbuffer_region_to_role(
+                lens,
+                ctx.theme.lens_refraction_amount_dp.max(24.0),
                 lens_res.blur_dp * engine.dpi_scale,
                 lens_res.saturation.min(1.25),
             );

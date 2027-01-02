@@ -818,12 +818,15 @@ fn tick(h: &mut Host) {
     h.last_frame = now;
     h.runtime.use_engine_measure(&h.engine);
     let redraw = h.runtime.tick(dt);
-    // Keep the live-liquid lens region in sync with the animated sidebar width.
-    sync_sidebar_liquid(h);
+    // Keep the live-liquid lens region in sync when layout/animations changed (window moves
+    // and resizes already call `sync_sidebar_liquid` directly in `wnd_proc`).
     if redraw {
+        sync_sidebar_liquid(h);
         render_now(h);
     }
-    sync_floating_popup(h);
+    if redraw || h.active_popup.is_some() || h.closing_popup.is_some() {
+        sync_floating_popup(h);
+    }
     tick_floating_popup(h);
 }
 
@@ -1392,6 +1395,7 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
             if let Some(h) = host() {
                 let dpi = (wparam.0 & 0xFFFF) as f32;
                 sync_engine_size(h, hwnd, Some(dpi));
+                sync_sidebar_liquid(h);
             }
             LRESULT(0)
         }

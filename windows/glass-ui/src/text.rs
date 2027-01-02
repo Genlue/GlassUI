@@ -14,7 +14,7 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_FAR,
     DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER,
     DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TRIMMING,
-    DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP,
+    DWRITE_TRIMMING_GRANULARITY_CHARACTER,
 };
 use windows_numerics::{Matrix3x2, Vector2};
 
@@ -265,35 +265,33 @@ impl Text {
         max_width: f32,
         max_height: f32,
     ) -> Option<IDWriteTextLayout> {
-        let fmt = engine
-            .text_format(self.size_dp, self.weight.to_dwrite())
+        let (fmt, sign) = engine
+            .text_format_cached_with_ellipsis(
+                self.size_dp,
+                self.weight.to_dwrite(),
+                self.h_align,
+                self.v_align,
+                self.wrap,
+                self.truncate,
+            )
             .ok()?;
         let width = max_width.max(1.0);
         let height = self.limited_height(max_height.max(1.0));
         let utf16: Vec<u16> = self.content.encode_utf16().collect();
         let layout = unsafe {
-            let _ = fmt.SetTextAlignment(self.h_align);
-            let _ = fmt.SetParagraphAlignment(self.v_align);
-            let _ = fmt.SetWordWrapping(if self.wrap {
-                DWRITE_WORD_WRAPPING_WRAP
-            } else {
-                DWRITE_WORD_WRAPPING_NO_WRAP
-            });
             engine
                 .dwrite
                 .CreateTextLayout(&utf16, &fmt, width, height)
                 .ok()?
         };
-        if self.truncate {
+        if let Some(sign) = sign {
             unsafe {
-                if let Ok(sign) = engine.dwrite.CreateEllipsisTrimmingSign(&fmt) {
-                    let options = DWRITE_TRIMMING {
-                        granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
-                        delimiter: 0,
-                        delimiterCount: 0,
-                    };
-                    let _ = layout.SetTrimming(&options, &sign);
-                }
+                let options = DWRITE_TRIMMING {
+                    granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+                    delimiter: 0,
+                    delimiterCount: 0,
+                };
+                let _ = layout.SetTrimming(&options, &sign);
             }
         }
         Some(layout)

@@ -27,11 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -44,6 +46,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.blur.BackdropEffectScope
+import top.yukonga.glassui.kmp.blur.BackdropPipeline
 import top.yukonga.glassui.kmp.blur.backdropTextureOrigin
 import top.yukonga.glassui.kmp.blur.drawBackdrop
 import top.yukonga.glassui.kmp.blur.liquidVibrancyBlur
@@ -385,16 +389,15 @@ fun Modifier.glassEffect(
     val highlightAlpha = resolved.highlightFactor
 
     val hasPressTracking = glass.interactive && interactionSource != null
-    val pressSource = interactionSource ?: remember { MutableInteractionSource() }
-    val pressProgress by rememberGlassPressProgress(
+    val fallbackPressSource = remember { MutableInteractionSource() }
+    val pressSource = interactionSource ?: fallbackPressSource
+    val pressProgressState = rememberGlassPressProgress(
         interactionSource = pressSource,
         enabled = hasPressTracking,
     )
-    val pressScale = if (hasPressTracking && applyPressScale) {
-        1f + GlassMotion.PRESS_SCALE_DEPTH * pressProgress
-    } else {
-        1f
-    }
+    val lensTracksPress = hasPressTracking && glass.interactive && resolved.chromaticAberration > 0f
+    val lensScale = if (lensTracksPress) pressProgressState.value else 1f
+    val scalesOnPress = hasPressTracking && applyPressScale
 
     val shadowMod = if (showShadow && !reduceTransparency) {
         Modifier.dropShadow(
@@ -419,60 +422,65 @@ fun Modifier.glassEffect(
         }
         Modifier
             .glassBackgroundFill(shape, solidColor)
-            .graphicsLayer {
-                if (pressScale != 1f) {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                }
-            }
+            .then(
+                if (scalesOnPress) {
+                    Modifier.graphicsLayer {
+                        val s = 1f + GlassMotion.PRESS_SCALE_DEPTH * pressProgressState.value
+                        scaleX = s
+                        scaleY = s
+                    }
+                } else {
+                    Modifier
+                },
+            )
     } else if (resolvedBackdrop != null && isRuntimeShaderSupported()) {
-        Modifier.drawBackdrop(
-            backdrop = resolvedBackdrop,
-            shape = { shape },
-            effects = {
-                if (effectiveBlurDp.value > 0f || resolved.saturation != 1f) {
-                    liquidVibrancyBlur(
-                        radiusPx = effectiveBlurDp.toPx(),
-                        saturation = resolved.saturation,
-                    )
-                }
-                val rH = resolved.refractionHeight.toPx() * (if (glass.interactive && resolved.chromaticAberration > 0f) pressProgress else 1f)
-                val rA = resolved.refractionAmount.toPx() * (if (glass.interactive && resolved.chromaticAberration > 0f) pressProgress else 1f)
-                if (rH > 0f && rA > 0f) {
-                    liquidLensEffect(
-                        refractionHeightPx = rH,
-                        refractionAmountPx = rA,
-                        depthEffect = resolved.depthEffect,
-                        chromaticAberration = resolved.chromaticAberration,
-                        blurRadiusPx = effectiveBlurDp.toPx(),
-                    )
-                }
-                if (resolved.strokeEnabled) {
-                    appleGlassEdgeEffect(
-                        isDark = isDark,
-                        edgeAlpha = highlightAlpha,
-                        clarity = clarity,
-                        tintColor = faceTint,
-                    )
-                }
-            },
-            layerBlock = if (pressScale != 1f) {
-                {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                }
-            } else {
-                null
-            },
-            onDrawSurface = if (hasPressTracking && pressProgress > 0.001f) {
-                {
-                    drawRect(Color.White.copy(alpha = 0.06f * pressProgress))
-                }
-            } else {
-                null
-            },
-            onDrawFront = null,
+        val pipeline = GlassEffectPipeline(
+            shape = shape,
+            effectiveBlurDp = effectiveBlurDp,
+            saturation = resolved.saturation,
+            refractionHeight = resolved.refractionHeight,
+            refractionAmount = resolved.refractionAmount,
+            depthEffect = resolved.depthEffect,
+            chromaticAberration = resolved.chromaticAberration,
+            strokeEnabled = resolved.strokeEnabled,
+            isDark = isDark,
+            highlightAlpha = highlightAlpha,
+            clarity = clarity,
+            faceTint = faceTint,
+            lensScale = lensScale,
         )
+        Modifier
+            .then(
+                if (scalesOnPress) {
+                    Modifier.graphicsLayer {
+                        val s = 1f + GlassMotion.PRESS_SCALE_DEPTH * pressProgressState.value
+                        scaleX = s
+                        scaleY = s
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .drawBackdrop(
+                backdrop = resolvedBackdrop,
+                pipeline = pipeline,
+            )
+            .then(
+                if (hasPressTracking) {
+                    Modifier.drawWithCache {
+                        val outline = shape.createOutline(size, layoutDirection, this)
+                        onDrawWithContent {
+                            drawContent()
+                            val p = pressProgressState.value
+                            if (p > 0.001f) {
+                                drawOutline(outline, Color.White.copy(alpha = 0.06f * p))
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
     } else {
         val fallbackFill = if (activeTint != Color.Unspecified) {
             activeTint
@@ -490,15 +498,73 @@ fun Modifier.glassEffect(
                     Modifier
                 },
             )
-            .graphicsLayer {
-                if (pressScale != 1f) {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                }
-            }
+            .then(
+                if (scalesOnPress) {
+                    Modifier.graphicsLayer {
+                        val s = 1f + GlassMotion.PRESS_SCALE_DEPTH * pressProgressState.value
+                        scaleX = s
+                        scaleY = s
+                    }
+                } else {
+                    Modifier
+                },
+            )
     }
 
     this
         .then(shadowMod)
         .then(surfaceMod)
+}
+
+/** Value-equal [BackdropPipeline] for [Modifier.glassEffect] so cached RenderEffects survive recomposition. */
+@Immutable
+private data class GlassEffectPipeline(
+    override val shape: Shape,
+    private val effectiveBlurDp: Dp,
+    private val saturation: Float,
+    private val refractionHeight: Dp,
+    private val refractionAmount: Dp,
+    private val depthEffect: Boolean,
+    private val chromaticAberration: Float,
+    private val strokeEnabled: Boolean,
+    private val isDark: Boolean,
+    private val highlightAlpha: Float,
+    private val clarity: Float,
+    private val faceTint: Color,
+    private val lensScale: Float,
+) : BackdropPipeline {
+    override fun configureEffects(scope: BackdropEffectScope) {
+        with(scope) {
+            val blurPx = effectiveBlurDp.toPx()
+            if (effectiveBlurDp.value > 0f || saturation != 1f) {
+                liquidVibrancyBlur(
+                    radiusPx = blurPx,
+                    saturation = saturation,
+                )
+            }
+            val rH = refractionHeight.toPx() * lensScale
+            val rA = refractionAmount.toPx() * lensScale
+            if (rH > 0f && rA > 0f) {
+                liquidLensEffect(
+                    refractionHeightPx = rH,
+                    refractionAmountPx = rA,
+                    depthEffect = depthEffect,
+                    chromaticAberration = chromaticAberration,
+                    blurRadiusPx = blurPx,
+                )
+            }
+            if (strokeEnabled) {
+                appleGlassEdgeEffect(
+                    isDark = isDark,
+                    edgeAlpha = highlightAlpha,
+                    clarity = clarity,
+                    tintColor = faceTint,
+                )
+            }
+        }
+    }
+
+    override fun requiresOffscreenCompositing(size: androidx.compose.ui.geometry.Size, density: androidx.compose.ui.unit.Density): Boolean = false
+
+    override fun hasSameBackdropEffects(other: BackdropPipeline): Boolean = other == this
 }

@@ -117,9 +117,7 @@ class GlassOverlayHost {
     }
 
     internal fun remove(key: Any) {
-        if (entries.any { it.key == key }) {
-            entries.removeAll { it.key == key }
-        }
+        entries.removeAll { it.key == key }
     }
 }
 
@@ -203,13 +201,16 @@ fun GlassScene(
         LocalGlassOverlayHost provides overlayHost,
         LocalGlassAnchorRegistry provides anchorRegistry,
     ) {
+        val hasActiveOverlaysOrToast = ownsOverlayHost && (overlayHost.entries.isNotEmpty() || toastState != null)
         Box(modifier = modifier) {
-            // Composited base stack: pageContent + persistent chrome (top bar, nav bar, etc.)
+            // Composited base stack: pageContent + persistent chrome (top bar, nav bar, etc.).
+            // Record `compositedBackdrop` only while an overlay or toast is actually active so
+            // normal browsing/scrolling avoids a redundant full-screen GraphicsLayer recording.
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .then(
-                        if (compositedBackdrop != null) {
+                        if (compositedBackdrop != null && hasActiveOverlaysOrToast) {
                             Modifier.layerBackdrop(compositedBackdrop)
                         } else {
                             Modifier
@@ -240,7 +241,11 @@ fun GlassScene(
             // so overlays from nested pages always rise above persistent app-level chrome such as
             // GlassNavigationBar and GlassNavigationRail, sampling their composited output.
             if (ownsOverlayHost && compositedBackdrop != null) {
-                val sortedEntries = overlayHost.entries.sortedBy { it.layer.zIndex }
+                val sortedEntries = if (overlayHost.entries.isEmpty()) {
+                    emptyList()
+                } else {
+                    overlayHost.entries.sortedBy { it.layer.zIndex }
+                }
                 val topmostDismiss = sortedEntries.lastOrNull { it.onDismissRequest != null }?.onDismissRequest
                 GlassOverlayBackHandler(
                     enabled = topmostDismiss != null,

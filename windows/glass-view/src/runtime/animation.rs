@@ -328,10 +328,10 @@ impl Runtime {
         }
         if self.layout_dirty {
             self.sync_internal();
-        } else {
+        } else if had_dirty || active || scroll_moved || shell_redraw || !self.ghosts.is_empty() {
             self.compute_visuals();
         }
-        let redraw = had_dirty || active || self.needs_redraw || focus_text.is_some();
+        let redraw = had_dirty || active || self.needs_redraw;
         self.needs_redraw = false;
         redraw
     }

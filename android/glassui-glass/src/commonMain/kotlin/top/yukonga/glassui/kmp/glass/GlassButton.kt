@@ -115,12 +115,10 @@ fun GlassButton(
     val reduceTransparency = LocalReduceTransparency.current
     val primary = if (tint != Color.Unspecified) tint else GlassTheme.colorScheme.primary
     val destructiveRed = LiquidGlassTokens.DestructiveColor
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressProgress by rememberGlassPressProgress(
+    val pressProgressState = rememberGlassPressProgress(
         interactionSource = interactionSource,
         enabled = enabled && !loading,
     )
-    val pressScale = 1f + GlassMotion.PRESS_SCALE_DEPTH * pressProgress
     // SwiftUI 27 capsule button rule: pure circle when square, continuous capsule when wider.
     val surfaceShape = CircleShape
 
@@ -145,6 +143,7 @@ fun GlassButton(
         GlassButtonStyle.Plain -> if (appearsActive) primary else primary.copy(alpha = 0.65f)
     }
 
+    val pressed by interactionSource.collectIsPressedAsState()
     val surfaceModifier = when (style) {
         GlassButtonStyle.Plain -> Modifier
 
@@ -259,8 +258,9 @@ fun GlassButton(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.44f)
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                val scale = 1f + GlassMotion.PRESS_SCALE_DEPTH * pressProgressState.value
+                scaleX = scale
+                scaleY = scale
             }
             .defaultMinSize(minHeight = minHeight)
             .then(surfaceModifier)

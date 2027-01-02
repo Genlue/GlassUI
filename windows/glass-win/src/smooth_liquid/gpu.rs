@@ -434,15 +434,34 @@ fn compile(src: &str, target: &str) -> Result<Vec<u8>> {
 }
 
 fn make_buffer(dev: &ID3D11Device, bytes: usize) -> Result<ID3D11Buffer> {
+    let aligned = ((bytes + 15) & !15) as u32;
     let desc = D3D11_BUFFER_DESC {
-        ByteWidth: bytes as u32,
-        Usage: D3D11_USAGE_DEFAULT,
+        ByteWidth: aligned,
+        Usage: D3D11_USAGE_DYNAMIC,
         BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+        CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
         ..Default::default()
     };
     let mut buf = None;
     unsafe { dev.CreateBuffer(&desc, None, Some(&mut buf))? };
     buf.ok_or_else(Error::empty)
+}
+
+fn upload_cb<T: Copy>(ctx: &ID3D11DeviceContext, buf: &ID3D11Buffer, value: &T) {
+    unsafe {
+        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+        if ctx
+            .Map(buf, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))
+            .is_ok()
+        {
+            std::ptr::copy_nonoverlapping(
+                value as *const T as *const u8,
+                mapped.pData as *mut u8,
+                size_of::<T>(),
+            );
+            ctx.Unmap(buf, 0);
+        }
+    }
 }
 
 fn make_rt(
@@ -757,8 +776,7 @@ impl LiquidGpu {
                 for (src, dst, dir) in passes {
                     self.ctx.PSSetShaderResources(0, Some(&empty_srv));
                     let cb = BlurCb { dir, _pad: [0.0; 2] };
-                    self.ctx
-                        .UpdateSubresource(&self.blur_cb, 0, None, &cb as *const _ as _, 0, 0);
+                    upload_cb(&self.ctx, &self.blur_cb, &cb);
                     self.ctx
                         .OMSetRenderTargets(Some(&[Some(dst.clone())]), None);
                     self.ctx.PSSetShaderResources(0, Some(&[Some(src.clone())]));
@@ -928,8 +946,7 @@ impl GpuLens {
                 MinDepth: 0.0,
                 MaxDepth: 1.0,
             };
-            g.ctx
-                .UpdateSubresource(&g.glass_cb, 0, None, &cb as *const _ as _, 0, 0);
+            upload_cb(&g.ctx, &g.glass_cb, &cb);
             g.ctx.RSSetViewports(Some(&[vp]));
             g.ctx
                 .IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);

@@ -72,20 +72,12 @@ impl GlassToggle {
             // Copy current backbuffer (including the toggle track!) into `pool.combined`
             // so the expanded glass thumb genuinely refracts & magnifies the track beneath,
             // then blur it with the live `ControlLens` role radius on full-res `role_tmp`.
-            if let Some(bb) = engine.backbuffer_tex.as_ref() {
-                unsafe {
-                    engine
-                        .d3d_ctx
-                        .CopyResource(&engine.pool.combined.texture, bb);
-                }
-            }
             let lens_res = ctx
                 .theme
                 .resolve_role(glass_core::GlassSurfaceRole::ControlLens, ctx.is_dark);
-            engine.blur_pass(
-                &engine.pool.combined,
-                &engine.pool.blur_a,
-                &engine.pool.role_tmp,
+            engine.blur_backbuffer_region_to_role(
+                knob,
+                24.0,
                 lens_res.blur_dp * engine.dpi_scale,
                 lens_res.saturation.min(1.25),
             );
@@ -204,20 +196,12 @@ impl GlassSlider {
             // Copy current backbuffer (including the accent slider track & rail!) into `pool.combined`
             // so the expanded magnifying glass droplet truly refracts & magnifies the track,
             // then blur it with the live `ControlLens` role radius on full-res `role_tmp`.
-            if let Some(bb) = engine.backbuffer_tex.as_ref() {
-                unsafe {
-                    engine
-                        .d3d_ctx
-                        .CopyResource(&engine.pool.combined.texture, bb);
-                }
-            }
             let lens_res = ctx
                 .theme
                 .resolve_role(glass_core::GlassSurfaceRole::ControlLens, ctx.is_dark);
-            engine.blur_pass(
-                &engine.pool.combined,
-                &engine.pool.blur_a,
-                &engine.pool.role_tmp,
+            engine.blur_backbuffer_region_to_role(
+                knob,
+                24.0,
                 lens_res.blur_dp * engine.dpi_scale,
                 lens_res.saturation.min(1.25),
             );

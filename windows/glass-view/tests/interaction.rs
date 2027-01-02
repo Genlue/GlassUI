@@ -657,17 +657,11 @@ fn sheet_centers_blocks_everything_behind_and_esc_dismisses() {
     let sheet = rt.rect_of_key("sheet-panel").unwrap();
     assert_eq!(sheet, Rect::new(100.0, 90.0, 200.0, 120.0));
 
-    // Clicking the scrim over the "behind" button is swallowed: nothing behind runs.
-    rt.click(30.0, 30.0);
-    assert_eq!(bg.peek(), 10, "scrim must block the tree behind the sheet");
-    assert!(open.peek(), "scrim click does not dismiss a sheet");
-    assert_eq!(dismissed.peek(), 0);
-    // Clicking the background rectangle (top-left) is blocked too.
-    rt.click(5.0, 5.0);
-    assert_eq!(bg.peek(), 10);
-    // Clicking the sheet panel's non-interactive area is swallowed (not leaking to the bg).
+    // Clicking the sheet panel's non-interactive area is swallowed (stays open, does not leak).
     rt.click(sheet.x + 5.0, sheet.y + 5.0);
     assert_eq!(bg.peek(), 10);
+    assert!(open.peek(), "inside-panel padding click must not dismiss a sheet");
+    assert_eq!(dismissed.peek(), 0);
 
     // Interactive nodes inside the sheet still work.
     let ok = rt.rect_of_key("ok").unwrap();
@@ -680,9 +674,19 @@ fn sheet_centers_blocks_everything_behind_and_esc_dismisses() {
     rt.focus_next(false);
     assert_eq!(rt.focused(), rt.id_of_key("ok"));
 
-    // Esc dismisses through on_dismiss.
-    rt.key_down(0x1B, false, false);
+    // Clicking the dimmed scrim outside the centered sheet dismisses it without leaking.
+    rt.click(30.0, 30.0);
+    assert_eq!(bg.peek(), 10, "scrim click must not leak to the tree behind the sheet");
     assert_eq!(dismissed.peek(), 1);
+    assert!(!open.peek(), "scrim click dismisses a sheet");
+    rt.sync();
+    assert!(rt.rect_of_key("sheet-panel").is_none());
+
+    // Re-open, then Esc also dismisses through on_dismiss.
+    open.set(true);
+    rt.settle_animations();
+    rt.key_down(0x1B, false, false);
+    assert_eq!(dismissed.peek(), 2);
     assert!(!open.peek());
     rt.sync();
     assert!(rt.rect_of_key("sheet-panel").is_none());

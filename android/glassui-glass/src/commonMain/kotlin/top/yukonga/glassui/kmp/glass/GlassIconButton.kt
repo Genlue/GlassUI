@@ -14,17 +14,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -33,8 +28,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.blur.Backdrop
-import top.yukonga.glassui.kmp.blur.layerBackdrop
-import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.glass.internal.LocalGlassHeaderContext
 import top.yukonga.glassui.kmp.material.GlassShadow
 import top.yukonga.glassui.kmp.material.GlassShadows
@@ -160,28 +153,22 @@ internal fun GlassButtonSurface(
     val opacity = surfaceAlpha.coerceIn(0f, 1f)
     val isDark = isGlassDarkTheme()
     val pressedOverlay = GlassChromeDefaults.buttonPressedOverlay()
-    val pressProgress by rememberGlassPressProgress(
-        interactionSource = interactionSource ?: remember { MutableInteractionSource() },
+    val fallbackInteractionSource = remember { MutableInteractionSource() }
+    val pressProgressState = rememberGlassPressProgress(
+        interactionSource = interactionSource ?: fallbackInteractionSource,
         enabled = interactionSource != null && pressScaleDepth > 0f,
     )
-    val pressScale = 1f + pressScaleDepth * pressProgress
-    val useAutoContrast = autoContrast && backdrop != null && contrastProgress > 0.05f
-    // Record the button's own processed surface (post-blur, post-AppleGlass-face, post-tint,
-    // post-fill) so adaptive contrast measures the actual layer beneath the icon/label.
-    val buttonSurfaceBackdrop = if (useAutoContrast) rememberLayerBackdrop() else null
-    var contentCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val autoInkColor by rememberAutoContrastInkColor(
-        surfaceBackdrop = buttonSurfaceBackdrop,
-        isDarkTheme = isDark,
-        enabled = useAutoContrast,
-        elementCoordinates = contentCoords,
-    )
+    // `autoContrast` currently resolves to theme primary ink on Android/KMP (hot
+    // `GraphicsLayer.toImageBitmap()` polling is intentionally disabled in
+    // `rememberAutoContrastInkColor`), so skip allocating/recording a dead per-button
+    // offscreen `LayerBackdrop` every frame.
     Box(
         modifier = modifier
             .size(size)
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                val scale = 1f + pressScaleDepth * pressProgressState.value
+                scaleX = scale
+                scaleY = scale
             }
             .glassShadow(shape, shadow) { opacity },
         contentAlignment = Alignment.Center,
@@ -190,13 +177,6 @@ internal fun GlassButtonSurface(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .then(
-                    if (buttonSurfaceBackdrop != null) {
-                        Modifier.layerBackdrop(buttonSurfaceBackdrop)
-                    } else {
-                        Modifier
-                    },
-                )
                 .glassPanel(
                     backdrop = backdrop,
                     shape = shape,
@@ -224,11 +204,8 @@ internal fun GlassButtonSurface(
                     .indication(interactionSource, indication),
             )
         }
-        Box(
-            modifier = Modifier.onGloballyPositioned { contentCoords = it },
-            contentAlignment = Alignment.Center,
-        ) {
-            val resolvedInk = if (useAutoContrast) autoInkColor else LiquidGlassTokens.primaryInk(isDark)
+        Box(contentAlignment = Alignment.Center) {
+            val resolvedInk = LiquidGlassTokens.primaryInk(isDark)
             CompositionLocalProvider(LocalContentColor provides resolvedInk, content = content)
         }
     }
