@@ -77,7 +77,9 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::WinRT::Composition::{
     ICompositorDesktopInterop, ICompositorInterop,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_LBUTTON, VK_RBUTTON,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetWindowLongPtrW,
     RegisterClassW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GWLP_USERDATA, GWL_EXSTYLE,
@@ -106,6 +108,7 @@ struct PopupWndState {
     passive: bool,
     allow_drag_capture: bool,
     has_capture: bool,
+    tracking_leave: bool,
     events: Rc<RefCell<PopupEvents>>,
 }
 
@@ -126,6 +129,18 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 return LRESULT(-1 /* HTTRANSPARENT */);
             }
             0x0200 /* WM_MOUSEMOVE */ => {
+                if !st.tracking_leave {
+                    st.tracking_leave = true;
+                    let mut tme = TRACKMOUSEEVENT {
+                        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                        dwFlags: TME_LEAVE,
+                        hwndTrack: hwnd,
+                        dwHoverTime: 0,
+                    };
+                    unsafe {
+                        let _ = TrackMouseEvent(&mut tme);
+                    }
+                }
                 let x = (lparam.0 & 0xFFFF) as i16 as f32 / scale;
                 let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as f32 / scale;
                 let mut ev = st.events.borrow_mut();
@@ -165,6 +180,7 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 return LRESULT(0);
             }
             0x02A3 /* WM_MOUSELEAVE */ => {
+                st.tracking_leave = false;
                 st.events.borrow_mut().cursor_left = true;
                 return LRESULT(0);
             }
@@ -410,6 +426,7 @@ impl SmoothGlassPopup {
             passive: false,
             allow_drag_capture: false,
             has_capture: false,
+            tracking_leave: false,
             events: events.clone(),
         });
         unsafe {
@@ -465,6 +482,57 @@ impl SmoothGlassPopup {
 
     pub fn is_open(&self) -> bool {
         self.glass.visible() || self.glass.leaving() || self.waiting_patch
+    }
+
+    pub fn is_leaving(&self) -> bool {
+        self.glass.leaving()
+    }
+
+    /// Synchronizes the highlighted row index (e.g. from owner keyboard navigation) and
+    /// schedules an overlay redraw if it changed.
+    pub fn set_hovered_idx(&mut self, idx: Option<usize>) {
+        if self.hovered_idx != idx {
+            self.hovered_idx = idx;
+            self.overlay_dirty = true;
+        }
+    }
+
+    /// Updates the popup's physical screen menu rect in-place (for tests/inspection).
+    pub fn menu_rect_px(&self) -> (i32, i32, i32, i32) {
+        self.menu_rect_px
+    }
+
+    /// Computes physical screen `(origin_pt, anchor_x, anchor_y)` for an anchored popup
+    /// (menu or tooltip) against desktop monitor `work` (`rcWork`), **never** clamping to
+    /// the parent window boundary. Prefers below `anchor_px`; flips above only when it
+    /// would leave `work.bottom` and there is room above.
+    pub fn place_anchored_in_work(
+        anchor_px: RECT,
+        menu_w_px: i32,
+        menu_h_px: i32,
+        gap_px: i32,
+        align_x: f32,
+        work: RECT,
+    ) -> (POINT, f32, f32) {
+        let ax = align_x.clamp(0.0, 1.0);
+        let aw = anchor_px.right - anchor_px.left;
+        let raw_x = if ax <= 0.001 {
+            anchor_px.left
+        } else if ax >= 0.999 {
+            anchor_px.right - menu_w_px
+        } else {
+            anchor_px.left + ((aw - menu_w_px) as f32 * ax).round() as i32
+        };
+        let mx = raw_x.clamp(work.left, (work.right - menu_w_px).max(work.left));
+
+        let mut my = anchor_px.bottom + gap_px;
+        let mut ay = 0.0;
+        if my + menu_h_px > work.bottom && anchor_px.top - gap_px - menu_h_px >= work.top {
+            my = anchor_px.top - gap_px - menu_h_px;
+            ay = 1.0;
+        }
+        my = my.clamp(work.top, (work.bottom - menu_h_px).max(work.top));
+        (POINT { x: mx, y: my }, ax, ay)
     }
 
     /// Forces the Direct2D overlay swapchain to redraw on the next `tick()`.
@@ -710,6 +778,7 @@ impl SmoothGlassPopup {
         capture::glass_stir();
 
         *self.events.borrow_mut() = PopupEvents::default();
+        self.wnd_state.tracking_leave = false;
         self.hovered_idx = None;
         self.overlay_dirty = true;
         self.shown = false;
@@ -754,6 +823,7 @@ impl SmoothGlassPopup {
         self.shown = false;
         self.waiting_patch = false;
         self.hovered_idx = None;
+        self.wnd_state.tracking_leave = false;
         if self.wnd_state.has_capture {
             self.wnd_state.has_capture = false;
             unsafe {
@@ -976,6 +1046,63 @@ mod tests {
         assert!(mx + mw > 800, "menu must extend beyond parent boundary: mx={mx}, mw={mw}");
         popup.begin_close();
         capture::stop_glass();
+        drop(popup);
+        LiquidGpu::release();
+    }
+
+    #[test]
+    fn place_anchored_in_work_overflows_parent_window_and_flips_only_at_screen_edge() {
+        let work = RECT { left: 0, top: 0, right: 1920, bottom: 1040 };
+        // Parent window ends at x=800, y=600. Anchor is near bottom-right of parent window:
+        let anchor_px = RECT { left: 700, top: 560, right: 790, bottom: 592 };
+        let (pt, ax, ay) = SmoothGlassPopup::place_anchored_in_work(anchor_px, 220, 260, 4, 0.0, work);
+        // Must overflow BOTH parent bottom (600) and parent right (800) because monitor has room!
+        assert_eq!(pt.x, 700);
+        assert_eq!(pt.y, 596);
+        assert!(pt.x + 220 > 800, "must overflow parent right edge");
+        assert!(pt.y + 260 > 600, "must overflow parent bottom edge");
+        assert_eq!(ax, 0.0);
+        assert_eq!(ay, 0.0);
+
+        // End-aligned menu stays aligned to anchor.right and overflows parent left if needed.
+        let end_anchor = RECT { left: 10, top: 200, right: 100, bottom: 232 };
+        let (pt_end, ax_end, _) = SmoothGlassPopup::place_anchored_in_work(end_anchor, 220, 120, 4, 1.0, work);
+        assert_eq!(pt_end.x, 0, "clamps only to monitor work.left");
+        assert_eq!(ax_end, 1.0);
+
+        // Only flips above when hitting MONITOR work.bottom (1040), not parent bottom.
+        let bottom_anchor = RECT { left: 400, top: 960, right: 520, bottom: 992 };
+        let (pt_flip, _, ay_flip) = SmoothGlassPopup::place_anchored_in_work(bottom_anchor, 200, 200, 4, 0.0, work);
+        assert_eq!(pt_flip.y, 960 - 4 - 200);
+        assert_eq!(ay_flip, 1.0);
+    }
+
+    #[test]
+    fn smooth_popup_never_activates_and_toggles_passive_click_through() {
+        let mut popup = SmoothGlassPopup::new(96.0).expect("SmoothGlassPopup::new");
+        let ex = unsafe { GetWindowLongPtrW(popup.hwnd(), GWL_EXSTYLE) } as u32;
+        assert_ne!(ex & WS_EX_NOACTIVATE.0, 0, "popup must have WS_EX_NOACTIVATE");
+        assert_ne!(ex & WS_EX_TOOLWINDOW.0, 0, "popup must have WS_EX_TOOLWINDOW");
+        assert_ne!(ex & WS_EX_TOPMOST.0, 0, "popup must have WS_EX_TOPMOST");
+
+        // WM_MOUSEACTIVATE must always return MA_NOACTIVATE (3) so owner window keeps focus.
+        let ma = unsafe {
+            windows::Win32::UI::WindowsAndMessaging::SendMessageW(
+                popup.hwnd(),
+                0x0021,
+                Some(WPARAM(0)),
+                Some(LPARAM(0)),
+            )
+        };
+        assert_eq!(ma.0, 3, "WM_MOUSEACTIVATE must return MA_NOACTIVATE (3)");
+
+        popup.set_passive(true);
+        let ex_passive = unsafe { GetWindowLongPtrW(popup.hwnd(), GWL_EXSTYLE) } as u32;
+        assert_ne!(ex_passive & WS_EX_TRANSPARENT.0, 0, "passive tooltip must be click-through");
+        popup.set_passive(false);
+        let ex_interactive = unsafe { GetWindowLongPtrW(popup.hwnd(), GWL_EXSTYLE) } as u32;
+        assert_eq!(ex_interactive & WS_EX_TRANSPARENT.0, 0, "interactive popup must receive clicks");
+
         drop(popup);
         LiquidGpu::release();
     }

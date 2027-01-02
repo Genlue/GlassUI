@@ -8,6 +8,17 @@
 use super::*;
 use crate::state::Binding;
 
+/// Snapshot of the open `picker` dropdown for OS-level `SmoothGlassPopup` hosting.
+#[derive(Clone)]
+pub(crate) struct PickerPopupInfo {
+    pub node_id: u32,
+    pub anchor_rect: Rect,
+    pub options: Vec<String>,
+    pub selected: usize,
+    pub dark: bool,
+    pub cursor_item: Option<usize>,
+}
+
 /// Selected option index of a `Picker` binding, clamped to the option list (`0` when empty).
 pub(crate) fn picker_selected(binding: &Binding<usize>, len: usize) -> usize {
     if len == 0 {
@@ -146,6 +157,40 @@ impl Runtime {
     /// Node id of the open `picker` trigger (if any).
     pub fn picker_open_id(&self) -> Option<u32> {
         self.open_picker_id()
+    }
+
+    /// Descriptor of the open `picker` dropdown for OS-level `SmoothGlassPopup` hosting.
+    pub(crate) fn active_picker_popup_info(&self) -> Option<PickerPopupInfo> {
+        let id = self.open_picker_id()?;
+        let idx = self.node_index_by_id(id)?;
+        let ElementKind::Picker { binding, options } = &self.nodes[idx].el.kind else {
+            return None;
+        };
+        if options.is_empty() {
+            return None;
+        }
+        let anchor_rect = self.states.get(&id)?.visual;
+        let selected = picker_selected(binding, options.len());
+        let mut dark = self.dark;
+        let mut cur = Some(idx);
+        while let Some(p) = cur {
+            if let Some(d) = self.nodes[p].el.props.dark {
+                dark = d;
+                break;
+            }
+            cur = self.nodes[p].parent;
+        }
+        let cursor_item = self
+            .picker_cursor
+            .and_then(|(nid, i)| (nid == id && i < options.len()).then_some(i));
+        Some(PickerPopupInfo {
+            node_id: id,
+            anchor_rect,
+            options: options.clone(),
+            selected,
+            dark,
+            cursor_item,
+        })
     }
 
     /// Selects `item` in picker `id`: closes the popup and writes the binding (when it

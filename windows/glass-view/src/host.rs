@@ -18,8 +18,11 @@
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::time::Instant;
 
-use glass_core::Rect;
-use glass_ui::{shutdown_glass_runtime, smooth_liquid::WM_SMOOTH_GLASS_FRAME, SidebarLiquid};
+use glass_core::{GlassSurfaceRole, Rect};
+use glass_ui::{
+    measure_text_weighted, shutdown_glass_runtime, smooth_liquid::WM_SMOOTH_GLASS_FRAME,
+    FontWeight, GlassPicker, PopupOutcome, PopupPlacement, SidebarLiquid, SmoothGlassPopup,
+};
 use glass_win::GlassEngine;
 use windows::core::{w, Result};
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -52,6 +55,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_THICKFRAME,
 };
 
+use crate::element::MenuItem;
+use crate::layout::{Align, MenuColumns};
+use crate::render::{render_menu_items_raw, render_tooltip_raw};
 use crate::runtime::{App, Runtime, RuntimeOptions, WindowAction};
 use crate::uia::UiaChild;
 
@@ -291,6 +297,92 @@ fn parse_cli(args: &[String]) -> Cli {
     cli
 }
 
+const ROLE_BLUR_MAX_DP: f32 = 24.0;
+
+#[derive(Clone, PartialEq, Eq)]
+enum PopupKey {
+    Menu {
+        anchor_id: u32,
+        overlay_idx: usize,
+        anchor_px: (i32, i32, i32, i32),
+        dark: bool,
+        item_count: usize,
+        item_sig: u64,
+    },
+    Picker {
+        node_id: u32,
+        anchor_px: (i32, i32, i32, i32),
+        dark: bool,
+        selected: usize,
+        option_count: usize,
+    },
+    Tooltip {
+        anchor_px: (i32, i32, i32, i32),
+        dark: bool,
+        text: String,
+    },
+}
+
+#[derive(Clone)]
+enum ActivePopupData {
+    Menu {
+        items: Vec<MenuItem>,
+        cols: MenuColumns,
+        item_map: Vec<usize>,
+        dark: bool,
+    },
+    Picker {
+        node_id: u32,
+        options: Vec<String>,
+        selected: usize,
+        dark: bool,
+    },
+    Tooltip {
+        text: String,
+        dark: bool,
+    },
+}
+
+fn menu_items_signature(items: &[MenuItem]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    let mix = |h: &mut u64, bytes: &[u8]| {
+        for &b in bytes {
+            *h ^= b as u64;
+            *h = h.wrapping_mul(0x100000001b3);
+        }
+    };
+    for it in items {
+        mix(&mut h, it.label.as_bytes());
+        mix(&mut h, &[it.selected as u8, it.disabled as u8, it.separator as u8]);
+        if let Some(sc) = &it.shortcut {
+            mix(&mut h, sc.as_bytes());
+        }
+    }
+    h
+}
+
+fn dp_to_screen(hwnd: HWND, scale: f32, x_dp: f32, y_dp: f32) -> POINT {
+    let mut pt = POINT {
+        x: (x_dp * scale).round() as i32,
+        y: (y_dp * scale).round() as i32,
+    };
+    unsafe {
+        let _ = ClientToScreen(hwnd, &mut pt);
+    }
+    pt
+}
+
+fn rect_to_screen_rect(hwnd: HWND, scale: f32, r: Rect) -> RECT {
+    let tl = dp_to_screen(hwnd, scale, r.x, r.y);
+    let br = dp_to_screen(hwnd, scale, r.right(), r.bottom());
+    RECT {
+        left: tl.x,
+        top: tl.y,
+        right: br.x,
+        bottom: br.y,
+    }
+}
+
 struct Host {
     engine: GlassEngine,
     runtime: Runtime,
@@ -299,6 +391,14 @@ struct Host {
     min_size: (f32, f32),
     /// Live-liquid lens behind a `window_shell` docked sidebar (monitor capture + GpuLens).
     sidebar_liquid: SidebarLiquid,
+    /// OS-level floating Liquid Glass popup for menus, pickers, and tooltips. Extends freely
+    /// outside the main window frame (clamped only to monitor `rcWork`) and never steals focus.
+    smooth_popup: Option<SmoothGlassPopup>,
+    popup_key: Option<PopupKey>,
+    active_popup: Option<ActivePopupData>,
+    /// Retained while `smooth_popup` plays its `pop_out()` close animation so text doesn't blank.
+    closing_popup: Option<ActivePopupData>,
+    last_popup_cursor: Option<usize>,
     /// `--shot` mode: never spawn the capture worker, never execute window actions.
     shot_mode: bool,
 }
@@ -403,6 +503,22 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
         let _ = PostMessageW(Some(hwnd), WM_APP_WAKE, WPARAM(0), LPARAM(0));
     });
 
+    let shot_mode = cli.shot.is_some();
+    let smooth_popup = if !shot_mode {
+        match SmoothGlassPopup::new(dpi) {
+            Ok(p) => {
+                runtime.set_external_popups(true, true, true);
+                Some(p)
+            }
+            Err(e) => {
+                eprintln!("glass-view host: SmoothGlassPopup unavailable, falling back in-window: {e:?}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+
     let mut host_box = Box::new(Host {
         engine,
         runtime,
@@ -410,7 +526,12 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
         last_frame: Instant::now(),
         min_size: (options.min_width, options.min_height),
         sidebar_liquid: SidebarLiquid::new(),
-        shot_mode: cli.shot.is_some(),
+        smooth_popup,
+        popup_key: None,
+        active_popup: None,
+        closing_popup: None,
+        last_popup_cursor: None,
+        shot_mode,
     });
     install_host(&mut host_box);
 
@@ -531,10 +652,11 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
         ref mut engine,
         ref mut runtime,
         ref mut sidebar_liquid,
+        ref mut smooth_popup,
         ..
     } = *host_box;
     let _ = runtime;
-    shutdown_glass_runtime(engine, sidebar_liquid, None);
+    shutdown_glass_runtime(engine, sidebar_liquid, smooth_popup.take());
     drop(host_box);
     Ok(())
 }
@@ -701,6 +823,388 @@ fn tick(h: &mut Host) {
     if redraw {
         render_now(h);
     }
+    sync_floating_popup(h);
+    tick_floating_popup(h);
+}
+
+fn configure_popup_material(h: &mut Host, role: GlassSurfaceRole, dark: bool) {
+    let res = h.runtime.theme().resolve_role(role, dark);
+    let mut liq = h.engine.smooth_liquid;
+    liq.frost = res.blur_dp.clamp(0.0, ROLE_BLUR_MAX_DP);
+    let edge = h.engine.apple_edge;
+    if let Some(p) = h.smooth_popup.as_mut() {
+        p.set_liquid(liq);
+        p.set_tint(res.tint_color);
+        p.set_apple_edge(edge);
+    }
+}
+
+fn dismiss_floating_popup(h: &mut Host, immediate_tooltip: bool) {
+    let had_runtime = h.runtime.dismiss_external_interactive_popup();
+    let was_tooltip = matches!(h.active_popup, Some(ActivePopupData::Tooltip { .. }));
+    if let Some(data) = h.active_popup.take() {
+        if !matches!(data, ActivePopupData::Tooltip { .. }) {
+            h.closing_popup = Some(data);
+        }
+    }
+    h.popup_key = None;
+    h.last_popup_cursor = None;
+    if let Some(p) = h.smooth_popup.as_mut() {
+        if was_tooltip && immediate_tooltip {
+            p.hide_immediate();
+            h.closing_popup = None;
+        } else if p.is_open() {
+            p.begin_close();
+        }
+    }
+    if had_runtime {
+        render_now(h);
+    }
+}
+
+/// Synchronizes the OS-level `SmoothGlassPopup` with `Runtime`'s active picker / menu / tooltip.
+/// Picker > Menu > Tooltip priority matches `Runtime`'s hit-testing and render order.
+fn sync_floating_popup(h: &mut Host) {
+    if h.shot_mode || h.smooth_popup.is_none() {
+        return;
+    }
+    h.runtime.use_engine_measure(&h.engine);
+    h.runtime.sync();
+    let hwnd = h.hwnd;
+    let scale = h.engine.dpi_scale.max(0.5);
+    let dpi = h.engine.dpi.max(72.0);
+    let theme = *h.runtime.theme();
+
+    // 1) Picker dropdown (anchored directly to trigger's vertical center; never flips/clamps to window).
+    if let Some(info) = h.runtime.active_picker_popup_info() {
+        let ar = rect_to_screen_rect(hwnd, scale, info.anchor_rect);
+        let key = PopupKey::Picker {
+            node_id: info.node_id,
+            anchor_px: (ar.left, ar.top, ar.right, ar.bottom),
+            dark: info.dark,
+            selected: info.selected,
+            option_count: info.options.len(),
+        };
+        if h.popup_key.as_ref() != Some(&key) {
+            let refs: Vec<&str> = info.options.iter().map(|s| s.as_str()).collect();
+            let (mw, mh, sel_off, ir) =
+                GlassPicker::measure(info.anchor_rect.w, &refs, info.selected);
+            let screen_pt = dp_to_screen(
+                hwnd,
+                scale,
+                info.anchor_rect.x,
+                info.anchor_rect.center_y() - sel_off,
+            );
+            let rad = theme
+                .corner_radius_for(GlassSurfaceRole::ContextMenu)
+                .max(0.0);
+            configure_popup_material(h, GlassSurfaceRole::ContextMenu, info.dark);
+            let res = h.smooth_popup.as_mut().unwrap().show_at_with_placement(
+                hwnd,
+                screen_pt,
+                mw,
+                mh,
+                rad,
+                ir,
+                dpi,
+                info.dark,
+                PopupPlacement::DesktopClamp {
+                    anchor_x: 0.5,
+                    anchor_y: (sel_off / mh.max(1.0)).clamp(0.0, 1.0),
+                },
+                true,
+            );
+            if res.is_ok() {
+                h.popup_key = Some(key);
+                h.closing_popup = None;
+                h.active_popup = Some(ActivePopupData::Picker {
+                    node_id: info.node_id,
+                    options: info.options,
+                    selected: info.selected,
+                    dark: info.dark,
+                });
+                h.last_popup_cursor = None;
+                if let Some(c) = info.cursor_item {
+                    h.last_popup_cursor = Some(c);
+                    h.smooth_popup.as_mut().unwrap().set_hovered_idx(Some(c));
+                }
+            }
+        } else if info.cursor_item != h.last_popup_cursor {
+            h.last_popup_cursor = info.cursor_item;
+            h.smooth_popup
+                .as_mut()
+                .unwrap()
+                .set_hovered_idx(info.cursor_item);
+        }
+        return;
+    }
+
+    // 2) Anchored / right-click context menu (clamped strictly to monitor `rcWork`, never parent window).
+    if let Some(info) = h.runtime.active_menu_popup_info() {
+        let ar = rect_to_screen_rect(hwnd, scale, info.anchor_rect);
+        let sig = menu_items_signature(&info.items);
+        let key = PopupKey::Menu {
+            anchor_id: info.anchor_id,
+            overlay_idx: info.overlay_idx,
+            anchor_px: (ar.left, ar.top, ar.right, ar.bottom),
+            dark: info.dark,
+            item_count: info.items.len(),
+            item_sig: sig,
+        };
+        let mapped_cursor = info
+            .cursor_item
+            .and_then(|orig| info.item_map.iter().position(|&i| i == orig));
+        if h.popup_key.as_ref() != Some(&key) {
+            let center = POINT {
+                x: (ar.left + ar.right) / 2,
+                y: (ar.top + ar.bottom) / 2,
+            };
+            let work = SmoothGlassPopup::monitor_work_area(center);
+            let mw_px = (info.panel_w * scale).round() as i32;
+            let mh_px = (info.panel_h * scale).round() as i32;
+            let gap_px = (4.0 * scale).round() as i32;
+            let align_x = match info.align {
+                Align::Start | Align::Stretch => 0.0,
+                Align::Center => 0.5,
+                Align::End => 1.0,
+            };
+            let (screen_pt, ax, ay) = SmoothGlassPopup::place_anchored_in_work(
+                ar, mw_px, mh_px, gap_px, align_x, work,
+            );
+            let rad = theme
+                .corner_radius_for(GlassSurfaceRole::ContextMenu)
+                .max(0.0);
+            configure_popup_material(h, GlassSurfaceRole::ContextMenu, info.dark);
+            let res = h.smooth_popup.as_mut().unwrap().show_at_with_placement(
+                hwnd,
+                screen_pt,
+                info.panel_w,
+                info.panel_h,
+                rad,
+                info.selectable_rects,
+                dpi,
+                info.dark,
+                PopupPlacement::DesktopClamp {
+                    anchor_x: ax,
+                    anchor_y: ay,
+                },
+                true,
+            );
+            if res.is_ok() {
+                h.popup_key = Some(key);
+                h.closing_popup = None;
+                h.active_popup = Some(ActivePopupData::Menu {
+                    items: info.items,
+                    cols: info.cols,
+                    item_map: info.item_map,
+                    dark: info.dark,
+                });
+                h.last_popup_cursor = mapped_cursor;
+                if let Some(c) = mapped_cursor {
+                    h.smooth_popup.as_mut().unwrap().set_hovered_idx(Some(c));
+                }
+            }
+        } else if mapped_cursor != h.last_popup_cursor {
+            h.last_popup_cursor = mapped_cursor;
+            h.smooth_popup
+                .as_mut()
+                .unwrap()
+                .set_hovered_idx(mapped_cursor);
+        }
+        return;
+    }
+
+    // 3) Passive click-through hover tooltip.
+    if let Some((anchor, text, dark)) = h.runtime.active_tooltip_popup_info() {
+        let ar = rect_to_screen_rect(hwnd, scale, anchor);
+        let key = PopupKey::Tooltip {
+            anchor_px: (ar.left, ar.top, ar.right, ar.bottom),
+            dark,
+            text: text.clone(),
+        };
+        if h.popup_key.as_ref() != Some(&key) {
+            let tw = measure_text_weighted(
+                &h.engine,
+                &text,
+                1.0e6,
+                glass_core::TypeScale::caption_dp(),
+                FontWeight::SemiBold,
+                false,
+            )
+            .width;
+            let w_dp = tw + 16.0;
+            let h_dp = 24.0;
+            let center = POINT {
+                x: (ar.left + ar.right) / 2,
+                y: (ar.top + ar.bottom) / 2,
+            };
+            let work = SmoothGlassPopup::monitor_work_area(center);
+            let (screen_pt, ax, ay) = SmoothGlassPopup::place_anchored_in_work(
+                ar,
+                (w_dp * scale).round() as i32,
+                (h_dp * scale).round() as i32,
+                (6.0 * scale).round() as i32,
+                0.5,
+                work,
+            );
+            configure_popup_material(h, GlassSurfaceRole::Popover, dark);
+            let popup = h.smooth_popup.as_mut().unwrap();
+            let res = popup.show_at_with_placement(
+                hwnd,
+                screen_pt,
+                w_dp,
+                h_dp,
+                7.0,
+                Vec::new(),
+                dpi,
+                dark,
+                PopupPlacement::DesktopClamp {
+                    anchor_x: ax,
+                    anchor_y: ay,
+                },
+                false,
+            );
+            if res.is_ok() {
+                popup.set_passive(true);
+                h.popup_key = Some(key);
+                h.closing_popup = None;
+                h.active_popup = Some(ActivePopupData::Tooltip { text, dark });
+                h.last_popup_cursor = None;
+            }
+        }
+        return;
+    }
+
+    // 4) Nothing open in `Runtime`: close any active floating popup cleanly.
+    if let Some(prev) = h.active_popup.take() {
+        h.popup_key = None;
+        h.last_popup_cursor = None;
+        if let Some(p) = h.smooth_popup.as_mut() {
+            match prev {
+                ActivePopupData::Tooltip { .. } => {
+                    p.hide_immediate();
+                    h.closing_popup = None;
+                }
+                _ => {
+                    h.closing_popup = Some(prev);
+                    p.begin_close();
+                }
+            }
+        }
+    }
+}
+
+fn tick_floating_popup(h: &mut Host) {
+    let is_open = h.smooth_popup.as_ref().map(|p| p.is_open()).unwrap_or(false);
+    if !is_open {
+        h.closing_popup = None;
+        return;
+    }
+    let theme = *h.runtime.theme();
+    let outcome = {
+        let Some(data) = h.active_popup.as_ref().or(h.closing_popup.as_ref()) else {
+            return;
+        };
+        let popup = h.smooth_popup.as_mut().unwrap();
+        let mut draw_fn = |dc: &windows::Win32::Graphics::Direct2D::ID2D1DeviceContext,
+                           factory: &windows::Win32::Graphics::Direct2D::ID2D1Factory1,
+                           dwrite: &windows::Win32::Graphics::DirectWrite::IDWriteFactory,
+                           rect_dp: Rect,
+                           hovered: Option<usize>| match data {
+            ActivePopupData::Menu {
+                items,
+                cols,
+                item_map,
+                dark,
+            } => {
+                let hovered_orig = hovered.and_then(|hi| item_map.get(hi).copied());
+                render_menu_items_raw(
+                    dc,
+                    factory,
+                    dwrite,
+                    rect_dp,
+                    items,
+                    *cols,
+                    hovered_orig,
+                    &theme,
+                    *dark,
+                );
+            }
+            ActivePopupData::Picker {
+                options,
+                selected,
+                dark,
+                ..
+            } => {
+                let refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                GlassPicker::draw_items_raw(
+                    dc,
+                    factory,
+                    dwrite,
+                    rect_dp,
+                    &refs,
+                    *selected,
+                    hovered,
+                    &theme,
+                    *dark,
+                );
+            }
+            ActivePopupData::Tooltip { text, dark } => {
+                render_tooltip_raw(dc, dwrite, rect_dp, text, &theme, *dark);
+            }
+        };
+        popup.tick(&mut draw_fn)
+    };
+
+    match outcome {
+        PopupOutcome::Clicked(hit_idx) => {
+            let prev = h.active_popup.take();
+            h.popup_key = None;
+            h.last_popup_cursor = None;
+            if let Some(data) = prev {
+                match data {
+                    ActivePopupData::Menu { ref item_map, .. } => {
+                        if let Some(&orig_idx) = item_map.get(hit_idx) {
+                            h.closing_popup = Some(data.clone());
+                            h.runtime.activate_topmost_menu_item(orig_idx);
+                        }
+                    }
+                    ActivePopupData::Picker { node_id, .. } => {
+                        h.closing_popup = Some(data.clone());
+                        h.runtime.select_picker_item(node_id, hit_idx);
+                    }
+                    ActivePopupData::Tooltip { .. } => {}
+                }
+            }
+            for action in h.runtime.take_window_actions() {
+                apply_window_action(h.hwnd, action);
+            }
+            render_now(h);
+        }
+        PopupOutcome::Dismissed => {
+            let prev = h.active_popup.take();
+            h.popup_key = None;
+            h.last_popup_cursor = None;
+            if let Some(data) = prev {
+                match data {
+                    ActivePopupData::Menu { .. } => {
+                        h.closing_popup = Some(data);
+                        h.runtime.dismiss_topmost_menu();
+                    }
+                    ActivePopupData::Picker { .. } => {
+                        h.closing_popup = Some(data);
+                        h.runtime.close_picker();
+                    }
+                    ActivePopupData::Tooltip { .. } => {}
+                }
+            }
+            render_now(h);
+        }
+        PopupOutcome::Closed => {
+            h.closing_popup = None;
+        }
+        PopupOutcome::Open | PopupOutcome::Drag(_, _) | PopupOutcome::Release => {}
+    }
 }
 
 /// Keeps the live-liquid sidebar lens behind a `window_shell` in sync with the window
@@ -712,6 +1216,7 @@ fn sync_sidebar_liquid(h: &mut Host) {
     }
     let hwnd = h.hwnd;
     let dark = h.runtime.dark();
+    let popup_hwnd = h.smooth_popup.as_ref().map(|p| p.hwnd().0 as isize);
     let Some(rect) = h.runtime.sidebar_rect() else {
         let Host {
             engine,
@@ -722,7 +1227,10 @@ fn sync_sidebar_liquid(h: &mut Host) {
         return;
     };
     let visible = !h.runtime.sidebar_collapsed() && rect.w > 2.0 && rect.h > 2.0;
-    let exclude = vec![hwnd.0 as isize];
+    let mut exclude = vec![hwnd.0 as isize];
+    if let Some(ph) = popup_hwnd {
+        exclude.push(ph);
+    }
     let Host {
         engine,
         sidebar_liquid,
@@ -846,6 +1354,9 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         }
         WM_SIZE => {
             if let Some(h) = host() {
+                if h.active_popup.is_some() {
+                    dismiss_floating_popup(h, true);
+                }
                 sync_engine_size(h, hwnd, None);
                 sync_sidebar_liquid(h);
             }
@@ -853,19 +1364,27 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         }
         WM_MOVE => {
             if let Some(h) = host() {
+                if h.active_popup.is_some() {
+                    dismiss_floating_popup(h, true);
+                }
                 sync_sidebar_liquid(h);
             }
             LRESULT(0)
         }
         WM_SMOOTH_GLASS_FRAME => {
-            // Live-liquid lens frames for the docked sidebar: patch the GPU lens and redraw
-            // once when it first becomes ready.
+            // Live-liquid lens frames for the docked sidebar and floating `SmoothGlassPopup`.
             if let Some(h) = host() {
                 let frame = h.sidebar_liquid.handle_frame(&mut h.engine);
                 if frame.became_ready {
                     sync_sidebar_liquid(h);
                     render_now(h);
                 }
+                if !frame.other.is_empty() {
+                    if let Some(p) = h.smooth_popup.as_mut() {
+                        p.patch_pieces(&frame.other);
+                    }
+                }
+                tick_floating_popup(h);
             }
             LRESULT(0)
         }
@@ -876,12 +1395,31 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
             }
             LRESULT(0)
         }
-        WM_ACTIVATE => LRESULT(0),
+        WM_ACTIVATE => {
+            if let Some(h) = host() {
+                let active = (wparam.0 & 0xFFFF) != 0;
+                let other_hwnd = lparam.0;
+                let is_own_popup = h
+                    .smooth_popup
+                    .as_ref()
+                    .map(|p| other_hwnd != 0 && p.hwnd().0 as isize == other_hwnd)
+                    .unwrap_or(false);
+                // Ignore any spurious deactivation referencing our own WS_EX_NOACTIVATE popup;
+                // only dismiss when the owner truly loses foreground to another application.
+                if !active && !is_own_popup && h.active_popup.is_some() {
+                    dismiss_floating_popup(h, true);
+                }
+            }
+            LRESULT(0)
+        }
         WM_LBUTTONDOWN => {
             if let Some(h) = host() {
                 let (x, y) = client_dp(h, lparam);
-                let Host { engine, runtime, .. } = h;
-                runtime.pointer_down_with_engine(engine, x, y);
+                {
+                    let Host { engine, runtime, .. } = h;
+                    runtime.pointer_down_with_engine(engine, x, y);
+                }
+                sync_floating_popup(h);
                 unsafe {
                     let _ = SetCapture(hwnd);
                 }
@@ -908,6 +1446,12 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         }
         WM_MOUSEWHEEL => {
             if let Some(h) = host() {
+                if matches!(
+                    h.active_popup,
+                    Some(ActivePopupData::Menu { .. } | ActivePopupData::Picker { .. })
+                ) {
+                    dismiss_floating_popup(h, true);
+                }
                 let delta = ((wparam.0 >> 16) as i16) as f32 / 120.0;
                 let mut pt = POINT {
                     x: loword(lparam.0) as i32,
@@ -932,14 +1476,17 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         WM_LBUTTONUP => {
             if let Some(h) = host() {
                 let (x, y) = client_dp(h, lparam);
-                let Host {
-                    engine, runtime, ..
-                } = h;
-                runtime.pointer_up_with_engine(engine, x, y);
-                // Shell chrome (traffic lights): run queued Close / Minimize / Maximize.
-                for action in runtime.take_window_actions() {
-                    apply_window_action(hwnd, action);
+                {
+                    let Host {
+                        engine, runtime, ..
+                    } = h;
+                    runtime.pointer_up_with_engine(engine, x, y);
+                    // Shell chrome (traffic lights): run queued Close / Minimize / Maximize.
+                    for action in runtime.take_window_actions() {
+                        apply_window_action(hwnd, action);
+                    }
                 }
+                sync_floating_popup(h);
             }
             unsafe {
                 let _ = ReleaseCapture();
@@ -949,13 +1496,16 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         WM_RBUTTONUP => {
             if let Some(h) = host() {
                 let (x, y) = client_dp(h, lparam);
-                let Host {
-                    engine, runtime, ..
-                } = h;
-                runtime.right_click_with_engine(engine, x, y);
-                for action in runtime.take_window_actions() {
-                    apply_window_action(hwnd, action);
+                {
+                    let Host {
+                        engine, runtime, ..
+                    } = h;
+                    runtime.right_click_with_engine(engine, x, y);
+                    for action in runtime.take_window_actions() {
+                        apply_window_action(hwnd, action);
+                    }
                 }
+                sync_floating_popup(h);
             }
             LRESULT(0)
         }
@@ -986,6 +1536,7 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 let shift = key_down(VK_SHIFT.0);
                 h.runtime.use_engine_measure(&h.engine);
                 h.runtime.key_down(key, ctrl, shift);
+                sync_floating_popup(h);
             }
             LRESULT(0)
         }

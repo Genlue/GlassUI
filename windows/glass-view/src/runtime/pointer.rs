@@ -17,6 +17,11 @@ impl Runtime {
         // padding swallows clicks, anything else (including the trigger) closes it and is
         // swallowed — same semantics as an anchored `.menu`.
         if let Some(id) = self.open_picker_id() {
+            if self.external_picker {
+                // Live host displays the picker in an OS-level `SmoothGlassPopup` outside this
+                // window: any pointer event reaching the main HWND is strictly outside it.
+                return HitTarget::PickerBlocked { dismiss: true };
+            }
             if let Some(frame) = self.picker_frame_of(id) {
                 if rect_contains(frame.base, x, y) {
                     let idx = frame.items.iter().position(|r| rect_contains(*r, x, y));
@@ -35,6 +40,11 @@ impl Runtime {
             let rect = self.overlay_rects.get(oi).copied().unwrap_or_default();
             match &ov.kind {
                 OverlayKind::Menu { items, .. } => {
+                    if self.external_menu {
+                        // Live host displays the menu in an OS-level `SmoothGlassPopup` outside
+                        // this window: any pointer event reaching the main HWND is strictly outside.
+                        return HitTarget::Blocked { overlay: oi, dismiss: true };
+                    }
                     if rect_contains(rect, x, y) {
                         let rows = layout::menu_row_rects(rect, items);
                         let idx = (0..items.len()).find(|&i| {

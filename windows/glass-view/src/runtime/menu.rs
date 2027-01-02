@@ -2,6 +2,23 @@
 
 use super::*;
 
+/// Snapshot of the topmost open `.menu(..)` overlay for OS-level `SmoothGlassPopup` hosting.
+#[derive(Clone)]
+pub(crate) struct MenuPopupInfo {
+    pub anchor_id: u32,
+    pub overlay_idx: usize,
+    pub anchor_rect: Rect,
+    pub align: crate::layout::Align,
+    pub items: Vec<crate::element::MenuItem>,
+    pub dark: bool,
+    pub cursor_item: Option<usize>,
+    pub panel_w: f32,
+    pub panel_h: f32,
+    pub cols: crate::layout::MenuColumns,
+    pub selectable_rects: Vec<Rect>,
+    pub item_map: Vec<usize>,
+}
+
 impl Runtime {
     pub(super) fn index_of_id(&self, id: u32) -> Option<usize> {
         self.nodes.iter().position(|n| n.id == id)
@@ -467,6 +484,100 @@ impl Runtime {
         self.overlays
             .iter()
             .rposition(|o| !matches!(o.kind, OverlayKind::Overlay { .. }))
+    }
+
+    /// Returns the topmost open `.menu(..)` overlay descriptor for OS-level floating popup hosting.
+    pub(crate) fn active_menu_popup_info(&self) -> Option<MenuPopupInfo> {
+        let oi = self
+            .overlays
+            .iter()
+            .rposition(|o| matches!(o.kind, OverlayKind::Menu { .. }))?;
+        let ov = &self.overlays[oi];
+        let OverlayKind::Menu { items, align, .. } = &ov.kind else {
+            return None;
+        };
+        if items.is_empty() {
+            return None;
+        }
+        let anchor_id = self.nodes.get(ov.anchor).map(|n| n.id)?;
+        let anchor_rect = self
+            .states
+            .get(&anchor_id)
+            .map(|s| s.visual)
+            .or_else(|| self.overlay_rects.get(oi).copied())?;
+        let dark = ov.dark.unwrap_or(self.dark);
+        let cols = layout::menu_columns(&*self.measure, items);
+        let panel_w = layout::menu_panel_width(&*self.measure, items);
+        let panel_h = layout::menu_panel_height(items);
+        let rows = layout::menu_row_rects(Rect::new(0.0, 0.0, panel_w, panel_h), items);
+        let mut selectable_rects = Vec::new();
+        let mut item_map = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            if !item.separator && !item.disabled {
+                if let Some(r) = rows.get(i).copied() {
+                    selectable_rects.push(r);
+                    item_map.push(i);
+                }
+            }
+        }
+        let cursor_item = self
+            .menu_cursor
+            .and_then(|(o, i)| (o == oi && i < items.len()).then_some(i));
+        Some(MenuPopupInfo {
+            anchor_id,
+            overlay_idx: oi,
+            anchor_rect,
+            align: *align,
+            items: items.clone(),
+            dark,
+            cursor_item,
+            panel_w,
+            panel_h,
+            cols,
+            selectable_rects,
+            item_map,
+        })
+    }
+
+    /// Activates an item in the topmost open `.menu(..)` overlay (used by `SmoothGlassPopup`).
+    pub(crate) fn activate_topmost_menu_item(&mut self, item: usize) {
+        if let Some(oi) = self
+            .overlays
+            .iter()
+            .rposition(|o| matches!(o.kind, OverlayKind::Menu { .. }))
+        {
+            self.activate_menu_item(oi, item);
+        }
+    }
+
+    /// Dismisses the topmost open `.menu(..)` overlay (used by `SmoothGlassPopup`).
+    pub(crate) fn dismiss_topmost_menu(&mut self) {
+        if let Some(oi) = self
+            .overlays
+            .iter()
+            .rposition(|o| matches!(o.kind, OverlayKind::Menu { .. }))
+        {
+            self.dismiss_overlay(oi);
+        }
+    }
+
+    /// Dismisses any open menu or picker owned externally by `SmoothGlassPopup` (e.g. on owner
+    /// deactivate / move / resize).
+    pub(crate) fn dismiss_external_interactive_popup(&mut self) -> bool {
+        let mut closed = false;
+        if self.open_picker_id().is_some() {
+            self.close_picker();
+            closed = true;
+        }
+        if let Some(oi) = self
+            .overlays
+            .iter()
+            .rposition(|o| matches!(o.kind, OverlayKind::Menu { .. }))
+        {
+            self.dismiss_overlay(oi);
+            closed = true;
+        }
+        closed
     }
 
     /// Runs the selected menu row's `on_select` (or `on_select_cx`) and dismisses the menu

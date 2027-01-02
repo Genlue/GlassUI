@@ -831,6 +831,12 @@ pub struct Runtime {
     /// Last observed `glass_core::ui_scale()`, so runtime calls to `set_ui_scale(...)`
     /// automatically mark the tree dirty + relayout + repaint on the next tick / sync.
     last_ui_scale: f32,
+    /// When the live Win32 host presents menus / pickers / tooltips in an OS-level floating
+    /// `SmoothGlassPopup`, these flags suppress the clipped in-window copy and prevent clicks
+    /// on the main window from hitting phantom clamped in-window rects.
+    pub(crate) external_menu: bool,
+    pub(crate) external_picker: bool,
+    pub(crate) external_tooltip: bool,
 }
 
 /// Multi-click tracking record (`Runtime::last_click`): consecutive clicks at (almost) the
@@ -964,6 +970,9 @@ impl Runtime {
             backdrop: None,
             backdrop_hooks: HookStore::default(),
             last_ui_scale: glass_core::ui_scale(),
+            external_menu: false,
+            external_picker: false,
+            external_tooltip: false,
         }
     }
 
@@ -973,6 +982,20 @@ impl Runtime {
             viewport,
             ..RuntimeOptions::default()
         })
+    }
+
+    /// Enables/disables OS-level external popup hosting (`SmoothGlassPopup`) for menus,
+    /// pickers, and tooltips. Headless tests and `--shot` leave these `false`.
+    pub fn set_external_popups(&mut self, menu: bool, picker: bool, tooltip: bool) {
+        if self.external_menu != menu
+            || self.external_picker != picker
+            || self.external_tooltip != tooltip
+        {
+            self.external_menu = menu;
+            self.external_picker = picker;
+            self.external_tooltip = tooltip;
+            self.needs_redraw = true;
+        }
     }
 
     /// Rebuilds / lays out / recomputes visual transforms as needed. Cheap when clean.

@@ -30,13 +30,20 @@ use std::collections::HashMap;
 
 use glass_core::{ColorF, GlassSurfaceRole, MaskTarget, Rect};
 use glass_ui::{
-    d2d_session, draw_icon, fill_rect, fill_rrect, measure_text_weighted, rounded_clip,
-    stroke_rrect, ButtonContentAlign, ButtonOptions, FontWeight, GlassAreaChart, GlassBarChart,
-    GlassButton, GlassCard, GlassCheckbox, GlassContext, GlassDonutChart, GlassGauge,
-    GlassIconButton, GlassPanel, GlassPanelOptions, GlassPicker, GlassProgressView,
-    GlassRadioGroup, GlassSearchField, GlassSecureField, GlassSparkline, GlassStepper,
-    GlassTextField, GlassToast, Icon, IconButtonOptions, SearchFieldFrame, SidebarSurface,
-    SidebarToggleCapsule, Text, TextInputState, TrafficLights,
+    d2d_session, draw_icon, fill_rect, fill_rrect, measure_text_weighted, raw_brush,
+    raw_draw_text, raw_fill_rect, raw_fill_rrect, rounded_clip, stroke_rrect, ButtonContentAlign,
+    ButtonOptions, FontWeight, GlassAreaChart, GlassBarChart, GlassButton, GlassCard,
+    GlassCheckbox, GlassContext, GlassDonutChart, GlassGauge, GlassIconButton, GlassPanel,
+    GlassPanelOptions, GlassPicker, GlassProgressView, GlassRadioGroup, GlassSearchField,
+    GlassSecureField, GlassSparkline, GlassStepper, GlassTextField, GlassToast, Icon,
+    IconButtonOptions, SearchFieldFrame, SidebarSurface, SidebarToggleCapsule, Text,
+    TextInputState, TrafficLights,
+};
+use windows::Win32::Graphics::Direct2D::{ID2D1DeviceContext, ID2D1Factory1};
+use windows::Win32::Graphics::DirectWrite::{
+    IDWriteFactory, DWRITE_FONT_WEIGHT_REGULAR, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_CENTER,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING,
 };
 use glass_win::GlassEngine;
 
@@ -420,13 +427,16 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
                     menu_hover,
                     menu_cursor,
                     alert_focus,
+                    rt.external_menu,
                     &*rt.measure,
                 );
             }
         }
         // Open `picker` option popup: top-level, above the main tree and the overlay layer
-        // (its geometry comes from the same `GlassPicker::menu_frame` the runtime hits).
-        render_picker_popup(rt, engine, &ctx);
+        // (skipped when the live host owns it in an out-of-window OS-level `SmoothGlassPopup`).
+        if !rt.external_picker {
+            render_picker_popup(rt, engine, &ctx);
+        }
         // The clip stack is balanced by `with_clip` (also on return from overlay content);
         // reset before runtime-drawn tooltip / toast / next frame's page blit.
         engine.clear_clips();
@@ -435,7 +445,9 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
             .tooltip_state()
             .map(|(anchor, text)| (anchor, text.to_string()));
         let toasts: &[crate::runtime::ToastState] = &rt.toasts;
-        render_tooltip(engine, viewport, tooltip.as_ref(), &ctx);
+        if !rt.external_tooltip {
+            render_tooltip(engine, viewport, tooltip.as_ref(), &ctx);
+        }
         render_toasts(engine, viewport, toasts, &ctx);
         engine.clear_clips();
     }
@@ -1467,6 +1479,7 @@ fn render_overlays(
     menu_hover: Option<(usize, usize)>,
     menu_cursor: Option<(usize, usize)>,
     alert_focus: Option<usize>,
+    external_menu: bool,
     measure: &dyn crate::layout::TextMeasure,
 ) {
     // Exiting runtime-drawn overlays fade/scale out underneath any newly opened live overlay.
@@ -1484,10 +1497,11 @@ fn render_overlays(
             _ => ctx,
         };
         match &eo.kind {
-            OverlayKind::Menu { items, .. } => {
+            OverlayKind::Menu { items, .. } if !external_menu => {
                 let r = animated_overlay_rect(eo.rect, t, 6.0);
                 render_menu(engine, ctx, r, items, usize::MAX, None, None, t);
             }
+            OverlayKind::Menu { .. } => {}
             OverlayKind::Alert { options, .. } => {
                 let scrim = sheet_scrim_color(ctx.is_dark);
                 draw_solid_block(
@@ -1574,8 +1588,10 @@ fn render_overlays(
                 }
             }
             OverlayKind::Menu { items, .. } => {
-                let r = animated_overlay_rect(rect, t, 6.0);
-                render_menu(engine, ctx, r, items, oi, menu_hover, menu_cursor, t);
+                if !external_menu {
+                    let r = animated_overlay_rect(rect, t, 6.0);
+                    render_menu(engine, ctx, r, items, oi, menu_hover, menu_cursor, t);
+                }
             }
             OverlayKind::Alert { options, .. } => {
                 let scrim = sheet_scrim_color(ctx.is_dark);
@@ -1947,6 +1963,185 @@ fn render_menu(
             }
         });
     });
+}
+
+/// Shared Direct2D menu-item renderer for OS-level floating `SmoothGlassPopup` windows.
+/// Uses the exact same row geometry, columns, icons, checkmarks and shortcut styling as
+/// [`render_menu`], so out-of-window menus match in-window menus pixel-for-pixel.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_menu_items_raw(
+    dc: &ID2D1DeviceContext,
+    factory: &ID2D1Factory1,
+    dwrite: &IDWriteFactory,
+    rect: Rect,
+    items: &[crate::element::MenuItem],
+    cols: crate::layout::MenuColumns,
+    hovered_item_idx: Option<usize>,
+    theme: &glass_core::ThemeConfig,
+    is_dark: bool,
+) {
+    if items.is_empty() || rect.w <= 0.0 || rect.h <= 0.0 {
+        return;
+    }
+    let rows = menu_row_rects(rect, items);
+    let accent = theme.accent_color();
+    let txt_primary = theme.text_primary(is_dark);
+    let txt_secondary = theme.text_secondary(is_dark);
+    let separator = theme.separator(is_dark);
+    let subtle = if is_dark {
+        ColorF::rgba(1.0, 1.0, 1.0, 0.10)
+    } else {
+        ColorF::rgba(0.0, 0.0, 0.0, 0.06)
+    };
+    let right_reserve = cols.shortcut_gap
+        + cols.shortcut_w
+        + (crate::layout::MENU_INSET - crate::layout::MENU_PAD).max(0.0);
+
+    for (i, item) in items.iter().enumerate() {
+        let Some(row) = rows.get(i).copied() else {
+            continue;
+        };
+        if item.separator {
+            raw_fill_rect(
+                dc,
+                Rect::new(
+                    row.x + 8.0,
+                    row.center_y() - 0.5,
+                    (row.w - 16.0).max(0.0),
+                    1.0,
+                ),
+                separator,
+            );
+            continue;
+        }
+        let hot = !item.disabled && hovered_item_idx == Some(i);
+        if item.selected {
+            raw_fill_rrect(
+                dc,
+                row,
+                7.0,
+                accent.with_alpha(if item.disabled { 0.08 } else { 0.16 }),
+            );
+        } else if hot {
+            raw_fill_rrect(dc, row, 7.0, subtle);
+        }
+        let color = if item.disabled {
+            txt_secondary.with_alpha(0.55)
+        } else if item.selected {
+            accent
+        } else {
+            txt_primary
+        };
+        let label_rect = Rect::new(
+            row.x + cols.label_x,
+            row.y,
+            (row.w - cols.label_x - right_reserve).max(0.0),
+            row.h,
+        );
+        raw_draw_text(
+            dc,
+            dwrite,
+            &item.label,
+            label_rect,
+            menu_font_size(),
+            DWRITE_FONT_WEIGHT_REGULAR,
+            color,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+        );
+        if item.selected {
+            let check_color = if item.disabled {
+                txt_secondary.with_alpha(0.6)
+            } else {
+                accent
+            };
+            if let Some(brush) = raw_brush(dc, check_color) {
+                draw_icon(
+                    dc,
+                    factory,
+                    Icon::Check,
+                    row.x + MENU_INSET + cols.check_w * 0.5,
+                    row.center_y(),
+                    13.0,
+                    1.9,
+                    &brush,
+                );
+            }
+        }
+        if let Some(icon) = item.icon {
+            let icon_color = if item.disabled {
+                txt_secondary.with_alpha(0.5)
+            } else if item.selected {
+                accent
+            } else {
+                txt_primary
+            };
+            if let Some(brush) = raw_brush(dc, icon_color) {
+                draw_icon(
+                    dc,
+                    factory,
+                    icon,
+                    row.x + MENU_INSET + cols.check_w + 9.0,
+                    row.center_y(),
+                    menu_icon_size(),
+                    1.7,
+                    &brush,
+                );
+            }
+        }
+        if let Some(shortcut) = &item.shortcut {
+            if !shortcut.is_empty() && cols.shortcut_w > 0.0 {
+                let scolor = if item.disabled {
+                    txt_secondary.with_alpha(0.4)
+                } else {
+                    txt_secondary.with_alpha(0.85)
+                };
+                let srect = Rect::new(
+                    row.right() - MENU_INSET - cols.shortcut_w,
+                    row.y,
+                    cols.shortcut_w,
+                    row.h,
+                );
+                raw_draw_text(
+                    dc,
+                    dwrite,
+                    shortcut,
+                    srect,
+                    menu_shortcut_size(),
+                    DWRITE_FONT_WEIGHT_REGULAR,
+                    scolor,
+                    DWRITE_TEXT_ALIGNMENT_TRAILING,
+                    DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                );
+            }
+        }
+    }
+}
+
+/// Shared Direct2D tooltip renderer for passive OS-level `SmoothGlassPopup` tooltips.
+pub(crate) fn render_tooltip_raw(
+    dc: &ID2D1DeviceContext,
+    dwrite: &IDWriteFactory,
+    rect: Rect,
+    text: &str,
+    theme: &glass_core::ThemeConfig,
+    is_dark: bool,
+) {
+    if text.is_empty() || rect.w <= 0.0 || rect.h <= 0.0 {
+        return;
+    }
+    let color = theme.text_primary(is_dark);
+    raw_draw_text(
+        dc,
+        dwrite,
+        text,
+        rect,
+        glass_core::TypeScale::caption_dp(),
+        DWRITE_FONT_WEIGHT_SEMI_BOLD,
+        color,
+        DWRITE_TEXT_ALIGNMENT_CENTER,
+        DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+    );
 }
 
 /// Hover tooltip: small dark capsule below the anchor (flips above when out of room).
