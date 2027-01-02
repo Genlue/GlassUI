@@ -22,11 +22,21 @@ impl Runtime {
     }
 
     /// Points text measurement at the live engine (DirectWrite). Call before input/frames.
+    ///
+    /// Cheap and idempotent: the host calls this on every tick / input event, so it only
+    /// marks layout dirty when the engine pointer or its DPI actually changed (marking it
+    /// dirty unconditionally used to force a full relayout on every 8 ms tick — 100 % CPU
+    /// and an unresponsive window while idle).
     pub fn use_engine_measure(&mut self, engine: &GlassEngine) {
-        self.measure = Box::new(EnginePtrMeasure(engine as *const GlassEngine));
-        self.engine = Some(engine as *const GlassEngine);
-        self.input.dpi_scale = engine.dpi_scale.max(0.01);
-        self.layout_dirty = true;
+        let ptr = engine as *const GlassEngine;
+        let dpi = engine.dpi_scale.max(0.01);
+        let changed = self.engine != Some(ptr) || (self.input.dpi_scale - dpi).abs() > 1e-6;
+        if changed {
+            self.measure = Box::new(EnginePtrMeasure(ptr));
+            self.engine = Some(ptr);
+            self.input.dpi_scale = dpi;
+            self.layout_dirty = true;
+        }
     }
 
     pub fn set_hwnd(&mut self, hwnd: HWND) {

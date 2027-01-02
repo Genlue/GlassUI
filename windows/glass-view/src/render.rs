@@ -380,17 +380,10 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
     engine.end_d2d();
     engine.blit_to_backbuffer(&engine.pool.page, false);
 
-    // 2b) Scroll-edge frost pyramid (SwiftUI 27 `.scrollEdgeEffectStyle(.soft)`): the 5-level
-    //     progressive blur samples the page layer just recorded, so build it right after the
-    //     blit — and only when this frame actually composites it (a `.scroll_edge_blur()`
-    //     node, or sidebar rows scrolled under the window chrome).
-    if theme.top_blur_pyramid_enabled {
-        let tree_blur = rt.nodes.iter().any(|n| n.el.props.scroll_edge_blur);
-        let sidebar_scrolled = shell_paint.as_ref().map(|p| p.scroll > 0.5).unwrap_or(false);
-        if tree_blur || sidebar_scrolled {
-            engine.build_top_blur_pyramid(theme.top_blur_radius_scale);
-        }
-    }
+    // 2b) `.scroll_edge_blur()` frost pyramids are built lazily at composite time: the top-bar
+    //     band blurs a backbuffer snapshot (the scrolling content beneath the bar), and the
+    //     sidebar scroll frost builds from the page layer right where it is drawn. Nothing to
+    //     pre-build here.
 
     // 3) Glass stage: Chrome role blur + all declarative panels / cards / controls.
     {
@@ -2262,26 +2255,66 @@ fn render_node_body(
         draw_solid_block(engine, visual, Some(bg.color), bg.radius, bg.stroke, alpha);
     }
 
-    // `.scroll_edge_blur()`: composite the scroll-edge frost band (progressive blur of the
-    // page layer + `TopBlurBar` veil) over this node's top band *before* the node's own
+    // `.scroll_edge_blur()`: composite the scroll-edge frost band (progressive blur of what is
+    // beneath the bar + `TopBlurBar` veil) over this node's top band *before* the node's own
     // content, so whatever was painted earlier (the scrolling page beneath the bar in a
     // `zstack`) ends up frosted under the bar while this node's title / buttons stay crisp.
-    if props.scroll_edge_blur && ctx.theme.top_blur_pyramid_enabled && visual.w > 0.0 {
+    if props.scroll_edge_blur && ctx.theme.top_blur_pyramid_enabled && visual.w > 1.0 {
         let theme = ctx.theme;
-        // Frost intensifies once the page scrolls (old immediate-mode demo curve: 0.50 at
-        // rest → 1.0 after 24 dp of scrolling; the veil follows 0.68 → 0.82).
-        let scrolled = nodes
-            .iter()
-            .filter(|n| matches!(n.el.kind, ElementKind::Scroll))
-            .filter_map(|n| states.get(&n.id).map(|s| s.scroll.value))
-            .fold(0.0f32, f32::max);
+        // Prefer scroll views that overlap this bar horizontally and sit under/adjacent to it,
+        // so an unrelated side-panel scroll view doesn't spuriously intensify this top bar.
+        let mut overlapped = false;
+        let mut scrolled_overlap = 0.0f32;
+        let mut scrolled_any = 0.0f32;
+        for n in nodes.iter().filter(|n| matches!(n.el.kind, ElementKind::Scroll)) {
+            if let Some(st) = states.get(&n.id) {
+                scrolled_any = scrolled_any.max(st.scroll.value);
+                let horiz_overlap = st.visual.right() > visual.x + 1.0
+                    && st.visual.x < visual.right() - 1.0;
+                let beneath_bar = st.visual.y <= visual.bottom() + 24.0
+                    && st.visual.bottom() > visual.y + 1.0;
+                if horiz_overlap && beneath_bar {
+                    overlapped = true;
+                    scrolled_overlap = scrolled_overlap.max(st.scroll.value);
+                }
+            }
+        }
+        let scrolled = if overlapped {
+            scrolled_overlap
+        } else {
+            scrolled_any
+        };
+        // Frost intensifies once the page scrolls (SwiftUI 27 `.scrollEdgeEffectStyle(.soft)`:
+        // delicate veil at rest → full frost + subtle bottom hairline after 24 dp of scrolling).
         let scroll_t = (scrolled / 24.0).clamp(0.0, 1.0);
-        let strength = (0.50 + 0.50 * scroll_t) * theme.top_blur_strength;
-        let veil = ((0.68 + 0.14 * scroll_t) * theme.top_blur_veil_alpha).clamp(0.0, 1.0);
+        let strength = (0.55 + 0.45 * scroll_t) * theme.top_blur_strength;
+        let veil = ((0.68 + 0.16 * scroll_t) * theme.top_blur_veil_alpha).clamp(0.0, 1.0);
         let tint = ColorF::from_hex(theme.mask_rgb(MaskTarget::TopBlurBar, ctx.is_dark))
             .with_alpha(veil);
-        let band = Rect::new(visual.x, visual.y, visual.w, theme.top_blur_height_dp);
-        engine.draw_top_blur_pyramid_in_rect(band, theme.top_blur_height_dp, strength, tint);
+        let ui_scale = glass_core::ui_scale();
+        // Scale the blur band height with global `ui_scale` and ensure it always covers at least
+        // the bar's own height plus a soft feathered tail beneath it.
+        let band_h = (theme.top_blur_height_dp * ui_scale).max(visual.h + 10.0 * ui_scale);
+        let band = Rect::new(visual.x, visual.y, visual.w, band_h);
+        // The pyramid must sample the backbuffer content painted so far (the scrolling page
+        // already composited under the bar), not the static page backdrop — the page layer
+        // only holds the window background/backdrop, so blurring it would render the band as
+        // a flat opaque strip. Snapshot the backbuffer and rebuild the pyramid from it.
+        if engine.build_top_blur_pyramid_from_backbuffer(theme.top_blur_radius_scale) {
+            engine.draw_top_blur_pyramid_in_rect(band, band_h, strength, tint);
+        }
+        if scrolled > 1.0 {
+            let line_a = (if ctx.is_dark { 0.10 } else { 0.07 }) * scroll_t;
+            let line_col = if ctx.is_dark {
+                ColorF::rgba(1.0, 1.0, 1.0, line_a)
+            } else {
+                ColorF::rgba(0.0, 0.0, 0.0, line_a)
+            };
+            let line_y = visual.bottom();
+            d2d_session(engine, |e| {
+                fill_rect(e, Rect::new(visual.x, line_y, visual.w, 1.0), line_col);
+            });
+        }
     }
 
     match kind {
@@ -3244,6 +3277,10 @@ fn render_node_body(
                     if veil > 0.005 {
                         let sidebar = Rect::new(visual.x, visual.y, split, visual.h);
                         let tint = theme.sidebar_bg(ctx.is_dark).with_alpha(veil);
+                        // Sidebar rows live in the page layer, so build the pyramid from it
+                        // right before compositing (a `.scroll_edge_blur()` top bar earlier in
+                        // the tree may have rebuilt the pyramid textures from the backbuffer).
+                        engine.build_top_blur_pyramid(theme.top_blur_radius_scale);
                         engine.draw_sidebar_pyramid_in_rect(
                             sidebar,
                             theme.sidebar_blur_height_dp,

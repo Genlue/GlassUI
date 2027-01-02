@@ -966,13 +966,14 @@ Texture2D level4 : register(t4); // 0 dp (unused in uniform bar)
 SamplerState linSamp : register(s0);
 
 cbuffer TopPyramidCB : register(b0) {
-    float4 params; // bar_total_height_px, tex_w, tex_h, scroll_strength
+    float4 params; // bar_total_height_px, region_top_px, tex_h, scroll_strength
     float4 tint;   // r, g, b, veil_alpha
 };
 
 float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
-    if (pos.y > params.x || params.w <= 0.001) discard;
-    float t = clamp(pos.y / max(params.x, 1.0), 0.0, 1.0);
+    float y = pos.y - params.y;
+    if (y < 0.0 || y > params.x || params.w <= 0.001) discard;
+    float t = clamp(y / max(params.x, 1.0), 0.0, 1.0);
 
     // Unified silky frosted blend (predominantly 18 dp + whisper of 32 dp & 8 dp).
     float4 wide = level0.SampleLevel(linSamp, uv, 0);
@@ -985,14 +986,14 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
     float lum = dot(rgb, float3(0.2126, 0.7152, 0.0722));
     rgb = clamp(lerp(float3(lum, lum, lum), rgb, 1.12), 0.0, 1.0);
 
-    // Uniform frosted header band across top 76%, then smooth ease-out feathered bottom tail.
-    float edgeFade = 1.0 - smoothstep(0.76, 1.0, t);
+    // Uniform frosted header band across top 74%, then smooth ease-out feathered bottom tail.
+    float edgeFade = 1.0 - smoothstep(0.74, 1.0, t);
     float strength = params.w;
     float alpha = edgeFade * strength;
     if (alpha <= 0.002) discard;
 
     // Distinct yet delicate macOS 27 white/black translucent veil right inside the blur bar.
-    float veil = clamp(tint.a, 0.0, 0.94) * (0.62 + 0.38 * (1.0 - smoothstep(0.65, 1.0, t)));
+    float veil = clamp(tint.a, 0.0, 0.94) * (0.68 + 0.32 * (1.0 - smoothstep(0.62, 1.0, t)));
     rgb = lerp(rgb, tint.rgb, veil);
     return float4(rgb * alpha, alpha);
 }
@@ -1009,13 +1010,14 @@ Texture2D level4 : register(t4); // 0 dp (crisp)
 SamplerState linSamp : register(s0);
 
 cbuffer TopPyramidCB : register(b0) {
-    float4 params; // veil_height_px, tex_w, tex_h, scroll_strength
+    float4 params; // veil_height_px, region_top_px, tex_h, scroll_strength
     float4 tint;   // r, g, b, max_alpha
 };
 
 float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
-    if (pos.y > params.x || params.w <= 0.001) discard;
-    float t = clamp(pos.y / max(params.x, 1.0), 0.0, 1.0);
+    float y = pos.y - params.y;
+    if (y < 0.0 || y > params.x || params.w <= 0.001) discard;
+    float t = clamp(y / max(params.x, 1.0), 0.0, 1.0);
     // Hold full heavy 32 dp frost across the top chrome zone (0..38%, behind traffic lights & capsule)
     // before smoothly cascading through the 5-level pyramid down to crisp content at t = 1.0.
     float pyramidT = smoothstep(0.36, 1.0, t);

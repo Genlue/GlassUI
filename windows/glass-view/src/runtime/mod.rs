@@ -828,6 +828,9 @@ pub struct Runtime {
     pub(crate) backdrop: Option<backdrop::BackdropArena>,
     /// Hook slots for `App::backdrop` (its own call-order namespace, separate from `body`).
     backdrop_hooks: HookStore,
+    /// Last observed `glass_core::ui_scale()`, so runtime calls to `set_ui_scale(...)`
+    /// automatically mark the tree dirty + relayout + repaint on the next tick / sync.
+    last_ui_scale: f32,
 }
 
 /// Multi-click tracking record (`Runtime::last_click`): consecutive clicks at (almost) the
@@ -960,6 +963,7 @@ impl Runtime {
             window_action_log: Vec::new(),
             backdrop: None,
             backdrop_hooks: HookStore::default(),
+            last_ui_scale: glass_core::ui_scale(),
         }
     }
 
@@ -976,7 +980,21 @@ impl Runtime {
         self.sync_internal();
     }
 
+    pub(super) fn check_ui_scale_change(&mut self) -> bool {
+        let cur = glass_core::ui_scale();
+        if (cur - self.last_ui_scale).abs() > 1e-6 {
+            self.last_ui_scale = cur;
+            self.dirty.set(true);
+            self.layout_dirty = true;
+            self.needs_redraw = true;
+            true
+        } else {
+            false
+        }
+    }
+
     fn sync_internal(&mut self) {
+        self.check_ui_scale_change();
         if self.dirty.get() || self.build_count == 0 {
             self.rebuild();
         }

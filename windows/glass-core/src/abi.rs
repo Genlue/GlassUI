@@ -137,7 +137,7 @@ pub struct GlassUnionCB {
 #[repr(C, align(16))]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct TopPyramidCB {
-    pub params: [f32; 4], // veil_height_px, tex_w, tex_h, scroll_strength
+    pub params: [f32; 4], // veil_height_px, region_top_px, tex_h, scroll_strength
     pub flags: [f32; 4],  // tint_r, tint_g, tint_b, tint_a
 }
 

@@ -3,6 +3,7 @@
 
 use glass_view::layout::layout_elements;
 use glass_view::prelude::*;
+use glass_view::runtime::Runtime;
 
 mod common;
 use common::{approx, fake};
@@ -40,4 +41,57 @@ fn scroll_edge_blur_keeps_layout_and_top_bar_geometry() {
     let tail = frosted.rect(7);
     assert!(tail.y >= TypeScale::top_bar_height_dp(), "spacer below the bar: {tail:?}");
     assert!(approx(tail.y + tail.h, 300.0), "overlay column reaches the bottom: {tail:?}");
+}
+
+#[test]
+fn scroll_edge_blur_overlay_passes_wheel_and_reacts_to_dynamic_ui_scale() {
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            set_ui_scale(1.0);
+        }
+    }
+    let _restore = Restore;
+
+    struct Demo;
+    impl App for Demo {
+        fn new(_cx: &mut AppCx) -> Self {
+            Self
+        }
+        fn body(&mut self, _cx: &mut Cx) -> Element {
+            let rows: Vec<Element> = (0..20)
+                .map(|i| text(format!("Row {i}")).height(40.0))
+                .collect();
+            let bar = top_bar("标题", vec![], vec![]).key("tb").scroll_edge_blur();
+            zstack(vec![
+                scroll_view(vstack(rows).spacing(4.0)).key("sc").fill(),
+                vstack(vec![bar, spacer()]).spacing(0.0).fill(),
+            ])
+            .fill()
+        }
+    }
+
+    let mut rt = Runtime::new::<Demo>((400.0, 300.0));
+    rt.set_measure(Box::new(fake()));
+    rt.sync();
+
+    let h0 = rt.rect_of_key("tb").expect("top bar rect").h;
+    assert!(approx(h0, TypeScale::TOP_BAR_HEIGHT_BASE_DP), "base bar height: {h0}");
+
+    // Wheel over the body beneath the overlaid vstack([top_bar, spacer]).fill() must scroll `sc`.
+    rt.wheel(200.0, 200.0, -3.0);
+    rt.settle_animations();
+    let (off, max) = rt.scroll_offset_of_key("sc").expect("scroll state");
+    assert!(max > 100.0 && off > 50.0, "expected scroll under top bar, got ({off}, {max})");
+
+    // Dynamic `set_ui_scale` at runtime must automatically trigger rebuild + relayout on tick.
+    set_ui_scale(1.25);
+    let redraw = rt.tick(0.016);
+    assert!(redraw, "changing ui_scale must request a redraw");
+    let h1 = rt.rect_of_key("tb").expect("scaled top bar rect").h;
+    assert!(
+        approx(h1, TypeScale::TOP_BAR_HEIGHT_BASE_DP * 1.25),
+        "expected scaled bar height {}, got {h1}",
+        TypeScale::TOP_BAR_HEIGHT_BASE_DP * 1.25
+    );
 }

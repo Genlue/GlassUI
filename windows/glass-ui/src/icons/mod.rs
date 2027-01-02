@@ -266,7 +266,15 @@ pub(super) fn draw_icon(
                 if fill {
                     dc.FillGeometry(&geo, brush, None);
                 } else {
-                    dc.DrawGeometry(&geo, brush, stroke_w, st);
+                    // `stroke_w` is in Lucide 24-unit grid units; custom paths live directly in
+                    // dp (`[-1, 1] * s`, box size `2 * s`), so map grid units -> dp and apply
+                    // the same global `STROKE_BOOST` weight notch as built-in Lucide icons.
+                    let stroke_dp = (stroke_w
+                        * glass_core::IconScale::STROKE_BOOST
+                        * (s * 2.0)
+                        / 24.0)
+                        .max(0.5);
+                    dc.DrawGeometry(&geo, brush, stroke_dp, st);
                 }
             }
             return;

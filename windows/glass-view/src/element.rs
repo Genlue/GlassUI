@@ -2174,9 +2174,9 @@ pub fn card(child: Element) -> Element {
     e
 }
 
-/// SwiftUI 27 top bar: a `TypeScale::top_bar_height_dp()` (56 dp) chrome row whose **title is
-/// horizontally centred** in bold `TypeScale::top_bar_title_dp()` (20 dp) type, with symmetric
-/// leading / trailing slots for navigation and status controls.
+/// SwiftUI 27 top bar: a `TypeScale::top_bar_height_dp()` (50.4 dp at default 1.0 scale) chrome
+/// row whose **title is horizontally centred** in bold `TypeScale::top_bar_title_dp()` (18 dp)
+/// type, with symmetric leading / trailing slots for navigation and status controls.
 ///
 /// The title is centred on the bar itself (not between the slots), so it stays put as the
 /// side slots fill or empty. Compose it at the top of a page:

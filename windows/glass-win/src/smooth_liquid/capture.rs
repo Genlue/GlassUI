@@ -901,7 +901,12 @@ pub fn glass_worker() -> std::io::Result<()> {
                     }
                     continue;
                 };
-                let pace = Pace::new(MOVING, Duration::from_millis(if slot == 0 { 33 } else { 33 }));
+                // Slot 0 (sidebar backdrop) sits behind heavy frost: once the captured region
+                // has been still for ~0.5 s, poll it at 10 Hz instead of 30 Hz. A first change
+                // is still picked up within 100 ms, while an idle desktop stops waking the
+                // capture worker 30 times a second for nothing.
+                let resting_ms = if slot == 0 { 100 } else { 33 };
+                let pace = Pace::new(MOVING, Duration::from_millis(resting_ms));
                 let eye = eyes.entry((id, slot)).or_insert_with(|| Eye {
                     area,
                     caps: Default::default(),

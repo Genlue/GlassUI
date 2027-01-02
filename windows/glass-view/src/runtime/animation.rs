@@ -228,6 +228,7 @@ impl Runtime {
     /// Steps widget springs and per-node animation springs by `dt`. Returns true when the
     /// host should render a new frame (dirty, animating, text focus blink, hover change).
     pub fn tick(&mut self, dt: f32) -> bool {
+        self.check_ui_scale_change();
         let had_dirty = self.dirty.get();
         if had_dirty {
             self.sync_internal();

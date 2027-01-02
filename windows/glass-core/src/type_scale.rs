@@ -176,8 +176,8 @@ impl TypeScale {
 ///
 /// Sizes are **box** sizes: the Lucide glyph inside is optically normalised so its ink
 /// spans `20/24` of the box (see `glass_ui::icons::INK_FILL`), i.e. a 16.2 dp box draws a
-/// ~13.5 dp glyph — the same cap-to-descender span as a 13.5 dp label, with a stroke weight
-/// of roughly 1.28 dp at the default scale.
+/// ~13.5 dp glyph — the same cap-to-descender span as a 13.5 dp label, with a boosted stroke
+/// weight (`STROKE_BOOST = 1.25`) of roughly 1.6 dp at the default scale.
 ///
 /// `*_BASE_DP` constants are the values at [`ui_scale`] `== 1.0`; the `*_dp()` methods
 /// return `base × ui_scale()`. Stroke weights ([`Self::DEFAULT_STROKE_DP`] /

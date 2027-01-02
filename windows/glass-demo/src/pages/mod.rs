@@ -69,19 +69,31 @@ pub fn tone_color(tone: u8) -> ColorF {
 // 共享布局助手
 // =====================================================================================
 
-/// 每页顶部的 56dp SwiftUI 27 顶栏：**大号粗体标题水平居中**，左右为对称槽位。
+/// 每页顶部的 SwiftUI 27 顶栏（`TypeScale::top_bar_height_dp()`，默认 50.4dp）：**大号粗体标题水平居中**，左右为对称槽位。
 /// `right` 里的元素靠右排布；标题居中在 detail 区域（不随右侧控件宽度漂移）。
 pub fn titlebar(_cx: &Cx, title: &str, right: Vec<Element>) -> Element {
     top_bar(title, vec![], right)
 }
 
-/// 可滚动 detail：标题栏 + 占满剩余高度的 `scroll_view`（内容超出一屏时出现右侧可拖 thumb）。
+/// 可滚动 detail：顶栏（带滚动边缘渐进磨砂，浮在滚动内容之上）+ 占满剩余高度的 `scroll_view`
+/// （内容超出一屏时出现右侧可拖 thumb）。
 pub fn page_scroll(titlebar: Element, key: &str, content: Element) -> Element {
-    let body = scroll_view(content.key(format!("{key}-content"))).key(format!("{key}-scroll")).flex(1.0);
-    vstack(vec![titlebar, body]).spacing(0.0).flex(1.0)
+    let bar_h = TypeScale::top_bar_height_dp();
+    // 滚动内容顶部空出顶栏高度：初始时内容从顶栏下方开始；滚动后内容滑到顶栏下面，
+    // 由 `.scroll_edge_blur()` 合成的顶部渐进磨砂带罩住。
+    let body = scroll_view(
+        vstack(vec![spacer().height(bar_h), content.key(format!("{key}-content"))]).spacing(0.0),
+    )
+    .key(format!("{key}-scroll"))
+    .flex(1.0);
+    zstack(vec![
+        body,
+        vstack(vec![titlebar.scroll_edge_blur(), spacer()]).spacing(0.0).fill(),
+    ])
+    .flex(1.0)
 }
 
-/// 页面大标题（34dp Bold，SwiftUI 27 large title）+ 副标题（17dp Medium）+ 右侧徽标 / 按钮。
+/// 页面大标题（`TypeScale::large_title_dp()` Bold，SwiftUI 27 large title）+ 副标题（`subheadline_dp()` Medium）+ 右侧徽标 / 按钮。
 pub fn page_header(dark: bool, show_subtitle: bool, title: &str, subtitle: &str, right: Vec<Element>) -> Element {
     let mut left = vec![text(title.to_string()).font_size(TypeScale::large_title_dp()).font_weight(FontWeight::Bold)];
     if show_subtitle {
@@ -92,7 +104,7 @@ pub fn page_header(dark: bool, show_subtitle: bool, title: &str, subtitle: &str,
     hstack(kids).spacing(12.0).align(Align::Center)
 }
 
-/// 组件库 / 材质页的分节**纯色**卡片：编号 + 20dp Bold 标题 + 说明 + 分隔线 + 子控件。
+/// 组件库 / 材质页的分节**纯色**卡片：编号 + `headline_dp()` Bold 标题 + 说明 + 分隔线 + 子控件。
 pub fn section_panel(dark: bool, code: &str, title: &str, desc: &str, radius: f32, children: Vec<Element>) -> Element {
     let mut col = vec![
         hstack(vec![

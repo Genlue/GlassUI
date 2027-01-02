@@ -400,6 +400,9 @@ pub struct GlassEngine {
     clip_stack: RefCell<Vec<Option<Rect>>>,
     /// `true` while the active outermost Direct2D session pushed the clip onto `d2d_dc`.
     d2d_clip_pushed: Cell<bool>,
+    /// `true` when the active top blur pyramid was built from `pool.combined` (backbuffer snapshot)
+    /// rather than `pool.page`, so level 4 (`t4`) stays consistent with the blurred levels.
+    top_pyr_from_combined: Cell<bool>,
 }
 
 impl GlassEngine {
@@ -758,6 +761,7 @@ impl GlassEngine {
             clip: Cell::new(None),
             clip_stack: RefCell::new(Vec::new()),
             d2d_clip_pushed: Cell::new(false),
+            top_pyr_from_combined: Cell::new(false),
         };
         engine.create_backbuffer_views()?;
         Ok(engine)
@@ -1406,13 +1410,14 @@ impl GlassEngine {
         self.unbind_srvs();
     }
 
-    /// Builds the 5-level top progressive Gaussian blur pyramid (`[32, 18, 8, 2, 0] dp` x `radius_scale`).
-    pub fn build_top_blur_pyramid(&self, radius_scale: f32) {
+    /// Builds the 5-level top progressive Gaussian blur pyramid (`[32, 18, 8, 2, 0] dp` x `radius_scale`)
+    /// from `src`, which must be a full-size backbuffer-shaped target (BGRA8).
+    pub fn build_top_blur_pyramid_from(&self, src: &GpuTarget, radius_scale: f32) {
         let k = radius_scale.clamp(0.25, 3.0);
         let s = self.dpi_scale;
-        // Downsample page into half-res levels for crisp, fast 18 & 32 dp wide blurs.
+        // Downsample source into half-res levels for crisp, fast 18 & 32 dp wide blurs.
         self.blur_pass(
-            &self.pool.page,
+            src,
             &self.pool.pyr_tmp_a,
             &self.pool.pyr_18,
             18.0 * s * 0.5 * k,
@@ -1427,19 +1432,46 @@ impl GlassEngine {
         );
         // Full-res crisp 8 dp & 2 dp levels.
         self.blur_pass(
-            &self.pool.page,
+            src,
             &self.pool.blur_a,
             &self.pool.pyr_8,
             8.0 * s * k,
             1.15,
         );
         self.blur_pass(
-            &self.pool.page,
+            src,
             &self.pool.blur_a,
             &self.pool.pyr_2,
             2.0 * s * k,
             1.1,
         );
+    }
+
+    /// Builds the top blur pyramid from the static page layer (`pool.page`: window background +
+    /// app backdrop + docked sidebar). Used by the sidebar scroll-edge frost, whose rows live
+    /// in the page layer.
+    pub fn build_top_blur_pyramid(&self, radius_scale: f32) {
+        self.top_pyr_from_combined.set(false);
+        self.build_top_blur_pyramid_from(&self.pool.page, radius_scale);
+    }
+
+    /// Snapshots the current swap-chain backbuffer into `pool.combined` and builds the top blur
+    /// pyramid from that snapshot. `.scroll_edge_blur()` uses this so the frost band blurs the
+    /// content painted so far on the backbuffer (the scrolled page beneath the bar), not the
+    /// static page backdrop. Returns `false` when there is no backbuffer (headless hosts).
+    pub fn build_top_blur_pyramid_from_backbuffer(&self, radius_scale: f32) -> bool {
+        let Some(bb) = self.backbuffer_tex.as_ref() else {
+            return false;
+        };
+        self.unbind_srvs();
+        unsafe {
+            self.d2d_dc.SetTarget(None);
+            self.d3d_ctx.OMSetRenderTargets(None, None);
+            self.d3d_ctx.CopyResource(&self.pool.combined.texture, bb);
+        }
+        self.top_pyr_from_combined.set(true);
+        self.build_top_blur_pyramid_from(&self.pool.combined, radius_scale);
+        true
     }
 
     /// Composites the top progressive blur pyramid onto the backbuffer clipped strictly to `region_dp`.
@@ -1457,7 +1489,7 @@ impl GlassEngine {
         let cb = TopPyramidCB {
             params: [
                 veil_height_dp * s,
-                self.width as f32,
+                region_dp.y * s,
                 self.height as f32,
                 scroll_strength,
             ],
@@ -1465,6 +1497,11 @@ impl GlassEngine {
         };
         upload_cb(&self.d3d_ctx, &self.cb_top_pyramid, &cb);
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
+        let base_srv = if self.top_pyr_from_combined.get() {
+            self.pool.combined.srv.clone()
+        } else {
+            self.pool.page.srv.clone()
+        };
         self.unbind_srvs();
         self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
         // Pyramid region ∩ active backbuffer clip, in physical pixels.
@@ -1489,7 +1526,7 @@ impl GlassEngine {
                     Some(self.pool.pyr_18.srv.clone()),
                     Some(self.pool.pyr_8.srv.clone()),
                     Some(self.pool.pyr_2.srv.clone()),
-                    Some(self.pool.page.srv.clone()),
+                    Some(base_srv),
                 ]),
             );
             self.d3d_ctx.Draw(3, 0);
@@ -1514,7 +1551,7 @@ impl GlassEngine {
         let cb = TopPyramidCB {
             params: [
                 veil_height_dp * s,
-                self.width as f32,
+                region_dp.y * s,
                 self.height as f32,
                 scroll_strength,
             ],
@@ -1522,6 +1559,11 @@ impl GlassEngine {
         };
         upload_cb(&self.d3d_ctx, &self.cb_top_pyramid, &cb);
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
+        let base_srv = if self.top_pyr_from_combined.get() {
+            self.pool.combined.srv.clone()
+        } else {
+            self.pool.page.srv.clone()
+        };
         self.unbind_srvs();
         self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
         // Pyramid region ∩ active backbuffer clip, in physical pixels.
@@ -1546,7 +1588,7 @@ impl GlassEngine {
                     Some(self.pool.pyr_18.srv.clone()),
                     Some(self.pool.pyr_8.srv.clone()),
                     Some(self.pool.pyr_2.srv.clone()),
-                    Some(self.pool.page.srv.clone()),
+                    Some(base_srv),
                 ]),
             );
             self.d3d_ctx.Draw(3, 0);
@@ -1564,7 +1606,7 @@ impl GlassEngine {
         let cb = TopPyramidCB {
             params: [
                 veil_height_dp * self.dpi_scale,
-                self.width as f32,
+                0.0,
                 self.height as f32,
                 scroll_strength,
             ],
@@ -1572,6 +1614,11 @@ impl GlassEngine {
         };
         upload_cb(&self.d3d_ctx, &self.cb_top_pyramid, &cb);
         let rtv = self.backbuffer_rtv.as_ref().unwrap();
+        let base_srv = if self.top_pyr_from_combined.get() {
+            self.pool.combined.srv.clone()
+        } else {
+            self.pool.page.srv.clone()
+        };
         self.unbind_srvs();
         self.bind_fullscreen_base(rtv, self.width, self.height, &self.blend_premul);
         unsafe {
@@ -1585,7 +1632,7 @@ impl GlassEngine {
                     Some(self.pool.pyr_18.srv.clone()),
                     Some(self.pool.pyr_8.srv.clone()),
                     Some(self.pool.pyr_2.srv.clone()),
-                    Some(self.pool.page.srv.clone()),
+                    Some(base_srv),
                 ]),
             );
             self.d3d_ctx.Draw(3, 0);
