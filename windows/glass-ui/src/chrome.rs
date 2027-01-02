@@ -211,6 +211,9 @@ impl TrafficLights {
                     unsafe { engine.d2d_dc.DrawEllipse(&outer_ell, &dark_g, 0.45, None) };
                 }
                 // 6) Bold rounded hover glyphs synchronized across all 3 beads
+                // Note: `draw_icon` takes Lucide 24-unit grid stroke weights which scale with
+                // glyph box size (~7.6-8.6 dp), so 3.1-3.3 grid units yields an authentic
+                // macOS 27 bold ~1.65 dp rounded stroke inside a 14 dp traffic light bead.
                 if hover_group {
                     if let Ok(gb) = engine.brush(glyph_col) {
                         match i {
@@ -222,8 +225,8 @@ impl TrafficLights {
                                     Icon::Close,
                                     cx,
                                     cy,
-                                    7.6,
-                                    1.75,
+                                    7.5,
+                                    3.2,
                                     &gb,
                                 );
                             }
@@ -235,8 +238,8 @@ impl TrafficLights {
                                     Icon::Minus,
                                     cx,
                                     cy,
-                                    8.8,
-                                    1.95,
+                                    8.4,
+                                    3.3,
                                     &gb,
                                 );
                             }
@@ -248,8 +251,8 @@ impl TrafficLights {
                                     Icon::Plus,
                                     cx,
                                     cy,
-                                    8.6,
-                                    1.85,
+                                    8.2,
+                                    3.2,
                                     &gb,
                                 );
                             }
