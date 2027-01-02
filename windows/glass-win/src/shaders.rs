@@ -1090,11 +1090,11 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
     float3 col = c3.rgb;
 
     if (mode < 0.5) {
-        // 0: Fluid — Apple Music-style orbiting 4-blob organic liquid mesh
-        float2 o0 = float2(0.26 + 0.16 * sin(phase * 0.65), 0.34 + 0.14 * cos(phase * 0.52));
-        float2 o1 = float2(0.74 + 0.15 * cos(phase * 0.58 + 1.1), 0.62 + 0.16 * sin(phase * 0.71 + 0.4));
-        float2 o2 = float2(0.54 + 0.18 * sin(phase * 0.44 + 2.4), 0.24 + 0.15 * cos(phase * 0.63 + 1.7));
-        float2 o3 = float2(0.30 + 0.14 * cos(phase * 0.51 + 3.8), 0.78 + 0.12 * sin(phase * 0.48 + 2.1));
+        // 0: Fluid — Apple Music-style orbiting 4-blob organic liquid mesh (strict integer harmonics -> seamless 2pi loop)
+        float2 o0 = float2(0.28 + 0.16 * sin(phase), 0.34 + 0.14 * cos(phase));
+        float2 o1 = float2(0.72 + 0.15 * cos(phase + 1.4), 0.62 + 0.16 * sin(phase * 2.0 + 0.6));
+        float2 o2 = float2(0.54 + 0.18 * sin(phase * 2.0 + 2.5), 0.24 + 0.15 * cos(phase + 1.9));
+        float2 o3 = float2(0.30 + 0.14 * cos(phase + 3.8), 0.76 + 0.12 * sin(phase + 2.2));
 
         float2 sc = float2(aspect * 0.78, 1.0);
         float w0 = exp(-dot((p - o0) * sc, (p - o0) * sc) * 3.1);
@@ -1107,38 +1107,38 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
         col = lerp(c3.rgb, blend / wSum, clamp(0.72 * inten, 0.15, 0.92));
         col += (c0.rgb * w0 * 0.18 + c1.rgb * w1 * 0.14) * inten;
     } else if (mode < 1.5) {
-        // 1: Aurora — flowing northern lights ribbons
-        float wave1 = 0.30 + 0.12 * sin(p.x * 3.6 + phase * 0.9) + 0.06 * cos(p.x * 6.2 - phase * 0.6);
-        float wave2 = 0.62 + 0.14 * cos(p.x * 2.9 - phase * 0.75 + 1.3);
+        // 1: Aurora — flowing northern lights ribbons (strict integer harmonics -> seamless 2pi loop)
+        float wave1 = 0.30 + 0.12 * sin(p.x * 3.6 + phase * 2.0) + 0.06 * cos(p.x * 6.2 - phase);
+        float wave2 = 0.62 + 0.14 * cos(p.x * 2.9 - phase * 2.0 + 1.3);
         float b1 = exp(-pow((p.y - wave1) * 3.4, 2.0));
         float b2 = exp(-pow((p.y - wave2) * 2.9, 2.0));
-        float shimmer = 0.80 + 0.20 * sin(p.x * 8.0 + phase * 1.4);
-        float3 r1 = lerp(c0.rgb, c2.rgb, saturate(p.x + 0.15 * sin(phase * 0.5)));
+        float shimmer = 0.80 + 0.20 * sin(p.x * 8.0 + phase * 3.0);
+        float3 r1 = lerp(c0.rgb, c2.rgb, saturate(p.x + 0.15 * sin(phase)));
         float3 r2 = lerp(c1.rgb, c0.rgb, saturate(1.0 - p.x));
         col = c3.rgb + (r1 * b1 * 0.68 * shimmer + r2 * b2 * 0.52) * inten;
     } else if (mode < 2.5) {
-        // 2: Vortex — smooth rotating conic swirl centered behind album art
+        // 2: Vortex — smooth rotating conic swirl centered behind album art (seamless 2pi loop)
         float2 ctr = float2(0.35, 0.48);
         float2 d = (p - ctr) * float2(aspect, 1.0);
         float r = length(d);
-        float ang = atan2(d.y, d.x) + phase * 0.55 - r * 2.2;
+        float ang = atan2(d.y, d.x) + phase - r * 2.2;
         float s1 = 0.5 + 0.5 * sin(ang * 2.0);
-        float s2 = 0.5 + 0.5 * cos(ang * 3.0 - phase * 0.35);
+        float s2 = 0.5 + 0.5 * cos(ang * 3.0 - phase);
         float falloff = exp(-r * 1.25);
         float3 swirl = lerp(c0.rgb, c1.rgb, s1) * 0.65 + c2.rgb * s2 * 0.35;
         col = lerp(c3.rgb, swirl, clamp(falloff * 0.78 * inten, 0.0, 0.88));
     } else if (mode < 3.5) {
-        // 3: Pulse — warm breathing radial spotlight behind cover
-        float beat = 0.5 + 0.5 * sin(phase * 1.65);
-        float2 ctr = float2(0.32 + 0.03 * sin(phase * 0.5), 0.48 + 0.02 * cos(phase * 0.4));
+        // 3: Pulse — warm breathing radial spotlight behind cover (seamless 2pi loop)
+        float beat = 0.5 + 0.5 * sin(phase * 4.0);
+        float2 ctr = float2(0.32 + 0.03 * sin(phase), 0.48 + 0.02 * cos(phase));
         float2 d = (p - ctr) * float2(aspect * 0.85, 1.0);
         float r = length(d);
         float halo = exp(-r * r * (2.6 - 0.75 * beat));
         float ring = exp(-pow((r - (0.34 + 0.10 * beat)) * 6.0, 2.0)) * 0.35;
         col = c3.rgb + (c0.rgb * halo * (0.58 + 0.24 * beat) + c1.rgb * ring + c2.rgb * (1.0 - p.y) * 0.12) * inten;
     } else {
-        // 4: Prism — drifting spectral caustic bands
-        float drift = 0.18 * sin(phase * 0.6);
+        // 4: Prism — drifting spectral caustic bands (seamless 2pi loop)
+        float drift = 0.18 * sin(phase);
         float diag = p.x * 0.72 + p.y * 0.52 + drift;
         float b0 = exp(-pow((diag - 0.32) * 3.6, 2.0));
         float b1 = exp(-pow((diag - 0.64) * 3.4, 2.0));

@@ -457,7 +457,9 @@ impl WidgetState {
                 flowing,
             } => {
                 if *flowing && speed.abs() > 1e-4 {
-                    *phase = (*phase + dt * *speed) % std::f32::consts::TAU;
+                    // Slow, majestic cycle (~45s at speed=0.55) paired with integer-harmonic
+                    // frequencies in `AMBIENT_MESH_PS` so wrapping at TAU is 100% seamless.
+                    *phase = (*phase + dt * *speed * 0.25).rem_euclid(std::f32::consts::TAU);
                     true
                 } else {
                     false
