@@ -115,6 +115,9 @@ pub struct SidebarSpec {
     pub width: f32,
     /// Brand title shown next to the logo mark in the sidebar header area.
     pub brand: String,
+    /// Optional custom app icon `(key, width, height, premultiplied_bgra_pixels)` rendered
+    /// inside the sidebar brand mark instead of the default `Icon::Sparkle` glyph.
+    pub brand_image: Option<(String, u32, u32, std::sync::Arc<[u8]>)>,
     /// Optional small section label above the navigation rows.
     pub section_title: Option<String>,
     pub items: Vec<SidebarItem>,
@@ -134,12 +137,24 @@ impl SidebarSpec {
         Self {
             width: SIDEBAR_WIDTH_DP,
             brand: brand.into(),
+            brand_image: None,
             section_title: None,
             items: Vec::new(),
             active: 0,
             footer: None,
             collapsed: false,
         }
+    }
+    /// Sets a custom premultiplied BGRA8 app icon shown to the left of the brand title.
+    pub fn brand_image(
+        mut self,
+        key: impl Into<String>,
+        width: u32,
+        height: u32,
+        pixels: std::sync::Arc<[u8]>,
+    ) -> Self {
+        self.brand_image = Some((key.into(), width, height, pixels));
+        self
     }
     /// Expanded width in dp (clamped to `>= 0` at use).
     pub fn width(mut self, w: f32) -> Self {
@@ -282,6 +297,14 @@ pub fn shell_sidebar_options<'a>(
         .selection_pill(pill.0, pill.1)
         .scroll(scroll_y)
         .surface(surface);
+    if let Some((key, w, h, pixels)) = &spec.brand_image {
+        o = o.brand_image(glass_ui::SidebarBrandImage {
+            key: key.as_str(),
+            width: *w,
+            height: *h,
+            pixels: pixels.as_ref(),
+        });
+    }
     if let Some(t) = spec.section_title.as_deref() {
         o = o.section_title(t);
     }

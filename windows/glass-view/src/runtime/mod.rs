@@ -962,6 +962,7 @@ pub(crate) struct CachedShellPaint {
     pub pill_ready: bool,
     pub width_bits: u32,
     pub brand: String,
+    pub brand_image_key: Option<String>,
     pub section_title: Option<String>,
     pub active: usize,
     pub footer: Option<(String, Option<String>)>,

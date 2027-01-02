@@ -78,10 +78,22 @@ pub struct SidebarFooter<'a> {
     pub subtitle: Option<&'a str>,
 }
 
+/// Optional premultiplied BGRA8 app icon rendered inside the sidebar brand mark instead of
+/// the default `Icon::Sparkle` glyph.
+#[derive(Debug, Clone, Copy)]
+pub struct SidebarBrandImage<'a> {
+    pub key: &'a str,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: &'a [u8],
+}
+
 /// Declarative options for the reusable sidebar shell.
 #[derive(Debug, Clone, Copy)]
 pub struct SidebarOptions<'a> {
     pub brand: &'a str,
+    /// Optional custom app icon bitmap shown next to `brand` (replaces the default `Icon::Sparkle`).
+    pub brand_image: Option<SidebarBrandImage<'a>>,
     /// Optional section label between the brand mark and the navigation rows.
     pub section_title: Option<&'a str>,
     pub items: &'a [SidebarNavItem<'a>],
@@ -100,6 +112,7 @@ impl<'a> SidebarOptions<'a> {
     pub const fn new(brand: &'a str, items: &'a [SidebarNavItem<'a>]) -> Self {
         Self {
             brand,
+            brand_image: None,
             section_title: None,
             items,
             active_index: 0,
@@ -110,6 +123,11 @@ impl<'a> SidebarOptions<'a> {
             footer: None,
             surface: SidebarSurface::Solid,
         }
+    }
+
+    pub const fn brand_image(mut self, image: SidebarBrandImage<'a>) -> Self {
+        self.brand_image = Some(image);
+        self
     }
 
     pub const fn section_title(mut self, title: &'a str) -> Self {
@@ -307,23 +325,27 @@ impl GlassSidebar {
             layout.brand_rect.w,
             layout.brand_rect.h,
         );
-        fill_rrect(engine, logo, 7.0, ctx.subtle_fill());
-        let brand_col = if ctx.appears_active {
-            ctx.accent
+        if let Some(img) = options.brand_image {
+            draw_sidebar_brand_image(engine, logo, img, if ctx.appears_active { 1.0 } else { 0.72 });
         } else {
-            txt_sec
-        };
-        if let Ok(brush) = engine.brush(brand_col) {
-            draw_icon(
-                &engine.d2d_dc,
-                &engine.d2d_factory,
-                Icon::Sparkle,
-                logo.center_x(),
-                logo.center_y(),
-                glass_core::IconScale::row_dp(),
-                1.85,
-                &brush,
-            );
+            fill_rrect(engine, logo, 7.0, ctx.subtle_fill());
+            let brand_col = if ctx.appears_active {
+                ctx.accent
+            } else {
+                txt_sec
+            };
+            if let Ok(brush) = engine.brush(brand_col) {
+                draw_icon(
+                    &engine.d2d_dc,
+                    &engine.d2d_factory,
+                    Icon::Sparkle,
+                    logo.center_x(),
+                    logo.center_y(),
+                    glass_core::IconScale::row_dp(),
+                    1.85,
+                    &brush,
+                );
+            }
         }
         draw_text(
             engine,
@@ -522,6 +544,115 @@ impl GlassSidebar {
         layout.max_scroll = (total_content_h - viewport_h).max(0.0);
         layout
     }
+}
+
+/// Renders a cached premultiplied BGRA8 app icon inside `rect` with exact 6dp rounded-square
+/// corners (preserves squircle/rounded-square app icons without forcing them into circles).
+fn draw_sidebar_brand_image(
+    engine: &GlassEngine,
+    rect: Rect,
+    img: SidebarBrandImage<'_>,
+    alpha: f32,
+) {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use windows::core::Interface;
+    use windows::Win32::Graphics::Direct2D::Common::{
+        D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_U,
+    };
+    use windows::Win32::Graphics::Direct2D::{
+        ID2D1Bitmap1, D2D1_BITMAP_BRUSH_PROPERTIES1, D2D1_BITMAP_OPTIONS_NONE,
+        D2D1_BITMAP_PROPERTIES1, D2D1_BRUSH_PROPERTIES, D2D1_EXTEND_MODE_CLAMP,
+        D2D1_INTERPOLATION_MODE_LINEAR, D2D1_ROUNDED_RECT,
+    };
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+
+    if img.width == 0 || img.height == 0 || rect.w <= 0.5 || rect.h <= 0.5 {
+        return;
+    }
+    let expected = (img.width as usize)
+        .saturating_mul(img.height as usize)
+        .saturating_mul(4);
+    if img.pixels.len() < expected || alpha <= 0.005 {
+        return;
+    }
+
+    thread_local! {
+        static BRAND_BMP_CACHE: RefCell<HashMap<(usize, String), ID2D1Bitmap1>> =
+            RefCell::new(HashMap::new());
+    }
+
+    let dc = &engine.d2d_dc;
+    let cache_key = (dc.as_raw() as usize, img.key.to_string());
+    let bmp = BRAND_BMP_CACHE.with(|cache| {
+        let mut map = cache.borrow_mut();
+        if let Some(existing) = map.get(&cache_key) {
+            return Some(existing.clone());
+        }
+        if map.len() > 32 {
+            map.clear();
+        }
+        let props = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            bitmapOptions: D2D1_BITMAP_OPTIONS_NONE,
+            colorContext: std::mem::ManuallyDrop::new(None),
+        };
+        let size = D2D_SIZE_U {
+            width: img.width,
+            height: img.height,
+        };
+        let pitch = img.width * 4;
+        let created = unsafe {
+            dc.CreateBitmap(size, Some(img.pixels.as_ptr() as *const _), pitch, &props)
+        }
+        .ok()?;
+        map.insert(cache_key, created.clone());
+        Some(created)
+    });
+
+    let Some(bmp) = bmp else { return };
+
+    let sw = img.width as f32;
+    let sh = img.height as f32;
+    let scale = (rect.w / sw).max(rect.h / sh);
+    let tx = rect.x + (rect.w - sw * scale) * 0.5;
+    let ty = rect.y + (rect.h - sh * scale) * 0.5;
+
+    let bmp_props = D2D1_BITMAP_BRUSH_PROPERTIES1 {
+        extendModeX: D2D1_EXTEND_MODE_CLAMP,
+        extendModeY: D2D1_EXTEND_MODE_CLAMP,
+        interpolationMode: D2D1_INTERPOLATION_MODE_LINEAR,
+    };
+    let mut brush_props = D2D1_BRUSH_PROPERTIES::default();
+    brush_props.opacity = alpha.clamp(0.0, 1.0);
+    brush_props.transform.M11 = scale;
+    brush_props.transform.M12 = 0.0;
+    brush_props.transform.M21 = 0.0;
+    brush_props.transform.M22 = scale;
+    brush_props.transform.M31 = tx;
+    brush_props.transform.M32 = ty;
+
+    let Ok(brush) = (unsafe { dc.CreateBitmapBrush(&bmp, Some(&bmp_props), Some(&brush_props)) })
+    else {
+        return;
+    };
+    let rad = (rect.w.min(rect.h) * 0.25).min(6.0);
+    let rr = D2D1_ROUNDED_RECT {
+        rect: D2D_RECT_F {
+            left: rect.x,
+            top: rect.y,
+            right: rect.x + rect.w,
+            bottom: rect.y + rect.h,
+        },
+        radiusX: rad,
+        radiusY: rad,
+    };
+    unsafe { dc.FillRoundedRectangle(&rr, &brush) };
 }
 
 #[cfg(test)]

@@ -105,8 +105,8 @@ pub use selectors::{
     GlassColorPicker, GlassGauge, GlassPicker, GlassProgressView, GlassStepper, PickerMenuFrame,
 };
 pub use sidebar::{
-    sidebar_extra_content_top, sidebar_layout, tag_columns, GlassSidebar, SidebarContentArea,
-    SidebarFooter, SidebarLayout, SidebarOptions, SidebarSurface,
+    sidebar_extra_content_top, sidebar_layout, tag_columns, GlassSidebar, SidebarBrandImage,
+    SidebarContentArea, SidebarFooter, SidebarLayout, SidebarOptions, SidebarSurface,
 };
 pub use state::{
     CheckboxState, DisclosureState, OverlayState, SegmentedState, SliderState, ToggleState,

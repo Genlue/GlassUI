@@ -396,6 +396,8 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
                         && cs.pill_ready == p.pill_ready
                         && cs.width_bits == fbits(p.spec.width)
                         && cs.brand == p.spec.brand
+                        && cs.brand_image_key.as_deref()
+                            == p.spec.brand_image.as_ref().map(|(k, _, _, _)| k.as_str())
                         && cs.section_title == p.spec.section_title
                         && cs.active == p.spec.active
                         && cs.footer == p.spec.footer
@@ -469,6 +471,7 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
                     pill_ready: p.pill_ready,
                     width_bits: fbits(p.spec.width),
                     brand: p.spec.brand.clone(),
+                    brand_image_key: p.spec.brand_image.as_ref().map(|(k, _, _, _)| k.clone()),
                     section_title: p.spec.section_title.clone(),
                     active: p.spec.active,
                     footer: p.spec.footer.clone(),
