@@ -55,7 +55,7 @@ impl App for P2ShowcaseApp {
             ("液态玻璃光学管线", "AGSL + DirectComposition"),
             ("SwiftUI 27 声明式布局", "HStack 二阶段折行与 Grid/Wrap"),
             ("数据可视化与交互", "轴刻度 · 图例 · Hover 提示"),
-            ("跨端设计 Token 同步", "sync_glass_tokens.py 校验"),
+            ("跨端设计 Token 同步", "sync_design_contract.py 校验"),
         ];
 
         let header = top_bar(

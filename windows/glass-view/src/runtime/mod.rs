@@ -22,7 +22,7 @@ use crate::element::{
 };
 use crate::layout::{self, LayoutOut, Measured, TextMeasure, TextRequest};
 use crate::render;
-use crate::state::{track, AppCx, HookStore, State};
+use crate::state::{observe_reads, track, AppCx, HookStore, State};
 use crate::tree::{flatten_tree, Node, OverlayRoot};
 use shell::ShellState;
 
@@ -906,6 +906,8 @@ pub struct Runtime {
     pub(crate) nodes: Vec<Node>,
     pub(crate) states: HashMap<u32, NodeState>,
     path_ids: HashMap<String, u32>,
+    node_discriminants: HashMap<u32, std::mem::Discriminant<ElementKind>>,
+    last_read_signals: HashSet<u64>,
     keys: HashMap<String, Vec<u32>>,
     next_id: u32,
     hooks: HookStore,
@@ -1156,6 +1158,8 @@ impl Runtime {
             nodes: Vec::new(),
             states: HashMap::new(),
             path_ids: HashMap::new(),
+            node_discriminants: HashMap::new(),
+            last_read_signals: HashSet::new(),
             keys: HashMap::new(),
             next_id: 1,
             hooks: HookStore::default(),
@@ -1254,6 +1258,11 @@ impl Runtime {
         (self.build_count as u64, self.focus, self.nodes.len())
     }
 
+    /// Signal IDs read during the most recent `App::body` build (Charter 6.4 observation tracking).
+    pub fn last_read_signals(&self) -> &HashSet<u64> {
+        &self.last_read_signals
+    }
+
     /// Returns the index of the topmost fully opaque `FullScreenCover` (settled at `t >= 0.999`
     /// and `eff_opacity >= 0.999`), if any. Used for occlusion culling of the base page, main tree,
     /// and live-liquid sidebar capture.
@@ -1316,7 +1325,7 @@ impl Runtime {
         let waker = self.waker.clone();
         let mut hooks = std::mem::take(&mut self.hooks);
         let shared = self.shared.clone();
-        let mut element = {
+        let (mut element, mut read_signals) = {
             let app = &mut self.app;
             let mut cx = Cx {
                 hooks: &mut hooks,
@@ -1324,7 +1333,7 @@ impl Runtime {
                 viewport: self.viewport,
                 shared: &shared,
             };
-            track(waker.clone(), || app.body(&mut cx))
+            observe_reads(|| track(waker.clone(), || app.body(&mut cx)))
         };
         // Declarative three-state `.preferred_color_scheme(ColorMode)` synced from the root element.
         if let Some(mode) = element.props.preferred_color_mode {
@@ -1345,9 +1354,12 @@ impl Runtime {
                     viewport: self.viewport,
                     shared: &shared,
                 };
-                element = track(waker, || app.body(&mut cx));
+                let (rebuilt, signals) = observe_reads(|| track(waker, || app.body(&mut cx)));
+                element = rebuilt;
+                read_signals = signals;
             }
         }
+        self.last_read_signals = read_signals;
         self.hooks = hooks;
 
         // App-declared window backdrop: evaluated here (rebuild phase, inside the state
@@ -1355,24 +1367,29 @@ impl Runtime {
         self.rebuild_backdrop();
 
         let old_paths = std::mem::take(&mut self.path_ids);
+        let old_disc = std::mem::take(&mut self.node_discriminants);
         let mut new_paths: HashMap<String, u32> = HashMap::new();
+        let mut new_disc: HashMap<u32, std::mem::Discriminant<ElementKind>> = HashMap::new();
         let mut keys: HashMap<String, Vec<u32>> = HashMap::new();
         let next_id = &mut self.next_id;
         let (nodes, overlays) = flatten_tree(element, &mut |path, el| {
+            let disc = std::mem::discriminant(&el.kind);
             let id = match old_paths.get(path) {
-                Some(&id) => id,
-                None => {
+                Some(&id) if old_disc.get(&id) == Some(&disc) => id,
+                _ => {
                     let id = *next_id;
                     *next_id += 1;
                     id
                 }
             };
             new_paths.insert(path.to_string(), id);
+            new_disc.insert(id, disc);
             if let Some(k) = &el.key {
                 keys.entry(k.clone()).or_default().push(id);
             }
             id
         });
+        self.node_discriminants = new_disc;
         // Main-tree prefix: every node reachable from the root (overlay subtrees are
         // appended after it in presentation order).
         let mut main_len = if nodes.is_empty() { 0 } else { 1 };

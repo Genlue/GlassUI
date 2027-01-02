@@ -317,61 +317,6 @@ fun GlassSecureField(
     }
 }
 
-/**
- * Convenience String overload for [GlassSecureField].
- */
-@Composable
-fun GlassSecureField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String = "Enter password",
-    accentColor: Color = GlassTheme.colorScheme.primary,
-) {
-    val isDark = isGlassDarkTheme()
-    var revealed by remember { mutableStateOf(false) }
-    var focused by remember { mutableStateOf(false) }
-    val ringColor by animateColorAsState(
-        targetValue = if (focused) accentColor.copy(alpha = 0.72f) else Color.Transparent,
-        animationSpec = GlassMotion.smooth(0.18f),
-        label = "secureRing",
-    )
-    val ink = LiquidGlassTokens.primaryInk(isDark)
-    val muted = LiquidGlassTokens.secondaryInk(isDark)
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(42.dp)
-            .clip(CircleShape)
-            .background(LiquidGlassTokens.textFieldBackground(isDark, focused))
-            .border(if (focused) 1.2.dp else 0.dp, ringColor, CircleShape)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) {
-                Text(placeholder, fontSize = 16.sp, color = muted)
-            }
-            @Suppress("DEPRECATION")
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
-                textStyle = TextStyle(color = ink, fontSize = 16.sp),
-                cursorBrush = SolidColor(accentColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = placeholder }
-                    .onFocusChanged { focused = it.isFocused },
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        EyeToggleButton(revealed = revealed, accentColor = accentColor, muted = muted) { revealed = !revealed }
-    }
-}
-
 @Composable
 private fun EyeToggleButton(revealed: Boolean, accentColor: Color, muted: Color, onClick: () -> Unit) {
     Box(

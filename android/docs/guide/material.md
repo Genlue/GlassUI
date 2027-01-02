@@ -45,8 +45,8 @@ LiquidSquircleShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 0.dp, bottomSt
 `glass-native/glass-core/src/tokens.rs` is the single source. Android reads generated Kotlin:
 
 ```powershell
-python tools/sync_glass_tokens.py
-python tools/sync_glass_tokens.py --check
+python tools/sync_design_contract.py
+python tools/sync_design_contract.py --check
 ```
 
 Generated file: `glassui-material/src/commonMain/kotlin/top/yukonga/glassui/kmp/material/internal/GlassTokensGenerated.kt`. `LiquidGlassTokens` and `GlassSurfaceRole` reference it directly.

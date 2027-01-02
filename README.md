@@ -34,7 +34,7 @@ GlassUI/
 │   └── example/android/     # 纯 GlassUI 声明式展示应用（组件 / 图标 / 色彩 / 排版 / 设置）
 ├── design-contract/         # 平台无关、版本化的权威 Design Contract（contract.v1.json）
 ├── docs/                    # 双端技术文档、Platform Capability Matrix 与 Android 视觉回归基线
-├── tools/                   # 跨端同步校验脚本（sync_design_contract.py / sync_glass_tokens.py）与 MuMu 视觉回归脚本
+├── tools/                   # 跨端契约代码生成脚本（sync_design_contract.py）与 MuMu 视觉回归脚本
 ├── README.md
 └── SWIFTUI27_MAPPING.md
 ```
@@ -64,7 +64,7 @@ cd android
 # 跨端 Design Contract & Token 一致性校验与 MuMu 视觉回归
 cd ..
 python tools/sync_design_contract.py --check
-python tools/sync_glass_tokens.py --check
+python tools/sync_design_contract.py --check
 python tools/android_visual_regression.py --serial 127.0.0.1:16416
 ```
 
@@ -75,7 +75,7 @@ python tools/android_visual_regression.py --serial 127.0.0.1:16416
 - **双端 100% 声明式 SwiftUI 27 体验**：
   - **Windows (`glass-view`)**：`App::body` 零副作用，支持根节点 `.preferred_color_scheme(ColorMode)` 三态声明式外观切换；全量弹层补齐 `*_cx` 回调（`AlertButton::{new_cx, cancel_cx, destructive_cx}` 与 `.sheet_cx` / `.alert_cx` / `.action_sheet_cx` / `.popover_cx` / `.menu_cx` / `.full_screen_cover_cx`）；`Menu` / `Alert` / `ActionSheet` 补齐弹簧入退场动画；新增 `grid`、`wrap`、有界 `scroll_view`、`list_row`、`selectable_list`、`.on_right_click`、`.menu_aligned`、图表刻度/图例/Hover，以及跨端对齐组件 `table`、`tree_view`、`date_picker`、`color_picker`、`heatmap_chart`、`scatter_chart`；`glass_view::prelude` 彻底收窄净化。
   - **Android / KMP (`glassui-glass` & `glassui-blur`)**：全面切换至全分辨率可分离 AGSL `RuntimeShader` 高斯模糊（彻底移除受损原生 `RenderEffect.createBlurEffect` 与调试开关）；`BackdropCoordinates` 统一同窗仿射与跨窗屏幕坐标采样对齐；根 `GlassScene` 托管全部弹层（`Sheet` / `FullScreenCover` / `Alert` / `ConfirmationDialog` / `Popover` / `ContextMenu` / `IconMenu` / `Picker` / `SearchOverlay` / `Tooltip`），100% 覆盖悬浮底栏与侧边栏、保留入退场动画并按栈顶优先拦截系统 Back 键；定位式 `GlassPicker` 锁定锚点实现点击选项即刻原地消失（零闪烁零移位）；升级 `GlassIndication` 支持贴合轮廓绘制消除矩形按压遮罩，全部公开玻璃修饰符默认自动继承 `backdrop`，全部纯色组件清除无用 `backdrop` 形参，示例 8 页全部零手传 `backdrop`。
-- **统一光学与深浅色系**：唯一光学来源 `AppleGlass-17`；唯一 Token 源 `windows/glass-core/src/tokens.rs` → `tools/sync_glass_tokens.py` 自动同步生成 `GlassTokensGenerated.kt`；深色悬浮玻璃统一重构为高通透炭灰（`#262629` 族）配高对比亮白墨色，浅色保持干净中性灰（`#F2F2F7`），嵌入内容面板一律纯色（`#FFFFFF` / `#1B1C20`）。
+- **统一光学与深浅色系**：唯一光学来源 `AppleGlass-17`；唯一跨端真相源 `design-contract/contract.v1.json` → `tools/sync_design_contract.py` 自动生成 Rust `contract_generated.rs` 与 Kotlin `DesignContractGenerated.kt` / `GlassTokensGenerated.kt`；深色悬浮玻璃统一为高通透炭灰（`#262629` 族）配高对比亮白墨色，浅色保持干净中性灰（`#F2F2F7`），嵌入内容面板一律纯色（`#FFFFFF` / `#1B1C20`）。
 
 ---
 

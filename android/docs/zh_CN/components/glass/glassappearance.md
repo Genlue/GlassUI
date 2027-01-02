@@ -52,8 +52,8 @@ setContent {
 `glass-native/glass-core/src/tokens.rs` 是唯一光学 Token 表，Android 通过脚本镜像生成：
 
 ```powershell
-python tools/sync_glass_tokens.py          # 重新生成 GlassTokensGenerated.kt
-python tools/sync_glass_tokens.py --check  # 漂移即失败（CI 门禁）
+python tools/sync_design_contract.py          # 重新生成契约与 GlassTokensGenerated.kt
+python tools/sync_design_contract.py --check  # 漂移即失败（CI 门禁）
 ```
 
 生成文件位于 `glassui/glassui-material/src/commonMain/kotlin/top/yukonga/glassui/kmp/material/internal/GlassTokensGenerated.kt`。`LiquidGlassTokens` 与 12 角色 `GlassSurfaceRole` 直接消费该生成表，Android 不再维护第二份手写角色表。

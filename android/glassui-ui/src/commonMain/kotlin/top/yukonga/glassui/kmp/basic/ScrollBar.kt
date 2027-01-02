@@ -254,7 +254,6 @@ fun Modifier.horizontalScrollBar(
  *
  * @param adapter [ScrollBarAdapter] that communicates with the scrollable component.
  * @param modifier The modifier to apply to this layout.
- * @param reverseLayout Deprecated; visual scroll direction is resolved automatically via [ScrollIndicatorState].
  * @param trackPadding Padding applied to the track to skip content padding areas.
  * @param colors The colors of the scrollbar.
  * @param thumbWidth The width of the thumb.
@@ -272,8 +271,6 @@ fun Modifier.horizontalScrollBar(
 fun VerticalScrollBar(
     adapter: ScrollBarAdapter,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER")
-    reverseLayout: Boolean = false,
     trackPadding: PaddingValues = PaddingValues(0.dp),
     colors: ScrollBarColors = ScrollBarDefaults.scrollBarColors(),
     thumbWidth: Dp = ScrollBarDefaults.ThumbWidth,
@@ -311,7 +308,6 @@ fun VerticalScrollBar(
  *
  * @param adapter [ScrollBarAdapter] that communicates with the scrollable component.
  * @param modifier The modifier to apply to this layout.
- * @param reverseLayout Deprecated; visual scroll direction is resolved automatically via [ScrollIndicatorState].
  * @param trackPadding Padding applied to the track to skip content padding areas.
  * @param colors The colors of the scrollbar.
  * @param thumbWidth The width of the thumb.
@@ -327,8 +323,6 @@ fun VerticalScrollBar(
 fun HorizontalScrollBar(
     adapter: ScrollBarAdapter,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER")
-    reverseLayout: Boolean = false,
     trackPadding: PaddingValues = PaddingValues(0.dp),
     colors: ScrollBarColors = ScrollBarDefaults.scrollBarColors(),
     thumbWidth: Dp = ScrollBarDefaults.ThumbWidth,

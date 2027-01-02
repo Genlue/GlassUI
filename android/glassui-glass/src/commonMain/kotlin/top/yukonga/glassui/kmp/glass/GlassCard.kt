@@ -29,9 +29,11 @@ import top.yukonga.glassui.kmp.basic.CardDefaults
 import top.yukonga.glassui.kmp.interfaces.HoldDownObserver
 import top.yukonga.glassui.kmp.material.BorderRole
 import top.yukonga.glassui.kmp.material.ContrastPreference
+import top.yukonga.glassui.kmp.material.ForegroundRole
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.LocalColorEnvironment
+import top.yukonga.glassui.kmp.material.SurfaceRole
 import top.yukonga.glassui.kmp.squircle.squircleBorder
 import top.yukonga.glassui.kmp.squircle.squircleSurface
 import top.yukonga.glassui.kmp.theme.GlassTheme
@@ -263,20 +265,15 @@ object GlassCardDefaults {
     @Composable
     @ReadOnlyComposable
     fun color(style: GlassSurfaceStyle = GlassSurfaceStyle.Solid): Color {
-        val scheme = GlassTheme.colorScheme
-        val isDark = isGlassDarkTheme()
+        val env = LocalColorEnvironment.current
         if (style == GlassSurfaceStyle.Solid && LocalGlassSheetOpaqueCards.current) {
-            // Cards floating on a modal sheet keep an opaque solid surface: white in light mode,
-            // elevated matte (#2C2C2E) in dark mode so they read above the grey glass sheet.
-            return if (isDark) LiquidGlassTokens.solidFallback(true) else scheme.surfaceContainer
+            return if (env.isDark) LiquidGlassTokens.solidFallback(true) else env.surface(SurfaceRole.ElevatedSurface)
         }
         return when (style) {
-            GlassSurfaceStyle.Solid -> LiquidGlassTokens.cardBackground(isDark)
-            GlassSurfaceStyle.Glass -> if (isDark) {
-                scheme.onSurfaceContainer.copy(alpha = DARK_ALPHA)
-            } else {
-                scheme.surfaceContainer.copy(alpha = LIGHT_ALPHA)
-            }
+            GlassSurfaceStyle.Solid -> env.surface(SurfaceRole.Surface)
+            GlassSurfaceStyle.Glass -> env.surface(SurfaceRole.Surface).copy(
+                alpha = if (env.isDark) DARK_ALPHA else LIGHT_ALPHA,
+            )
         }
     }
 
@@ -285,11 +282,7 @@ object GlassCardDefaults {
     fun colors(
         style: GlassSurfaceStyle = GlassSurfaceStyle.Solid,
         color: Color = color(style),
-        contentColor: Color = if (style == GlassSurfaceStyle.Solid) {
-            LiquidGlassTokens.primaryInk(isGlassDarkTheme())
-        } else {
-            GlassTheme.colorScheme.onSurfaceContainer
-        },
+        contentColor: Color = LocalColorEnvironment.current.foreground(ForegroundRole.Primary),
     ): CardColors = CardDefaults.defaultColors(
         color = color,
         contentColor = contentColor,

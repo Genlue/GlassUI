@@ -11,14 +11,54 @@
   "tokens": {
     "colors": {
       "accent_presets": [
-        { "index": 0, "id": "default", "name": "默认 Default", "hex": "0x3482FF" },
-        { "index": 1, "id": "blue", "name": "海蓝 Blue", "hex": "0x3482FF" },
-        { "index": 2, "id": "green", "name": "翠绿 Green", "hex": "0x36D167" },
-        { "index": 3, "id": "purple", "name": "极光紫 Purple", "hex": "0x7C4DFF" },
-        { "index": 4, "id": "yellow", "name": "琥珀黄 Yellow", "hex": "0xFFB21D" },
-        { "index": 5, "id": "orange", "name": "落日橙 Orange", "hex": "0xFF5722" },
-        { "index": 6, "id": "pink", "name": "绯粉 Pink", "hex": "0xE91E63" },
-        { "index": 7, "id": "teal", "name": "青碧 Teal", "hex": "0x00BCD4" }
+        {
+          "index": 0,
+          "id": "default",
+          "name": "默认 Default",
+          "hex": "0x3482FF"
+        },
+        {
+          "index": 1,
+          "id": "blue",
+          "name": "海蓝 Blue",
+          "hex": "0x3482FF"
+        },
+        {
+          "index": 2,
+          "id": "green",
+          "name": "翠绿 Green",
+          "hex": "0x36D167"
+        },
+        {
+          "index": 3,
+          "id": "purple",
+          "name": "极光紫 Purple",
+          "hex": "0x7C4DFF"
+        },
+        {
+          "index": 4,
+          "id": "yellow",
+          "name": "琥珀黄 Yellow",
+          "hex": "0xFFB21D"
+        },
+        {
+          "index": 5,
+          "id": "orange",
+          "name": "落日橙 Orange",
+          "hex": "0xFF5722"
+        },
+        {
+          "index": 6,
+          "id": "pink",
+          "name": "绯粉 Pink",
+          "hex": "0xE91E63"
+        },
+        {
+          "index": 7,
+          "id": "teal",
+          "name": "青碧 Teal",
+          "hex": "0x00BCD4"
+        }
       ],
       "foreground_hierarchy_alpha": {
         "primary": 1.0,
@@ -100,17 +140,291 @@
       "capsule_radius_dp": 9999.0
     },
     "standard_materials": {
-      "ultra_thin": { "blur_dp": 6.0, "tint_alpha_light": 0.42, "tint_alpha_dark": 0.36, "saturation": 1.15 },
-      "thin": { "blur_dp": 12.0, "tint_alpha_light": 0.56, "tint_alpha_dark": 0.50, "saturation": 1.18 },
-      "regular": { "blur_dp": 18.0, "tint_alpha_light": 0.70, "tint_alpha_dark": 0.64, "saturation": 1.20 },
-      "thick": { "blur_dp": 24.0, "tint_alpha_light": 0.82, "tint_alpha_dark": 0.78, "saturation": 1.15 },
-      "ultra_thick": { "blur_dp": 30.0, "tint_alpha_light": 0.90, "tint_alpha_dark": 0.88, "saturation": 1.08 },
-      "bar": { "blur_dp": 16.0, "tint_alpha_light": 0.76, "tint_alpha_dark": 0.72, "saturation": 1.22 }
+      "ultra_thin": {
+        "blur_dp": 6.0,
+        "tint_alpha_light": 0.42,
+        "tint_alpha_dark": 0.36,
+        "saturation": 1.15
+      },
+      "thin": {
+        "blur_dp": 12.0,
+        "tint_alpha_light": 0.56,
+        "tint_alpha_dark": 0.5,
+        "saturation": 1.18
+      },
+      "regular": {
+        "blur_dp": 18.0,
+        "tint_alpha_light": 0.7,
+        "tint_alpha_dark": 0.64,
+        "saturation": 1.2
+      },
+      "thick": {
+        "blur_dp": 24.0,
+        "tint_alpha_light": 0.82,
+        "tint_alpha_dark": 0.78,
+        "saturation": 1.15
+      },
+      "ultra_thick": {
+        "blur_dp": 30.0,
+        "tint_alpha_light": 0.9,
+        "tint_alpha_dark": 0.88,
+        "saturation": 1.08
+      },
+      "bar": {
+        "blur_dp": 16.0,
+        "tint_alpha_light": 0.76,
+        "tint_alpha_dark": 0.72,
+        "saturation": 1.22
+      }
     },
     "liquid_glass": {
-      "variants": ["regular", "clear", "identity"],
-      "configurations": ["interactive", "tint"],
+      "variants": [
+        "regular",
+        "clear",
+        "identity"
+      ],
+      "configurations": [
+        "interactive",
+        "tint"
+      ],
       "note": "interactive and tint are configuration modifiers on LiquidGlassEffect, never sibling variants of regular/clear/identity."
+    },
+    "optical_constants": {
+      "AUTO_CONTRAST_DARK_HIGH": 0.26,
+      "AUTO_CONTRAST_DARK_LOW": 0.22,
+      "AUTO_CONTRAST_LIGHT_HIGH": 0.19,
+      "AUTO_CONTRAST_LIGHT_LOW": 0.16,
+      "BAR_HEIGHT_DP": 56.0,
+      "BAR_INNER_PADDING_DP": 4.0,
+      "CLEAR_BLUR_RADIUS_DP": 2.0,
+      "CORNER_SMOOTHING": -1.0,
+      "DARK_HIGHLIGHT_STRENGTH": 0.58,
+      "DARK_PILL_HIGHLIGHT_STRENGTH": 0.52,
+      "DARK_SHADOW_ALPHA": 0.065,
+      "DEFAULT_BLUR_RADIUS_DP": 4.0,
+      "DEFAULT_SATURATION": 1.5,
+      "INACTIVE_SPECULAR_FACTOR": 0.45,
+      "INACTIVE_TINT_FACTOR": 0.85,
+      "INSPECTOR_WIDTH_DP": 264.0,
+      "LIGHT_SHADOW_ALPHA": 0.055,
+      "MAX_BAR_WIDTH_DP": 380.0,
+      "MAX_TAB_WIDTH_DP": 92.0,
+      "MIN_TAB_WIDTH_DP": 64.0,
+      "OUTER_REFRACTION_AMOUNT_DP": 10.0,
+      "OUTER_REFRACTION_HEIGHT_DP": 12.0,
+      "OVERLAY_BLUR_RADIUS_DP": 8.0,
+      "PANEL_STROKE_ROTATION_DEG": 0.0,
+      "PILL_CHROMATIC_ABERRATION": 0.5,
+      "PILL_PRESS_SCALE": 1.392857,
+      "PILL_REFRACTION_AMOUNT_DP": 14.0,
+      "PILL_REFRACTION_HEIGHT_DP": 10.0,
+      "PILL_STROKE_ROTATION_DEG": 0.0,
+      "RESTING_INDICATOR_ALPHA": 0.1,
+      "SHADOW_BLUR_RADIUS_DP": 7.5,
+      "SIDEBAR_LIGHT_VEIL_ALPHA": 0.85,
+      "SIDEBAR_LOCKED_FROST_DP": 18.0,
+      "SIDEBAR_LOCKED_VEIL_ALPHA": 0.85,
+      "SIDEBAR_WIDTH_DP": 232.0,
+      "STROKE_BASE_ALPHA": 0.12,
+      "STROKE_WIDTH_DP": 1.0,
+      "TAB_PRESS_SCALE": 1.2,
+      "TAB_WIDTH_DP": 76.0
+    },
+    "optical_colors": {
+      "DARK_TINT": [
+        0.129412,
+        0.121569,
+        0.14902,
+        0.24
+      ],
+      "LIGHT_TINT": [
+        1.0,
+        1.0,
+        1.0,
+        0.24
+      ]
+    },
+    "glass_roles": {
+      "DesktopWidget": {
+        "blur_min_dp": 0.0,
+        "blur_max_dp": 14.0,
+        "tint_min_light": 0.04,
+        "tint_max_light": 0.66,
+        "tint_min_dark": 0.06,
+        "tint_max_dark": 0.68,
+        "refr_clear_dp": 14.0,
+        "refr_tinted_dp": 6.0,
+        "sat_clear": 1.12,
+        "sat_tinted": 1.45,
+        "corner_radius_dp": 18.0,
+        "tint_rgb_light": "0x2C2C2E",
+        "tint_rgb_dark": "0x000000"
+      },
+      "Chrome": {
+        "blur_min_dp": 0.0,
+        "blur_max_dp": 5.0,
+        "tint_min_light": 0.8,
+        "tint_max_light": 0.8,
+        "tint_min_dark": 0.44,
+        "tint_max_dark": 0.62,
+        "refr_clear_dp": 12.0,
+        "refr_tinted_dp": 6.0,
+        "sat_clear": 1.2,
+        "sat_tinted": 1.5,
+        "corner_radius_dp": 26.0,
+        "tint_rgb_light": "0xF2F2F7",
+        "tint_rgb_dark": "0x262629"
+      },
+      "Sidebar": {
+        "blur_min_dp": 10.0,
+        "blur_max_dp": 18.0,
+        "tint_min_light": 0.75,
+        "tint_max_light": 0.85,
+        "tint_min_dark": 0.56,
+        "tint_max_dark": 0.74,
+        "refr_clear_dp": 6.0,
+        "refr_tinted_dp": 0.0,
+        "sat_clear": 1.15,
+        "sat_tinted": 1.15,
+        "corner_radius_dp": 0.0,
+        "tint_rgb_light": "0xF2F2F7",
+        "tint_rgb_dark": "0x222225"
+      },
+      "ContextMenu": {
+        "blur_min_dp": 7.5,
+        "blur_max_dp": 18.0,
+        "tint_min_light": 0.74,
+        "tint_max_light": 0.9,
+        "tint_min_dark": 0.54,
+        "tint_max_dark": 0.76,
+        "refr_clear_dp": 10.0,
+        "refr_tinted_dp": 4.0,
+        "sat_clear": 1.35,
+        "sat_tinted": 1.55,
+        "corner_radius_dp": 21.8,
+        "tint_rgb_light": "0xF2F2F7",
+        "tint_rgb_dark": "0x262629"
+      },
+      "Popover": {
+        "blur_min_dp": 5.0,
+        "blur_max_dp": 18.0,
+        "tint_min_light": 0.74,
+        "tint_max_light": 0.9,
+        "tint_min_dark": 0.54,
+        "tint_max_dark": 0.76,
+        "refr_clear_dp": 10.0,
+        "refr_tinted_dp": 4.0,
+        "sat_clear": 1.3,
+        "sat_tinted": 1.55,
+        "corner_radius_dp": 25.0,
+        "tint_rgb_light": "0xF2F2F7",
+        "tint_rgb_dark": "0x262629"
+      },
+      "Modal": {
+        "blur_min_dp": 16.0,
+        "blur_max_dp": 30.0,
+        "tint_min_light": 0.78,
+        "tint_max_light": 0.97,
+        "tint_min_dark": 0.62,
+        "tint_max_dark": 0.84,
+        "refr_clear_dp": 8.0,
+        "refr_tinted_dp": 3.0,
+        "sat_clear": 1.35,
+        "sat_tinted": 1.5,
+        "corner_radius_dp": 20.0,
+        "tint_rgb_light": "0xF2F2F7",
+        "tint_rgb_dark": "0x262629"
+      },
+      "Toast": {
+        "blur_min_dp": 4.0,
+        "blur_max_dp": 16.0,
+        "tint_min_light": 0.64,
+        "tint_max_light": 0.86,
+        "tint_min_dark": 0.5,
+        "tint_max_dark": 0.72,
+        "refr_clear_dp": 10.0,
+        "refr_tinted_dp": 5.0,
+        "sat_clear": 1.3,
+        "sat_tinted": 1.5,
+        "corner_radius_dp": 21.0,
+        "tint_rgb_light": "0xF2F2F7",
+        "tint_rgb_dark": "0x262629"
+      },
+      "ControlLens": {
+        "blur_min_dp": 0.0,
+        "blur_max_dp": 0.0,
+        "tint_min_light": 0.5,
+        "tint_max_light": 0.5,
+        "tint_min_dark": 0.24,
+        "tint_max_dark": 0.34,
+        "refr_clear_dp": 14.0,
+        "refr_tinted_dp": 10.0,
+        "sat_clear": 1.15,
+        "sat_tinted": 1.35,
+        "corner_radius_dp": 32.0,
+        "tint_rgb_light": "0xF2F2F7",
+        "tint_rgb_dark": "0x262629"
+      },
+      "TabBar": {
+        "blur_min_dp": 0.0,
+        "blur_max_dp": 10.0,
+        "tint_min_light": 0.72,
+        "tint_max_light": 0.84,
+        "tint_min_dark": 0.46,
+        "tint_max_dark": 0.66,
+        "refr_clear_dp": 12.0,
+        "refr_tinted_dp": 6.0,
+        "sat_clear": 1.25,
+        "sat_tinted": 1.5,
+        "corner_radius_dp": 26.0,
+        "tint_rgb_light": "0xF2F2F7",
+        "tint_rgb_dark": "0x262629"
+      },
+      "Toolbar": {
+        "blur_min_dp": 0.0,
+        "blur_max_dp": 6.0,
+        "tint_min_light": 0.78,
+        "tint_max_light": 0.82,
+        "tint_min_dark": 0.46,
+        "tint_max_dark": 0.64,
+        "refr_clear_dp": 10.0,
+        "refr_tinted_dp": 5.0,
+        "sat_clear": 1.2,
+        "sat_tinted": 1.5,
+        "corner_radius_dp": 17.0,
+        "tint_rgb_light": "0xF2F2F7",
+        "tint_rgb_dark": "0x262629"
+      },
+      "Inspector": {
+        "blur_min_dp": 8.0,
+        "blur_max_dp": 20.0,
+        "tint_min_light": 0.78,
+        "tint_max_light": 0.9,
+        "tint_min_dark": 0.58,
+        "tint_max_dark": 0.76,
+        "refr_clear_dp": 4.0,
+        "refr_tinted_dp": 0.0,
+        "sat_clear": 1.15,
+        "sat_tinted": 1.25,
+        "corner_radius_dp": 0.0,
+        "tint_rgb_light": "0xFAFAFC",
+        "tint_rgb_dark": "0x1A1B1F"
+      },
+      "InputGlass": {
+        "blur_min_dp": 0.0,
+        "blur_max_dp": 6.0,
+        "tint_min_light": 0.72,
+        "tint_max_light": 0.84,
+        "tint_min_dark": 0.42,
+        "tint_max_dark": 0.62,
+        "refr_clear_dp": 8.0,
+        "refr_tinted_dp": 4.0,
+        "sat_clear": 1.2,
+        "sat_tinted": 1.45,
+        "corner_radius_dp": 17.0,
+        "tint_rgb_light": "0xFFFFFF",
+        "tint_rgb_dark": "0x2A2A2E"
+      }
     }
   },
   "semantic_components": [
@@ -137,8 +451,14 @@
     "destructive_ignores_local_tint": true
   },
   "motion_intent": {
-    "interactive_spring": { "response": 0.28, "damping_fraction": 0.82 },
-    "presentation_spring": { "response": 0.36, "damping_fraction": 0.86 },
+    "interactive_spring": {
+      "response": 0.28,
+      "damping_fraction": 0.82
+    },
+    "presentation_spring": {
+      "response": 0.36,
+      "damping_fraction": 0.86
+    },
     "subtle_ease_ms": 160
   },
   "accessibility_contracts": {

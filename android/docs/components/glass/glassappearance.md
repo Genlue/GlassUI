@@ -52,8 +52,8 @@ setContent {
 `glass-native/glass-core/src/tokens.rs` is the only optical token table. It is mirrored into Android by:
 
 ```powershell
-python tools/sync_glass_tokens.py          # regenerate GlassTokensGenerated.kt
-python tools/sync_glass_tokens.py --check  # fail on drift (CI gate)
+python tools/sync_design_contract.py          # regenerate contract & GlassTokensGenerated.kt
+python tools/sync_design_contract.py --check  # fail on drift (CI gate)
 ```
 
 Generated Kotlin lives at `glassui/glassui-material/src/commonMain/kotlin/top/yukonga/glassui/kmp/material/internal/GlassTokensGenerated.kt`. `LiquidGlassTokens` and the 12-role `GlassSurfaceRole` enum consume it directly; there is no second handwritten Android role table.

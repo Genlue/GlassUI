@@ -348,7 +348,12 @@ impl D2DOverlay {
         unsafe {
             let _ = self.d2d_dc.EndDraw(None, None);
             self.d2d_dc.SetTarget(None);
-            let _ = self.swap.Present(0, DXGI_PRESENT(0));
+            let hr = self.swap.Present(0, DXGI_PRESENT(0));
+            if hr == windows::Win32::Graphics::Dxgi::DXGI_ERROR_DEVICE_REMOVED
+                || hr == windows::Win32::Graphics::Dxgi::DXGI_ERROR_DEVICE_RESET
+            {
+                self.target_bmp = None;
+            }
         }
     }
 }

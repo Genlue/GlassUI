@@ -18,9 +18,9 @@ Apply these rules on **both** platforms without exception:
    - **Floating Liquid Glass:** `window_shell` docked sidebar, `top_bar` / `GlassTopBar`, `GlassNavigationBar`, `GlassNavigationRail`, `glass_panel` / `GlassLayeredSurface`, modals (`sheet` / `alert` / `action_sheet` / `popover` / `menu` / `toast` / `tooltip`), and floating interactive buttons/controls.
    - Never cover an entire page in glass panels — pages read as *solid background + solid content cards + restrained floating glass chrome*.
 2. **Optical & color token single source of truth.**
-   - Canonical tokens live in `windows/glass-core/src/tokens.rs` and mirror to `android/glassui-material/.../GlassTokensGenerated.kt`.
+   - Canonical tokens live in `design-contract/contract.v1.json` and generate Rust `contract_generated.rs` plus Android `DesignContractGenerated.kt` / `GlassTokensGenerated.kt`.
    - Floating glass tint family: neutral light grey `#F2F2F7` (light mode) and translucent dark charcoal `#262629` with light ink `#F5F5F7` (dark mode; Sidebar `#222225`, InputGlass `#2A2A2E`).
-   - After editing tokens in `tokens.rs`, always run `python tools/sync_glass_tokens.py` and verify with `python tools/sync_glass_tokens.py --check`.
+   - After editing `design-contract/contract.v1.json`, always run `python tools/sync_design_contract.py` and verify with `python tools/sync_design_contract.py --check`.
 3. **Shapes, clipping & press feedback.**
    - Square glass icon buttons are always pure circles; wide buttons are continuous capsules (`CircleShape` / clamped half-height radius).
    - Never draw rectangular press masks over rounded/capsule controls (on Android, pass `indication = null` or a shape-matched `GlassIndication(shape = ...)` on custom clickable containers).
@@ -303,9 +303,8 @@ cd android
 $env:ANDROID_HOME = "C:\Users\25659\AppData\Local\Android\Sdk"
 .\gradlew.bat :glassui-glass:desktopTest :example:android:assembleDebug --no-daemon
 
-# Design Contract & Token parity checks
+# Design Contract parity check (covers palette, typography, spacing, shapes, motion & 12 glass roles)
 python tools/sync_design_contract.py --check
-python tools/sync_glass_tokens.py --check
 
 # Install & verify on emulator (e.g. MuMu 127.0.0.1:16416)
 adb -s 127.0.0.1:16416 install -r example\android\build\outputs\apk\debug\GlassUI-v1.1.0(20)-debug.apk

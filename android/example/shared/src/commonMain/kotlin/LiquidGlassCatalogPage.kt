@@ -150,7 +150,7 @@ fun LiquidGlassCatalogPage(
     var bottomSearch by remember { mutableStateOf("") }
     var scopeIdx by remember { mutableIntStateOf(0) }
     val labeledInputState = rememberTextFieldState("输入内容 1")
-    var password by remember { mutableStateOf("123456") }
+    val password = rememberTextFieldState("123456")
     var editor by remember { mutableStateOf("输入内容") }
     var pickerIdx by remember { mutableIntStateOf(0) }
     var inlinePickerIdx by remember { mutableIntStateOf(1) }
@@ -321,7 +321,7 @@ fun LiquidGlassCatalogPage(
                             state = labeledInputState,
                             placeholder = "标题 1",
                         )
-                        GlassSecureField(password, { password = it })
+                        GlassSecureField(state = password)
                         GlassTextEditor(editor, { editor = it }, minHeight = 72.dp, placeholder = "输入内容")
                     }
                 }

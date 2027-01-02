@@ -6,7 +6,7 @@
 > - **跨端契约参考**：[SWIFTUI27_MAPPING.md](../SWIFTUI27_MAPPING.md)  
 > - **Windows API 契约（签名 / 固有尺寸 / 状态机 / 阶段约束 / 最小示例）**：[GLASSUI_WINDOWS_API.md](GLASSUI_WINDOWS_API.md)  
 > - **光学唯一来源**：`AppleGlass-17`（高斯模糊替代汽化，所有非 `Identity` 玻璃强制叠加高光与两侧黑线）  
-> - **圆角与色彩唯一来源**：Windows `windows/` 源码（`glass-core/src/tokens.rs`、`theme.rs`、`glass-ui/src/*.rs`），Android token 由 `tools/sync_glass_tokens.py` 自动生成。
+> - **单一真相源**：`design-contract/contract.v1.json`，由 `tools/sync_design_contract.py` 同时生成 Rust `contract_generated.rs` 与 Kotlin `DesignContractGenerated.kt` / `GlassTokensGenerated.kt`。
 
 ---
 
@@ -343,7 +343,7 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 
 ## 6. 视觉与渲染不变量
 
-1. **统一灰色液态玻璃色系**：`Chrome`、`TabBar`、`Toolbar`、`InputGlass` 统一使用浅色 `#FFFFFF` / 深色 `#717171`；Android 由 `tools/sync_glass_tokens.py` 从 `glass-core/src/tokens.rs` 生成，禁止手改色值。
+1. **统一灰色液态玻璃色系**：`Chrome`、`TabBar`、`Toolbar`、`InputGlass` 统一从 `design-contract/contract.v1.json`（`#F2F2F7` / `#262629`）经 `tools/sync_design_contract.py` 生成双端表，禁止手改色值。
 2. **严格同心圆角**：Windows 调用 `glass_ui::concentric_radius(...)`，Android 调用 `LiquidGlassTokens.concentricRadius(...)` / `LiquidSquircleShape`（无圆角算法开关）。
 3. **顶部模糊栏全分辨率**：Android `GlassTopBlurBar`、`GlassTopAppBar`、`GlassScrollEdgeBar` 统一使用 `Modifier.frostedBackdropBlur`（全分辨率 AGSL `RuntimeShader` 分离式高斯模糊，`downscaleFactor = 1f`；已弃用受损原生 `RenderEffect.createBlurEffect`）；Skiko 侧 `MIN_LEVEL_SIGMA = 4.0f` 保持 3.25σ 核覆盖与约 2.8× 更高像素密度。
 4. **`AppleGlass-17` 强制边缘**：双端所有非 `Identity` 玻璃统一使用高斯模糊（替代汽化）并强制叠加高光与两侧黑线（`colorBias = -0.3`）；仅 `reduceTransparency` 按无障碍规范关闭。Android 端所有玻璃（含 `GlassSurfaceRole` 角色玻璃）只保留 **一条** AppleGlass-17 面色路径：`agGlassFaceToneTinted` 把角色 tint 并入 clarity 驱动的 veil，不再有 `useAppleFace` 双路径或独立 tint overlay；悬浮类角色统一中性灰 tint（亮 `#F2F2F7` / 暗 `#8E8E8E`）。
@@ -360,5 +360,5 @@ let outcome = popup.tick(&mut |dc, factory, dwrite, m, hovered| {
 | :--- | :--- |
 | 单元 / UI 测试 | `:glassui-material:desktopTest`（10 项）、`:glassui-glass:desktopTest`（187 项）全绿 |
 | Android 构建 | `:example:android:assembleDebug` 成功（`GlassUI-v1.1.0(36)-debug.apk`） |
-| 契约与 Token 同步 | `sync_design_contract.py --check`（v1.0.0）与 `sync_glass_tokens.py --check` **OK** |
+| 契约与 Token 同步 | `python tools/sync_design_contract.py --check`（v1.0.0，含光学常量与 12 角色表）**OK** |
 | MuMu 视觉回归 | 旧 `mumu-5556` 基线因历史顶部安全区/底栏宽度调整已陈旧（人工核查 8 页无渲染缺陷，待确认是否 `--update` 基线） |

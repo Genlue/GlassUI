@@ -10,86 +10,85 @@ pub struct LiquidGlassTokens;
 
 impl LiquidGlassTokens {
     /// Crisp default Gaussian blur radius for floating bars, tabs, buttons, and toolbars (dp).
-    pub const DEFAULT_BLUR_RADIUS_DP: f32 = 4.0;
+    pub const DEFAULT_BLUR_RADIUS_DP: f32 = crate::contract_generated::OPTICAL_DEFAULT_BLUR_RADIUS_DP;
     /// Ultra-clear glass blur radius (dp).
-    pub const CLEAR_BLUR_RADIUS_DP: f32 = 2.0;
+    pub const CLEAR_BLUR_RADIUS_DP: f32 = crate::contract_generated::OPTICAL_CLEAR_BLUR_RADIUS_DP;
     /// Overlay glass blur radius for dialogs, sheets, popovers, command palettes (dp).
-    pub const OVERLAY_BLUR_RADIUS_DP: f32 = 8.0;
+    pub const OVERLAY_BLUR_RADIUS_DP: f32 = crate::contract_generated::OPTICAL_OVERLAY_BLUR_RADIUS_DP;
 
     /// Backdrop vibrancy saturation multiplier.
-    pub const DEFAULT_SATURATION: f32 = 1.5;
+    pub const DEFAULT_SATURATION: f32 = crate::contract_generated::OPTICAL_DEFAULT_SATURATION;
 
     /// Light mode liquid glass fill tint: White @ 24%.
-    pub const LIGHT_TINT: ColorF = ColorF::rgba(1.0, 1.0, 1.0, 0.24);
+    pub const LIGHT_TINT: ColorF = crate::contract_generated::OPTICAL_LIGHT_TINT;
     /// Dark mode liquid glass fill tint: #211F26 @ 24%.
-    pub const DARK_TINT: ColorF = ColorF::rgba(0x21 as f32 / 255.0, 0x1F as f32 / 255.0, 0x26 as f32 / 255.0, 0.24);
+    pub const DARK_TINT: ColorF = crate::contract_generated::OPTICAL_DARK_TINT;
 
     /// Outer lens refraction band height & displacement (dp).
-    pub const OUTER_REFRACTION_HEIGHT_DP: f32 = 12.0;
-    pub const OUTER_REFRACTION_AMOUNT_DP: f32 = 10.0;
+    pub const OUTER_REFRACTION_HEIGHT_DP: f32 = crate::contract_generated::OPTICAL_OUTER_REFRACTION_HEIGHT_DP;
+    pub const OUTER_REFRACTION_AMOUNT_DP: f32 = crate::contract_generated::OPTICAL_OUTER_REFRACTION_AMOUNT_DP;
 
     /// Active floating pill pressed lens refraction & 7-band chromatic dispersion.
-    pub const PILL_REFRACTION_HEIGHT_DP: f32 = 10.0;
-    pub const PILL_REFRACTION_AMOUNT_DP: f32 = 14.0;
-    pub const PILL_CHROMATIC_ABERRATION: f32 = 0.5;
+    pub const PILL_REFRACTION_HEIGHT_DP: f32 = crate::contract_generated::OPTICAL_PILL_REFRACTION_HEIGHT_DP;
+    pub const PILL_REFRACTION_AMOUNT_DP: f32 = crate::contract_generated::OPTICAL_PILL_REFRACTION_AMOUNT_DP;
+    pub const PILL_CHROMATIC_ABERRATION: f32 = crate::contract_generated::OPTICAL_PILL_CHROMATIC_ABERRATION;
 
     /// Dual-peak bloom stroke thickness (dp) & base alpha multiplier.
-    pub const STROKE_WIDTH_DP: f32 = 1.0;
-    pub const STROKE_BASE_ALPHA: f32 = 0.12;
+    pub const STROKE_WIDTH_DP: f32 = crate::contract_generated::OPTICAL_STROKE_WIDTH_DP;
+    pub const STROKE_BASE_ALPHA: f32 = crate::contract_generated::OPTICAL_STROKE_BASE_ALPHA;
 
     /// Default bloom stroke light rotations (0° = pure vertical top/bottom highlight, zero left/right).
-    pub const PANEL_STROKE_ROTATION_DEG: f32 = 0.0;
-    pub const PILL_STROKE_ROTATION_DEG: f32 = 0.0;
+    pub const PANEL_STROKE_ROTATION_DEG: f32 = crate::contract_generated::OPTICAL_PANEL_STROKE_ROTATION_DEG;
+    pub const PILL_STROKE_ROTATION_DEG: f32 = crate::contract_generated::OPTICAL_PILL_STROKE_ROTATION_DEG;
 
     /// Multiplier for top/bottom bloom stroke in dark mode.
-    pub const DARK_HIGHLIGHT_STRENGTH: f32 = 0.58;
+    pub const DARK_HIGHLIGHT_STRENGTH: f32 = crate::contract_generated::OPTICAL_DARK_HIGHLIGHT_STRENGTH;
     /// Multiplier for active pill bloom stroke in dark mode while pressed.
-    pub const DARK_PILL_HIGHLIGHT_STRENGTH: f32 = 0.52;
+    pub const DARK_PILL_HIGHLIGHT_STRENGTH: f32 = crate::contract_generated::OPTICAL_DARK_PILL_HIGHLIGHT_STRENGTH;
 
-    /// Default docked sidebar glass fallback values (the live values come from the
-    /// `GlassSurfaceRole::Sidebar` range, default `10..=18 dp` blur and `75%..=85%` tint).
-    pub const SIDEBAR_LOCKED_VEIL_ALPHA: f32 = 0.85;
-    pub const SIDEBAR_LOCKED_FROST_DP: f32 = 18.0;
-    pub const SIDEBAR_LIGHT_VEIL_ALPHA: f32 = Self::SIDEBAR_LOCKED_VEIL_ALPHA;
-    pub const SIDEBAR_WIDTH_DP: f32 = 232.0;
-    pub const INSPECTOR_WIDTH_DP: f32 = 264.0;
+    /// Default docked sidebar glass fallback values (live values come from `GlassSurfaceRole::Sidebar`).
+    pub const SIDEBAR_LOCKED_VEIL_ALPHA: f32 = crate::contract_generated::OPTICAL_SIDEBAR_LOCKED_VEIL_ALPHA;
+    pub const SIDEBAR_LOCKED_FROST_DP: f32 = crate::contract_generated::OPTICAL_SIDEBAR_LOCKED_FROST_DP;
+    pub const SIDEBAR_LIGHT_VEIL_ALPHA: f32 = crate::contract_generated::OPTICAL_SIDEBAR_LIGHT_VEIL_ALPHA;
+    pub const SIDEBAR_WIDTH_DP: f32 = crate::contract_generated::OPTICAL_SIDEBAR_WIDTH_DP;
+    pub const INSPECTOR_WIDTH_DP: f32 = crate::contract_generated::OPTICAL_INSPECTOR_WIDTH_DP;
 
     /// Ambient floating shadow blur radius (dp) and whisper-light airy SwiftUI 27 alphas.
-    pub const SHADOW_BLUR_RADIUS_DP: f32 = 7.5;
-    pub const LIGHT_SHADOW_ALPHA: f32 = 0.055;
-    pub const DARK_SHADOW_ALPHA: f32 = 0.065;
+    pub const SHADOW_BLUR_RADIUS_DP: f32 = crate::contract_generated::OPTICAL_SHADOW_BLUR_RADIUS_DP;
+    pub const LIGHT_SHADOW_ALPHA: f32 = crate::contract_generated::OPTICAL_LIGHT_SHADOW_ALPHA;
+    pub const DARK_SHADOW_ALPHA: f32 = crate::contract_generated::OPTICAL_DARK_SHADOW_ALPHA;
 
     /// Floating bottom navigation bar geometry (dp).
-    pub const BAR_HEIGHT_DP: f32 = 56.0;
-    pub const TAB_WIDTH_DP: f32 = 76.0;
-    pub const MIN_TAB_WIDTH_DP: f32 = 64.0;
-    pub const MAX_TAB_WIDTH_DP: f32 = 92.0;
-    pub const MAX_BAR_WIDTH_DP: f32 = 380.0;
-    pub const BAR_INNER_PADDING_DP: f32 = 4.0;
+    pub const BAR_HEIGHT_DP: f32 = crate::contract_generated::OPTICAL_BAR_HEIGHT_DP;
+    pub const TAB_WIDTH_DP: f32 = crate::contract_generated::OPTICAL_TAB_WIDTH_DP;
+    pub const MIN_TAB_WIDTH_DP: f32 = crate::contract_generated::OPTICAL_MIN_TAB_WIDTH_DP;
+    pub const MAX_TAB_WIDTH_DP: f32 = crate::contract_generated::OPTICAL_MAX_TAB_WIDTH_DP;
+    pub const MAX_BAR_WIDTH_DP: f32 = crate::contract_generated::OPTICAL_MAX_BAR_WIDTH_DP;
+    pub const BAR_INNER_PADDING_DP: f32 = crate::contract_generated::OPTICAL_BAR_INNER_PADDING_DP;
 
     /// Inward continuous squircle curve parameter (-1.0 = G2 inward continuous corner).
-    pub const CORNER_SMOOTHING: f32 = -1.0;
+    pub const CORNER_SMOOTHING: f32 = crate::contract_generated::OPTICAL_CORNER_SMOOTHING;
 
     /// Resting indicator pill fill alpha.
-    pub const RESTING_INDICATOR_ALPHA: f32 = 0.10;
+    pub const RESTING_INDICATOR_ALPHA: f32 = crate::contract_generated::OPTICAL_RESTING_INDICATOR_ALPHA;
 
     /// Active indicator press magnification (78 / 56 ≈ 1.392857x).
-    pub const PILL_PRESS_SCALE: f32 = 78.0 / 56.0;
+    pub const PILL_PRESS_SCALE: f32 = crate::contract_generated::OPTICAL_PILL_PRESS_SCALE;
     /// Tab icon/label magnification inside the refracting pill while pressed.
-    pub const TAB_PRESS_SCALE: f32 = 1.20;
+    pub const TAB_PRESS_SCALE: f32 = crate::contract_generated::OPTICAL_TAB_PRESS_SCALE;
 
     /// Softened alpha factors when window loses focus (`appearsActive == false`).
-    pub const INACTIVE_SPECULAR_FACTOR: f32 = 0.45;
-    pub const INACTIVE_TINT_FACTOR: f32 = 0.85;
+    pub const INACTIVE_SPECULAR_FACTOR: f32 = crate::contract_generated::OPTICAL_INACTIVE_SPECULAR_FACTOR;
+    pub const INACTIVE_TINT_FACTOR: f32 = crate::contract_generated::OPTICAL_INACTIVE_TINT_FACTOR;
 
     /// Top progressive Gaussian pyramid blur radii (dp). Bottom blur is globally disabled.
     pub const TOP_BLUR_PYRAMID_RADII_DP: [f32; 5] = [32.0, 18.0, 8.0, 2.0, 0.0];
 
     /// WCAG auto-contrast thresholds calibrated for 24% liquid glass veil.
-    pub const AUTO_CONTRAST_LIGHT_LOW: f32 = 0.16;
-    pub const AUTO_CONTRAST_LIGHT_HIGH: f32 = 0.19;
-    pub const AUTO_CONTRAST_DARK_LOW: f32 = 0.22;
-    pub const AUTO_CONTRAST_DARK_HIGH: f32 = 0.26;
+    pub const AUTO_CONTRAST_LIGHT_LOW: f32 = crate::contract_generated::OPTICAL_AUTO_CONTRAST_LIGHT_LOW;
+    pub const AUTO_CONTRAST_LIGHT_HIGH: f32 = crate::contract_generated::OPTICAL_AUTO_CONTRAST_LIGHT_HIGH;
+    pub const AUTO_CONTRAST_DARK_LOW: f32 = crate::contract_generated::OPTICAL_AUTO_CONTRAST_DARK_LOW;
+    pub const AUTO_CONTRAST_DARK_HIGH: f32 = crate::contract_generated::OPTICAL_AUTO_CONTRAST_DARK_HIGH;
 
     #[inline]
     pub const fn default_tint(is_dark: bool) -> ColorF {
@@ -507,188 +506,7 @@ impl GlassSurfaceRole {
 
     #[inline]
     pub const fn range(self) -> GlassClarityRange {
-        match self {
-            Self::DesktopWidget => GlassClarityRange {
-                blur_min_dp: 0.0,
-                blur_max_dp: 14.0,
-                tint_min_light: 0.04,
-                tint_max_light: 0.66,
-                tint_min_dark: 0.06,
-                tint_max_dark: 0.68,
-                refr_clear_dp: 14.0,
-                refr_tinted_dp: 6.0,
-                sat_clear: 1.12,
-                sat_tinted: 1.45,
-                corner_radius_dp: 18.0,
-                tint_rgb_light: 0x2C2C2E,
-                tint_rgb_dark: 0x000000,
-            },
-            Self::Chrome => GlassClarityRange {
-                blur_min_dp: 0.0,
-                blur_max_dp: 5.0,
-                tint_min_light: 0.80,
-                tint_max_light: 0.80,
-                tint_min_dark: 0.44,
-                tint_max_dark: 0.62,
-                refr_clear_dp: 12.0,
-                refr_tinted_dp: 6.0,
-                sat_clear: 1.20,
-                sat_tinted: 1.50,
-                corner_radius_dp: 26.0,
-                tint_rgb_light: 0xF2F2F7,
-                tint_rgb_dark: 0x262629,
-            },
-            Self::Sidebar => GlassClarityRange {
-                blur_min_dp: 10.0,
-                blur_max_dp: 18.0,
-                tint_min_light: 0.75,
-                tint_max_light: 0.85,
-                tint_min_dark: 0.56,
-                tint_max_dark: 0.74,
-                refr_clear_dp: 6.0,
-                refr_tinted_dp: 0.0,
-                sat_clear: 1.15,
-                sat_tinted: 1.15,
-                corner_radius_dp: 0.0,
-                tint_rgb_light: 0xF2F2F7,
-                tint_rgb_dark: 0x222225,
-            },
-            Self::ContextMenu => GlassClarityRange {
-                blur_min_dp: 7.5,
-                blur_max_dp: 18.0,
-                tint_min_light: 0.74,
-                tint_max_light: 0.90,
-                tint_min_dark: 0.54,
-                tint_max_dark: 0.76,
-                refr_clear_dp: 10.0,
-                refr_tinted_dp: 4.0,
-                sat_clear: 1.35,
-                sat_tinted: 1.55,
-                corner_radius_dp: 21.8,
-                tint_rgb_light: 0xF2F2F7,
-                tint_rgb_dark: 0x262629,
-            },
-            Self::Popover => GlassClarityRange {
-                blur_min_dp: 5.0,
-                blur_max_dp: 18.0,
-                tint_min_light: 0.74,
-                tint_max_light: 0.90,
-                tint_min_dark: 0.54,
-                tint_max_dark: 0.76,
-                refr_clear_dp: 10.0,
-                refr_tinted_dp: 4.0,
-                sat_clear: 1.30,
-                sat_tinted: 1.55,
-                corner_radius_dp: 25.0,
-                tint_rgb_light: 0xF2F2F7,
-                tint_rgb_dark: 0x262629,
-            },
-            Self::Modal => GlassClarityRange {
-                blur_min_dp: 16.0,
-                blur_max_dp: 30.0,
-                tint_min_light: 0.78,
-                tint_max_light: 0.97,
-                tint_min_dark: 0.62,
-                tint_max_dark: 0.84,
-                refr_clear_dp: 8.0,
-                refr_tinted_dp: 3.0,
-                sat_clear: 1.35,
-                sat_tinted: 1.50,
-                corner_radius_dp: 20.0,
-                tint_rgb_light: 0xF2F2F7,
-                tint_rgb_dark: 0x262629,
-            },
-            Self::Toast => GlassClarityRange {
-                blur_min_dp: 4.0,
-                blur_max_dp: 16.0,
-                tint_min_light: 0.64,
-                tint_max_light: 0.86,
-                tint_min_dark: 0.50,
-                tint_max_dark: 0.72,
-                refr_clear_dp: 10.0,
-                refr_tinted_dp: 5.0,
-                sat_clear: 1.30,
-                sat_tinted: 1.50,
-                corner_radius_dp: 21.0,
-                tint_rgb_light: 0xF2F2F7,
-                tint_rgb_dark: 0x262629,
-            },
-            Self::ControlLens => GlassClarityRange {
-                blur_min_dp: 0.0,
-                blur_max_dp: 0.0,
-                tint_min_light: 0.50,
-                tint_max_light: 0.50,
-                tint_min_dark: 0.24,
-                tint_max_dark: 0.34,
-                refr_clear_dp: 14.0,
-                refr_tinted_dp: 10.0,
-                sat_clear: 1.15,
-                sat_tinted: 1.35,
-                corner_radius_dp: 32.0,
-                tint_rgb_light: 0xF2F2F7,
-                tint_rgb_dark: 0x262629,
-            },
-            Self::TabBar => GlassClarityRange {
-                blur_min_dp: 0.0,
-                blur_max_dp: 10.0,
-                tint_min_light: 0.72,
-                tint_max_light: 0.84,
-                tint_min_dark: 0.46,
-                tint_max_dark: 0.66,
-                refr_clear_dp: 12.0,
-                refr_tinted_dp: 6.0,
-                sat_clear: 1.25,
-                sat_tinted: 1.50,
-                corner_radius_dp: 26.0,
-                tint_rgb_light: 0xF2F2F7,
-                tint_rgb_dark: 0x262629,
-            },
-            Self::Toolbar => GlassClarityRange {
-                blur_min_dp: 0.0,
-                blur_max_dp: 6.0,
-                tint_min_light: 0.78,
-                tint_max_light: 0.82,
-                tint_min_dark: 0.46,
-                tint_max_dark: 0.64,
-                refr_clear_dp: 10.0,
-                refr_tinted_dp: 5.0,
-                sat_clear: 1.20,
-                sat_tinted: 1.50,
-                corner_radius_dp: 17.0,
-                tint_rgb_light: 0xF2F2F7,
-                tint_rgb_dark: 0x262629,
-            },
-            Self::Inspector => GlassClarityRange {
-                blur_min_dp: 8.0,
-                blur_max_dp: 20.0,
-                tint_min_light: 0.78,
-                tint_max_light: 0.90,
-                tint_min_dark: 0.58,
-                tint_max_dark: 0.76,
-                refr_clear_dp: 4.0,
-                refr_tinted_dp: 0.0,
-                sat_clear: 1.15,
-                sat_tinted: 1.25,
-                corner_radius_dp: 0.0,
-                tint_rgb_light: 0xFAFAFC,
-                tint_rgb_dark: 0x1A1B1F,
-            },
-            Self::InputGlass => GlassClarityRange {
-                blur_min_dp: 0.0,
-                blur_max_dp: 6.0,
-                tint_min_light: 0.72,
-                tint_max_light: 0.84,
-                tint_min_dark: 0.42,
-                tint_max_dark: 0.62,
-                refr_clear_dp: 8.0,
-                refr_tinted_dp: 4.0,
-                sat_clear: 1.20,
-                sat_tinted: 1.45,
-                corner_radius_dp: 17.0,
-                tint_rgb_light: 0xFFFFFF,
-                tint_rgb_dark: 0x2A2A2E,
-            },
-        }
+        crate::contract_generated::contract_glass_role_range(self)
     }
 
     /// Evaluates a concrete `GlassClarityRange` for a global `clarity` (`0.0..=1.0`).

@@ -162,3 +162,233 @@ pub const MOTION_INTERACTIVE_SPRING_DAMPING: f32 = 0.82_f32;
 pub const MOTION_PRESENTATION_SPRING_RESPONSE: f32 = 0.36_f32;
 pub const MOTION_PRESENTATION_SPRING_DAMPING: f32 = 0.86_f32;
 pub const MOTION_SUBTLE_EASE_MS: u32 = 160;
+
+// Optical constants (single source of truth: design-contract/contract.v1.json)
+pub const OPTICAL_AUTO_CONTRAST_DARK_HIGH: f32 = 0.26_f32;
+pub const OPTICAL_AUTO_CONTRAST_DARK_LOW: f32 = 0.22_f32;
+pub const OPTICAL_AUTO_CONTRAST_LIGHT_HIGH: f32 = 0.19_f32;
+pub const OPTICAL_AUTO_CONTRAST_LIGHT_LOW: f32 = 0.16_f32;
+pub const OPTICAL_BAR_HEIGHT_DP: f32 = 56.0_f32;
+pub const OPTICAL_BAR_INNER_PADDING_DP: f32 = 4.0_f32;
+pub const OPTICAL_CLEAR_BLUR_RADIUS_DP: f32 = 2.0_f32;
+pub const OPTICAL_CORNER_SMOOTHING: f32 = -1.0_f32;
+pub const OPTICAL_DARK_HIGHLIGHT_STRENGTH: f32 = 0.58_f32;
+pub const OPTICAL_DARK_PILL_HIGHLIGHT_STRENGTH: f32 = 0.52_f32;
+pub const OPTICAL_DARK_SHADOW_ALPHA: f32 = 0.065_f32;
+pub const OPTICAL_DEFAULT_BLUR_RADIUS_DP: f32 = 4.0_f32;
+pub const OPTICAL_DEFAULT_SATURATION: f32 = 1.5_f32;
+pub const OPTICAL_INACTIVE_SPECULAR_FACTOR: f32 = 0.45_f32;
+pub const OPTICAL_INACTIVE_TINT_FACTOR: f32 = 0.85_f32;
+pub const OPTICAL_INSPECTOR_WIDTH_DP: f32 = 264.0_f32;
+pub const OPTICAL_LIGHT_SHADOW_ALPHA: f32 = 0.055_f32;
+pub const OPTICAL_MAX_BAR_WIDTH_DP: f32 = 380.0_f32;
+pub const OPTICAL_MAX_TAB_WIDTH_DP: f32 = 92.0_f32;
+pub const OPTICAL_MIN_TAB_WIDTH_DP: f32 = 64.0_f32;
+pub const OPTICAL_OUTER_REFRACTION_AMOUNT_DP: f32 = 10.0_f32;
+pub const OPTICAL_OUTER_REFRACTION_HEIGHT_DP: f32 = 12.0_f32;
+pub const OPTICAL_OVERLAY_BLUR_RADIUS_DP: f32 = 8.0_f32;
+pub const OPTICAL_PANEL_STROKE_ROTATION_DEG: f32 = 0.0_f32;
+pub const OPTICAL_PILL_CHROMATIC_ABERRATION: f32 = 0.5_f32;
+pub const OPTICAL_PILL_PRESS_SCALE: f32 = 1.392857_f32;
+pub const OPTICAL_PILL_REFRACTION_AMOUNT_DP: f32 = 14.0_f32;
+pub const OPTICAL_PILL_REFRACTION_HEIGHT_DP: f32 = 10.0_f32;
+pub const OPTICAL_PILL_STROKE_ROTATION_DEG: f32 = 0.0_f32;
+pub const OPTICAL_RESTING_INDICATOR_ALPHA: f32 = 0.1_f32;
+pub const OPTICAL_SHADOW_BLUR_RADIUS_DP: f32 = 7.5_f32;
+pub const OPTICAL_SIDEBAR_LIGHT_VEIL_ALPHA: f32 = 0.85_f32;
+pub const OPTICAL_SIDEBAR_LOCKED_FROST_DP: f32 = 18.0_f32;
+pub const OPTICAL_SIDEBAR_LOCKED_VEIL_ALPHA: f32 = 0.85_f32;
+pub const OPTICAL_SIDEBAR_WIDTH_DP: f32 = 232.0_f32;
+pub const OPTICAL_STROKE_BASE_ALPHA: f32 = 0.12_f32;
+pub const OPTICAL_STROKE_WIDTH_DP: f32 = 1.0_f32;
+pub const OPTICAL_TAB_PRESS_SCALE: f32 = 1.2_f32;
+pub const OPTICAL_TAB_WIDTH_DP: f32 = 76.0_f32;
+
+pub const OPTICAL_DARK_TINT: ColorF = ColorF::rgba(0.129412_f32, 0.121569_f32, 0.14902_f32, 0.24_f32);
+pub const OPTICAL_LIGHT_TINT: ColorF = ColorF::rgba(1.0_f32, 1.0_f32, 1.0_f32, 0.24_f32);
+
+pub const fn contract_glass_role_range(role: crate::tokens::GlassSurfaceRole) -> crate::tokens::GlassClarityRange {
+    use crate::tokens::{GlassClarityRange, GlassSurfaceRole};
+    match role {
+        GlassSurfaceRole::DesktopWidget => GlassClarityRange {
+            blur_min_dp: 0.0_f32,
+            blur_max_dp: 14.0_f32,
+            tint_min_light: 0.04_f32,
+            tint_max_light: 0.66_f32,
+            tint_min_dark: 0.06_f32,
+            tint_max_dark: 0.68_f32,
+            refr_clear_dp: 14.0_f32,
+            refr_tinted_dp: 6.0_f32,
+            sat_clear: 1.12_f32,
+            sat_tinted: 1.45_f32,
+            corner_radius_dp: 18.0_f32,
+            tint_rgb_light: 0x2C2C2E,
+            tint_rgb_dark: 0x000000,
+        },
+        GlassSurfaceRole::Chrome => GlassClarityRange {
+            blur_min_dp: 0.0_f32,
+            blur_max_dp: 5.0_f32,
+            tint_min_light: 0.8_f32,
+            tint_max_light: 0.8_f32,
+            tint_min_dark: 0.44_f32,
+            tint_max_dark: 0.62_f32,
+            refr_clear_dp: 12.0_f32,
+            refr_tinted_dp: 6.0_f32,
+            sat_clear: 1.2_f32,
+            sat_tinted: 1.5_f32,
+            corner_radius_dp: 26.0_f32,
+            tint_rgb_light: 0xF2F2F7,
+            tint_rgb_dark: 0x262629,
+        },
+        GlassSurfaceRole::Sidebar => GlassClarityRange {
+            blur_min_dp: 10.0_f32,
+            blur_max_dp: 18.0_f32,
+            tint_min_light: 0.75_f32,
+            tint_max_light: 0.85_f32,
+            tint_min_dark: 0.56_f32,
+            tint_max_dark: 0.74_f32,
+            refr_clear_dp: 6.0_f32,
+            refr_tinted_dp: 0.0_f32,
+            sat_clear: 1.15_f32,
+            sat_tinted: 1.15_f32,
+            corner_radius_dp: 0.0_f32,
+            tint_rgb_light: 0xF2F2F7,
+            tint_rgb_dark: 0x222225,
+        },
+        GlassSurfaceRole::ContextMenu => GlassClarityRange {
+            blur_min_dp: 7.5_f32,
+            blur_max_dp: 18.0_f32,
+            tint_min_light: 0.74_f32,
+            tint_max_light: 0.9_f32,
+            tint_min_dark: 0.54_f32,
+            tint_max_dark: 0.76_f32,
+            refr_clear_dp: 10.0_f32,
+            refr_tinted_dp: 4.0_f32,
+            sat_clear: 1.35_f32,
+            sat_tinted: 1.55_f32,
+            corner_radius_dp: 21.8_f32,
+            tint_rgb_light: 0xF2F2F7,
+            tint_rgb_dark: 0x262629,
+        },
+        GlassSurfaceRole::Popover => GlassClarityRange {
+            blur_min_dp: 5.0_f32,
+            blur_max_dp: 18.0_f32,
+            tint_min_light: 0.74_f32,
+            tint_max_light: 0.9_f32,
+            tint_min_dark: 0.54_f32,
+            tint_max_dark: 0.76_f32,
+            refr_clear_dp: 10.0_f32,
+            refr_tinted_dp: 4.0_f32,
+            sat_clear: 1.3_f32,
+            sat_tinted: 1.55_f32,
+            corner_radius_dp: 25.0_f32,
+            tint_rgb_light: 0xF2F2F7,
+            tint_rgb_dark: 0x262629,
+        },
+        GlassSurfaceRole::Modal => GlassClarityRange {
+            blur_min_dp: 16.0_f32,
+            blur_max_dp: 30.0_f32,
+            tint_min_light: 0.78_f32,
+            tint_max_light: 0.97_f32,
+            tint_min_dark: 0.62_f32,
+            tint_max_dark: 0.84_f32,
+            refr_clear_dp: 8.0_f32,
+            refr_tinted_dp: 3.0_f32,
+            sat_clear: 1.35_f32,
+            sat_tinted: 1.5_f32,
+            corner_radius_dp: 20.0_f32,
+            tint_rgb_light: 0xF2F2F7,
+            tint_rgb_dark: 0x262629,
+        },
+        GlassSurfaceRole::Toast => GlassClarityRange {
+            blur_min_dp: 4.0_f32,
+            blur_max_dp: 16.0_f32,
+            tint_min_light: 0.64_f32,
+            tint_max_light: 0.86_f32,
+            tint_min_dark: 0.5_f32,
+            tint_max_dark: 0.72_f32,
+            refr_clear_dp: 10.0_f32,
+            refr_tinted_dp: 5.0_f32,
+            sat_clear: 1.3_f32,
+            sat_tinted: 1.5_f32,
+            corner_radius_dp: 21.0_f32,
+            tint_rgb_light: 0xF2F2F7,
+            tint_rgb_dark: 0x262629,
+        },
+        GlassSurfaceRole::ControlLens => GlassClarityRange {
+            blur_min_dp: 0.0_f32,
+            blur_max_dp: 0.0_f32,
+            tint_min_light: 0.5_f32,
+            tint_max_light: 0.5_f32,
+            tint_min_dark: 0.24_f32,
+            tint_max_dark: 0.34_f32,
+            refr_clear_dp: 14.0_f32,
+            refr_tinted_dp: 10.0_f32,
+            sat_clear: 1.15_f32,
+            sat_tinted: 1.35_f32,
+            corner_radius_dp: 32.0_f32,
+            tint_rgb_light: 0xF2F2F7,
+            tint_rgb_dark: 0x262629,
+        },
+        GlassSurfaceRole::TabBar => GlassClarityRange {
+            blur_min_dp: 0.0_f32,
+            blur_max_dp: 10.0_f32,
+            tint_min_light: 0.72_f32,
+            tint_max_light: 0.84_f32,
+            tint_min_dark: 0.46_f32,
+            tint_max_dark: 0.66_f32,
+            refr_clear_dp: 12.0_f32,
+            refr_tinted_dp: 6.0_f32,
+            sat_clear: 1.25_f32,
+            sat_tinted: 1.5_f32,
+            corner_radius_dp: 26.0_f32,
+            tint_rgb_light: 0xF2F2F7,
+            tint_rgb_dark: 0x262629,
+        },
+        GlassSurfaceRole::Toolbar => GlassClarityRange {
+            blur_min_dp: 0.0_f32,
+            blur_max_dp: 6.0_f32,
+            tint_min_light: 0.78_f32,
+            tint_max_light: 0.82_f32,
+            tint_min_dark: 0.46_f32,
+            tint_max_dark: 0.64_f32,
+            refr_clear_dp: 10.0_f32,
+            refr_tinted_dp: 5.0_f32,
+            sat_clear: 1.2_f32,
+            sat_tinted: 1.5_f32,
+            corner_radius_dp: 17.0_f32,
+            tint_rgb_light: 0xF2F2F7,
+            tint_rgb_dark: 0x262629,
+        },
+        GlassSurfaceRole::Inspector => GlassClarityRange {
+            blur_min_dp: 8.0_f32,
+            blur_max_dp: 20.0_f32,
+            tint_min_light: 0.78_f32,
+            tint_max_light: 0.9_f32,
+            tint_min_dark: 0.58_f32,
+            tint_max_dark: 0.76_f32,
+            refr_clear_dp: 4.0_f32,
+            refr_tinted_dp: 0.0_f32,
+            sat_clear: 1.15_f32,
+            sat_tinted: 1.25_f32,
+            corner_radius_dp: 0.0_f32,
+            tint_rgb_light: 0xFAFAFC,
+            tint_rgb_dark: 0x1A1B1F,
+        },
+        GlassSurfaceRole::InputGlass => GlassClarityRange {
+            blur_min_dp: 0.0_f32,
+            blur_max_dp: 6.0_f32,
+            tint_min_light: 0.72_f32,
+            tint_max_light: 0.84_f32,
+            tint_min_dark: 0.42_f32,
+            tint_max_dark: 0.62_f32,
+            refr_clear_dp: 8.0_f32,
+            refr_tinted_dp: 4.0_f32,
+            sat_clear: 1.2_f32,
+            sat_tinted: 1.45_f32,
+            corner_radius_dp: 17.0_f32,
+            tint_rgb_light: 0xFFFFFF,
+            tint_rgb_dark: 0x2A2A2E,
+        },
+    }
+}
