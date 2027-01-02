@@ -151,20 +151,6 @@ impl AppleGlassEdgeParams {
     /// Verbatim from `AppleGlass-17/webroot/glass-preview.js`.
     pub const REGULAR_ANGLE_SDR: f32 = 1.850_049_0;
 
-    /// Preset matching `AppleGlass-17/webroot/settings.js` saved knob values
-    /// (`rimscale: 120%, highlightscale: 30%, ringscale: 46%, edgebias: 25%, arcspread: 50%`).
-    pub const fn module_preset() -> Self {
-        Self {
-            enabled: true,
-            rim_scale: 1.20,
-            highlight_scale: 0.30,
-            ring_scale: 0.46,
-            edge_bias_scale: 0.25,
-            arc_spread_scale: 0.50,
-            clear_fraction: 0.0,
-        }
-    }
-
     /// Computes `uNativeKeyThreshold = cos(angle)`.
     /// At `arc_spread_scale == 1.0`, matches `glass-preview.js` 1:1 verbatim.
     #[inline]
@@ -197,7 +183,6 @@ pub struct LiquidGlass {
     pub depth_effect: bool,
     pub chromatic_aberration: f32,
     pub interactive: bool,
-    pub stroke_enabled: bool,
     pub stroke_rotation_deg: f32,
     pub dark_highlight_strength: f32,
     pub is_identity: bool,
@@ -225,7 +210,6 @@ impl LiquidGlass {
             depth_effect: false,
             chromatic_aberration: 0.0,
             interactive: false,
-            stroke_enabled: true,
             stroke_rotation_deg: LiquidGlassTokens::PANEL_STROKE_ROTATION_DEG,
             dark_highlight_strength: LiquidGlassTokens::DARK_HIGHLIGHT_STRENGTH,
             is_identity: false,
@@ -245,7 +229,6 @@ impl LiquidGlass {
             depth_effect: false,
             chromatic_aberration: 0.0,
             interactive: false,
-            stroke_enabled: true,
             stroke_rotation_deg: LiquidGlassTokens::PANEL_STROKE_ROTATION_DEG,
             dark_highlight_strength: LiquidGlassTokens::DARK_HIGHLIGHT_STRENGTH,
             is_identity: false,
@@ -265,7 +248,6 @@ impl LiquidGlass {
             depth_effect: false,
             chromatic_aberration: 0.0,
             interactive: false,
-            stroke_enabled: true,
             stroke_rotation_deg: LiquidGlassTokens::PANEL_STROKE_ROTATION_DEG,
             dark_highlight_strength: LiquidGlassTokens::DARK_HIGHLIGHT_STRENGTH,
             is_identity: false,
@@ -285,7 +267,6 @@ impl LiquidGlass {
             depth_effect: true,
             chromatic_aberration: LiquidGlassTokens::PILL_CHROMATIC_ABERRATION,
             interactive: true,
-            stroke_enabled: true,
             stroke_rotation_deg: LiquidGlassTokens::PILL_STROKE_ROTATION_DEG,
             dark_highlight_strength: LiquidGlassTokens::DARK_PILL_HIGHLIGHT_STRENGTH,
             is_identity: false,
@@ -317,12 +298,21 @@ impl LiquidGlass {
             depth_effect: false,
             chromatic_aberration: 0.0,
             interactive: false,
-            stroke_enabled: false,
             stroke_rotation_deg: 0.0,
             dark_highlight_strength: 0.0,
             is_identity: true,
             own_optics: false,
         }
+    }
+
+    /// Whether this glass surface draws the mandatory `AppleGlass-17` optical edge highlight.
+    /// Returns `false` for `Identity` and opaque `ReduceTransparency` fallbacks.
+    #[inline]
+    pub const fn has_edge(&self) -> bool {
+        !self.is_identity
+            && (self.blur_radius_dp > 0.0
+                || self.refraction_height_dp > 0.0
+                || self.refraction_amount_dp > 0.0)
     }
 
     #[inline]
@@ -713,16 +703,16 @@ impl GlassSurfaceRole {
     ) -> ResolvedGlassSurface {
         let base_rgb = ColorF::from_hex(r.mask_rgb(is_dark));
         if reduce_transparency {
-            let matte_a = match self {
-                Self::DesktopWidget => 0.92,
-                Self::ControlLens => 0.96,
-                _ => 0.95,
+            let solid = if is_dark {
+                crate::contract_generated::DARK_PALETTE.reduced_transparency_surface
+            } else {
+                crate::contract_generated::LIGHT_PALETTE.reduced_transparency_surface
             };
             return ResolvedGlassSurface {
                 role: self,
                 blur_dp: 0.0,
-                tint_alpha: matte_a,
-                tint_color: base_rgb.with_alpha(matte_a),
+                tint_alpha: 1.0,
+                tint_color: solid.with_alpha(1.0),
                 refraction_height_dp: 0.0,
                 refraction_amount_dp: 0.0,
                 saturation: 1.0,
@@ -797,7 +787,6 @@ impl GlassSurfaceRole {
                 self,
                 Self::Chrome | Self::ControlLens | Self::DesktopWidget | Self::TabBar | Self::Toolbar
             ),
-            stroke_enabled: !reduce_transparency,
             stroke_rotation_deg: LiquidGlassTokens::PANEL_STROKE_ROTATION_DEG,
             dark_highlight_strength: LiquidGlassTokens::DARK_HIGHLIGHT_STRENGTH,
             is_identity: false,

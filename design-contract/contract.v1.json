@@ -1,0 +1,166 @@
+{
+  "schema_version": "1.0.0",
+  "contract_name": "GlassUI Design Contract",
+  "updated_at": "2027-01-02",
+  "compatibility": {
+    "policy": "semver-minor-additive",
+    "default_follow_system_accent": false,
+    "default_accent_hex": "0x3482FF",
+    "default_glass_clarity": 0.35
+  },
+  "tokens": {
+    "colors": {
+      "accent_presets": [
+        { "index": 0, "id": "default", "name": "默认 Default", "hex": "0x3482FF" },
+        { "index": 1, "id": "blue", "name": "海蓝 Blue", "hex": "0x3482FF" },
+        { "index": 2, "id": "green", "name": "翠绿 Green", "hex": "0x36D167" },
+        { "index": 3, "id": "purple", "name": "极光紫 Purple", "hex": "0x7C4DFF" },
+        { "index": 4, "id": "yellow", "name": "琥珀黄 Yellow", "hex": "0xFFB21D" },
+        { "index": 5, "id": "orange", "name": "落日橙 Orange", "hex": "0xFF5722" },
+        { "index": 6, "id": "pink", "name": "绯粉 Pink", "hex": "0xE91E63" },
+        { "index": 7, "id": "teal", "name": "青碧 Teal", "hex": "0x00BCD4" }
+      ],
+      "foreground_hierarchy_alpha": {
+        "primary": 1.0,
+        "secondary": 0.62,
+        "tertiary": 0.38,
+        "quaternary": 0.22,
+        "quinary": 0.12
+      },
+      "light": {
+        "foreground_base": "0x111114",
+        "surface_canvas": "0xF5F5F7",
+        "surface_primary": "0xFFFFFF",
+        "surface_secondary": "0xFAFAFC",
+        "surface_elevated": "0xFFFFFF",
+        "surface_inset": "0xEFEFF4",
+        "surface_grouped": "0xF2F2F7",
+        "fill_primary": "0x11111414",
+        "fill_secondary": "0x1111140D",
+        "fill_subtle": "0x11111408",
+        "fill_selection": "0x3482FF24",
+        "border_separator": "0x00000014",
+        "border_subtle": "0x00000010",
+        "border_strong": "0x0000002E",
+        "status_success": "0x248A3D",
+        "status_warning": "0xB25000",
+        "status_danger": "0xD70015",
+        "status_information": "0x0071E3",
+        "reduced_transparency_surface": "0xE5E5EA"
+      },
+      "dark": {
+        "foreground_base": "0xF5F5F7",
+        "surface_canvas": "0x111114",
+        "surface_primary": "0x1B1C20",
+        "surface_secondary": "0x16171B",
+        "surface_elevated": "0x24262B",
+        "surface_inset": "0x141519",
+        "surface_grouped": "0x1C1C1E",
+        "fill_primary": "0xFFFFFF1C",
+        "fill_secondary": "0xFFFFFF12",
+        "fill_subtle": "0xFFFFFF0A",
+        "fill_selection": "0x3482FF38",
+        "border_separator": "0xFFFFFF17",
+        "border_subtle": "0xFFFFFF14",
+        "border_strong": "0xFFFFFF38",
+        "status_success": "0x30D158",
+        "status_warning": "0xFF9F0A",
+        "status_danger": "0xFF453A",
+        "status_information": "0x0A84FF",
+        "reduced_transparency_surface": "0x2C2C2E"
+      }
+    },
+    "typography": {
+      "large_title_sp": 34.0,
+      "title1_sp": 28.0,
+      "title2_sp": 22.0,
+      "title3_sp": 20.0,
+      "headline_sp": 17.0,
+      "body_sp": 15.0,
+      "callout_sp": 14.0,
+      "subheadline_sp": 13.0,
+      "footnote_sp": 12.0,
+      "caption1_sp": 11.0,
+      "caption2_sp": 10.0
+    },
+    "spacing": {
+      "xxs_dp": 2.0,
+      "xs_dp": 4.0,
+      "sm_dp": 8.0,
+      "md_dp": 12.0,
+      "lg_dp": 16.0,
+      "xl_dp": 24.0,
+      "xxl_dp": 32.0
+    },
+    "shapes": {
+      "control_radius_dp": 10.0,
+      "card_radius_dp": 16.0,
+      "popover_radius_dp": 18.0,
+      "sheet_radius_dp": 24.0,
+      "capsule_radius_dp": 9999.0
+    },
+    "standard_materials": {
+      "ultra_thin": { "blur_dp": 6.0, "tint_alpha_light": 0.42, "tint_alpha_dark": 0.36, "saturation": 1.15 },
+      "thin": { "blur_dp": 12.0, "tint_alpha_light": 0.56, "tint_alpha_dark": 0.50, "saturation": 1.18 },
+      "regular": { "blur_dp": 18.0, "tint_alpha_light": 0.70, "tint_alpha_dark": 0.64, "saturation": 1.20 },
+      "thick": { "blur_dp": 24.0, "tint_alpha_light": 0.82, "tint_alpha_dark": 0.78, "saturation": 1.15 },
+      "ultra_thick": { "blur_dp": 30.0, "tint_alpha_light": 0.90, "tint_alpha_dark": 0.88, "saturation": 1.08 },
+      "bar": { "blur_dp": 16.0, "tint_alpha_light": 0.76, "tint_alpha_dark": 0.72, "saturation": 1.22 }
+    },
+    "liquid_glass": {
+      "variants": ["regular", "clear", "identity"],
+      "configurations": ["interactive", "tint"],
+      "note": "interactive and tint are configuration modifiers on LiquidGlassEffect, never sibling variants of regular/clear/identity."
+    }
+  },
+  "semantic_components": [
+    "prominent",
+    "secondary",
+    "plain",
+    "bordered",
+    "destructive",
+    "tinted"
+  ],
+  "component_states": [
+    "normal",
+    "hovered",
+    "pressed",
+    "focused",
+    "selected",
+    "disabled"
+  ],
+  "interaction_contracts": {
+    "focus_ring_min_contrast": 3.0,
+    "body_text_min_contrast": 4.5,
+    "large_text_min_contrast": 3.0,
+    "high_contrast_min_contrast": 7.0,
+    "destructive_ignores_local_tint": true
+  },
+  "motion_intent": {
+    "interactive_spring": { "response": 0.28, "damping_fraction": 0.82 },
+    "presentation_spring": { "response": 0.36, "damping_fraction": 0.86 },
+    "subtle_ease_ms": 160
+  },
+  "accessibility_contracts": {
+    "reduce_transparency_overrides_clarity": true,
+    "high_contrast_forces_strong_borders": true,
+    "status_never_color_only": true
+  },
+  "platform_mappings": {
+    "windows": {
+      "runtime": "glass-view (Rust)",
+      "material_backend": "WindowsD3D11D2D",
+      "accessibility_bridge": "UI Automation"
+    },
+    "android": {
+      "runtime": "Compose / KMP",
+      "material_backend": "AndroidAgslRenderEffect",
+      "accessibility_bridge": "Compose Semantics / TalkBack"
+    },
+    "macos": {
+      "runtime": "Native SwiftUI 27 (Mapped)",
+      "material_backend": "MacOsNativeSwiftUi",
+      "accessibility_bridge": "SwiftUI / NSAccessibility"
+    }
+  }
+}

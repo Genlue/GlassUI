@@ -75,22 +75,23 @@ pub fn set_ui_scale(scale: f32) {
 pub struct TypeScale;
 
 impl TypeScale {
-    /// Page-level large title (Bold / Heavy). Base 30.6 (0.9 × 34).
-    pub const LARGE_TITLE_BASE_DP: f32 = 30.6;
-    /// Sheet / dialog / hero title. Base 25.2 (0.9 × 28).
-    pub const TITLE_BASE_DP: f32 = 25.2;
-    /// Prominent sub-title (e.g. empty-state headline). Base 19.8 (0.9 × 22).
-    pub const TITLE2_BASE_DP: f32 = 19.8;
-    /// Section / card headline (Bold / SemiBold). Base 18.0 (0.9 × 20).
-    pub const HEADLINE_BASE_DP: f32 = 18.0;
-    /// Top-bar / navigation-bar centered title. Base 18.0 (0.9 × 20).
-    pub const TOP_BAR_TITLE_BASE_DP: f32 = 18.0;
-    /// Sub-headline. Base 15.3 (0.9 × 17).
-    pub const SUBHEADLINE_BASE_DP: f32 = 15.3;
-    /// Default body text. Base 14.4 (0.9 × 16).
+    /// Page-level large title (Bold / Heavy). Base 30.6 (0.9 × contract `large_title_sp` 34).
+    pub const LARGE_TITLE_BASE_DP: f32 =
+        crate::contract_generated::TYPOGRAPHY_LARGE_TITLE_SP * 0.9;
+    /// Sheet / dialog / hero title. Base 25.2 (0.9 × contract `title1_sp` 28).
+    pub const TITLE_BASE_DP: f32 = crate::contract_generated::TYPOGRAPHY_TITLE1_SP * 0.9;
+    /// Prominent sub-title (e.g. empty-state headline). Base 19.8 (0.9 × contract `title2_sp` 22).
+    pub const TITLE2_BASE_DP: f32 = crate::contract_generated::TYPOGRAPHY_TITLE2_SP * 0.9;
+    /// Section / card headline (Bold / SemiBold). Base 18.0 (0.9 × contract `title3_sp` 20).
+    pub const HEADLINE_BASE_DP: f32 = crate::contract_generated::TYPOGRAPHY_TITLE3_SP * 0.9;
+    /// Top-bar / navigation-bar centered title. Base 18.0 (0.9 × contract `title3_sp` 20).
+    pub const TOP_BAR_TITLE_BASE_DP: f32 = crate::contract_generated::TYPOGRAPHY_TITLE3_SP * 0.9;
+    /// Sub-headline. Base 15.3 (0.9 × contract `headline_sp` 17).
+    pub const SUBHEADLINE_BASE_DP: f32 = crate::contract_generated::TYPOGRAPHY_HEADLINE_SP * 0.9;
+    /// Default body text. Base 14.4 (0.9 × 16; Windows dense body override above contract `body_sp` 15).
     pub const BODY_BASE_DP: f32 = 14.4;
-    /// Control labels (buttons, tabs, segmented items, list rows). Base 13.5 (0.9 × 15).
-    pub const CALLOUT_BASE_DP: f32 = 13.5;
+    /// Control labels (buttons, tabs, segmented items, list rows). Base 13.5 (0.9 × contract `body_sp` 15).
+    pub const CALLOUT_BASE_DP: f32 = crate::contract_generated::TYPOGRAPHY_BODY_SP * 0.9;
     /// Captions, helper copy. Base 11.7 (0.9 × 13).
     pub const CAPTION_BASE_DP: f32 = 11.7;
     /// Badges, overline tags, keyboard hints. Base 10.8 (0.9 × 12).

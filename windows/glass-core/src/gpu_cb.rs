@@ -1,9 +1,6 @@
-//! 16-byte aligned GPU constant buffer structs and stable C ABI exports.
-//!
-//! Shared layout between Rust, C++, Android JNI, and macOS Swift interop.
+//! 16-byte aligned GPU constant buffer structs shared with HLSL shaders in `glass-win`.
 
-use crate::theme::ThemeConfig;
-use crate::tokens::{LiquidGlassTokens, primary_light_direction};
+use crate::tokens::{primary_light_direction, LiquidGlassTokens};
 
 /// HLSL `cbuffer RectCB` (64 bytes, 16-byte aligned).
 #[repr(C, align(16))]
@@ -36,15 +33,16 @@ pub struct GlassLensCB {
 #[repr(C, align(16))]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct BloomStrokeCB {
-    pub rect: [f32; 4],         // x, y, w, h (px)
-    pub corner_radii: [f32; 4], // tl, tr, br, bl (px)
+    pub rect: [f32; 4],          // x, y, w, h (px)
+    pub corner_radii: [f32; 4],  // tl, tr, br, bl (px)
     pub stroke_params: [f32; 4], // stroke_width_px, highlight_alpha, stroke_base_alpha, corner_smoothing
-    pub light_dir1: [f32; 4],   // dx, dy, dz, intensity1
-    pub light_dir2: [f32; 4],   // dx, dy, dz, intensity2
-    pub viewport: [f32; 4],     // vp_w, vp_h, is_dark, pad
+    pub light_dir1: [f32; 4],    // dx, dy, dz, intensity1
+    pub light_dir2: [f32; 4],    // dx, dy, dz, intensity2
+    pub viewport: [f32; 4],      // vp_w, vp_h, is_dark, pad
 }
 
 impl BloomStrokeCB {
+    #[allow(clippy::too_many_arguments)]
     pub fn build(
         rect: [f32; 4],
         corner_radii: [f32; 4],
@@ -120,17 +118,17 @@ pub struct ShadowCB {
 #[repr(C, align(16))]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GlassUnionCB {
-    pub rects: [[f32; 4]; 4],     // x, y, w, h (px) for up to 4 sibling shapes
-    pub radii: [f32; 4],          // corner radius (px) for each shape
-    pub meta: [f32; 4],           // count, smooth_k_px, refraction_height_px, refraction_amount_px (neg)
-    pub tex_info: [f32; 4],       // tex_w, tex_h, inv_w, inv_h
-    pub tint: [f32; 4],           // rgba (straight)
-    pub stroke_params: [f32; 4],  // stroke_width_px, highlight_alpha, is_dark, shadow_alpha
-    pub shadow_params: [f32; 4],  // shadow_blur_px, shadow_offset_y_px, corner_smoothing, pad
-    pub apple_edge0: [f32; 4],    // density, edge_alpha, key_threshold, is_dark
-    pub apple_edge1: [f32; 4],    // highlight_scale, ring_scale, edge_bias (-0.3 * scale), clear_fraction
-    pub apple_edge2: [f32; 4],    // rim_scale, highlight_angle, enabled, use_smooth_optics
-    pub opacity: [f32; 4],        // overall_opacity (0..1), pad, pad, pad
+    pub rects: [[f32; 4]; 4],    // x, y, w, h (px) for up to 4 sibling shapes
+    pub radii: [f32; 4],         // corner radius (px) for each shape
+    pub meta: [f32; 4],          // count, smooth_k_px, refraction_height_px, refraction_amount_px (neg)
+    pub tex_info: [f32; 4],      // tex_w, tex_h, inv_w, inv_h
+    pub tint: [f32; 4],          // rgba (straight)
+    pub stroke_params: [f32; 4], // stroke_width_px, highlight_alpha, is_dark, shadow_alpha
+    pub shadow_params: [f32; 4], // shadow_blur_px, shadow_offset_y_px, corner_smoothing, pad
+    pub apple_edge0: [f32; 4],   // density, edge_alpha, key_threshold, is_dark
+    pub apple_edge1: [f32; 4],   // highlight_scale, ring_scale, edge_bias (-0.3 * scale), clear_fraction
+    pub apple_edge2: [f32; 4],   // rim_scale, highlight_angle, enabled, use_smooth_optics
+    pub opacity: [f32; 4],       // overall_opacity (0..1), pad, pad, pad
 }
 
 /// HLSL `cbuffer TopPyramidCB` (32 bytes, 16-byte aligned).
@@ -139,81 +137,4 @@ pub struct GlassUnionCB {
 pub struct TopPyramidCB {
     pub params: [f32; 4], // veil_height_px, region_top_px, tex_h, scroll_strength
     pub flags: [f32; 4],  // tint_r, tint_g, tint_b, tint_a
-}
-
-/// Stable C ABI snapshot of the unified theme contract.
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-pub struct GlassThemeABI {
-    pub accent_rgb: u32,
-    pub color_mode: u32,
-    pub follow_system_accent: u8,
-    pub glass_enabled: u8,
-    pub auto_contrast: u8,
-    pub appears_active: u8,
-    pub blur_radius_dp: f32,
-    pub tint_alpha: f32,
-    pub outer_refraction_height_dp: f32,
-    pub outer_refraction_amount_dp: f32,
-    pub pill_chromatic_aberration: f32,
-    pub dark_highlight_strength: f32,
-}
-
-impl From<&ThemeConfig> for GlassThemeABI {
-    fn from(t: &ThemeConfig) -> Self {
-        Self {
-            accent_rgb: t.accent_hex & 0xFFFFFF,
-            color_mode: t.color_mode as u32,
-            follow_system_accent: t.follow_system_accent as u8,
-            glass_enabled: t.glass_enabled as u8,
-            auto_contrast: t.auto_contrast_foreground as u8,
-            appears_active: t.appears_active as u8,
-            blur_radius_dp: t.glass_blur_dp,
-            tint_alpha: t.glass_tint_alpha,
-            outer_refraction_height_dp: t.outer_refraction_height_dp,
-            outer_refraction_amount_dp: t.outer_refraction_amount_dp,
-            pill_chromatic_aberration: t.pill_chromatic_aberration,
-            dark_highlight_strength: t.dark_highlight_strength,
-        }
-    }
-}
-
-/// C ABI: returns canonical default merged theme tokens.
-#[no_mangle]
-pub extern "C" fn glass_core_default_theme() -> GlassThemeABI {
-    GlassThemeABI::from(&ThemeConfig::default())
-}
-
-/// C ABI: computes screen-plane rotated specular light direction.
-///
-/// # Safety
-/// `out_x` and `out_y` must be either null or valid, properly aligned writable pointers.
-#[no_mangle]
-pub unsafe extern "C" fn glass_core_primary_light_dir(
-    gravity_x: f32,
-    gravity_y: f32,
-    rotation_deg: f32,
-    out_x: *mut f32,
-    out_y: *mut f32,
-) {
-    let (x, y) = primary_light_direction(gravity_x, gravity_y, rotation_deg);
-    if !out_x.is_null() {
-        *out_x = x;
-    }
-    if !out_y.is_null() {
-        *out_y = y;
-    }
-}
-
-/// C ABI: evaluates WCAG linear-light luminance for a straight RGBA color.
-#[no_mangle]
-pub extern "C" fn glass_core_wcag_luminance(r: f32, g: f32, b: f32) -> f32 {
-    let lin = |c: f32| c.max(0.0).powf(2.2);
-    0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-}
-
-/// C ABI: version identifier (`0x00_01_00` = 0.1.0).
-#[no_mangle]
-pub extern "C" fn glass_core_abi_version() -> u32 {
-    0x00_01_00
 }

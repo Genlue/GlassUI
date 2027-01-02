@@ -71,13 +71,6 @@ impl ColorF {
         }
     }
 
-    /// Multiplicative alias of [`Self::multiply_alpha`] (`opacity` is a factor, not an
-    /// absolute alpha). Use [`Self::with_alpha`] when you want to set the alpha directly.
-    #[inline]
-    pub const fn with_opacity(self, opacity: f32) -> Self {
-        self.multiply_alpha(opacity)
-    }
-
     #[inline]
     pub const fn to_array(self) -> [f32; 4] {
         [self.r, self.g, self.b, self.a]
@@ -90,8 +83,7 @@ impl ColorF {
 
     #[inline]
     pub fn luminance(self) -> f32 {
-        let lin = |c: f32| c.max(0.0).powf(2.2);
-        0.2126 * lin(self.r) + 0.7152 * lin(self.g) + 0.0722 * lin(self.b)
+        crate::appearance::relative_luminance(self)
     }
 
     #[inline]
@@ -246,14 +238,14 @@ pub struct AccentPreset {
 }
 
 pub const ACCENT_PRESETS: [AccentPreset; 8] = [
-    AccentPreset { index: 0, name: "默认 Default", hex: 0x3482FF },
-    AccentPreset { index: 1, name: "海蓝 Blue", hex: 0x3482FF },
-    AccentPreset { index: 2, name: "翠绿 Green", hex: 0x36D167 },
-    AccentPreset { index: 3, name: "极光紫 Purple", hex: 0x7C4DFF },
-    AccentPreset { index: 4, name: "琥珀黄 Yellow", hex: 0xFFB21D },
-    AccentPreset { index: 5, name: "落日橙 Orange", hex: 0xFF5722 },
-    AccentPreset { index: 6, name: "绯粉 Pink", hex: 0xE91E63 },
-    AccentPreset { index: 7, name: "青碧 Teal", hex: 0x00BCD4 },
+    AccentPreset { index: 0, name: "默认 Default", hex: crate::contract_generated::ACCENT_PRESET_HEXES[0] },
+    AccentPreset { index: 1, name: "海蓝 Blue", hex: crate::contract_generated::ACCENT_PRESET_HEXES[1] },
+    AccentPreset { index: 2, name: "翠绿 Green", hex: crate::contract_generated::ACCENT_PRESET_HEXES[2] },
+    AccentPreset { index: 3, name: "极光紫 Purple", hex: crate::contract_generated::ACCENT_PRESET_HEXES[3] },
+    AccentPreset { index: 4, name: "琥珀黄 Yellow", hex: crate::contract_generated::ACCENT_PRESET_HEXES[4] },
+    AccentPreset { index: 5, name: "落日橙 Orange", hex: crate::contract_generated::ACCENT_PRESET_HEXES[5] },
+    AccentPreset { index: 6, name: "绯粉 Pink", hex: crate::contract_generated::ACCENT_PRESET_HEXES[6] },
+    AccentPreset { index: 7, name: "青碧 Teal", hex: crate::contract_generated::ACCENT_PRESET_HEXES[7] },
 ];
 
 /// Canonical backend-to-client theme contract.
@@ -264,20 +256,16 @@ pub struct ThemeConfig {
     /// Must default to `false` across Android, Windows, and macOS SwiftUI 27.
     pub follow_system_accent: bool,
     pub glass_enabled: bool,
-    /// Unified macOS 27 / SwiftUI 27 Liquid Glass transparency / clarity knob:
+    /// GlassUI-owned Liquid Glass clarity parameter (not a SwiftUI public API; Charter 10.6):
     /// `0.0` = 最通透 (Ultra-Clear: desktop widgets hit 0 dp blur, context menus retain 6 dp blur)
-    /// `0.5` = 标准 (Regular default)
+    /// `0.35` = 跨端默认 (from `design-contract/contract.v1.json`)
+    /// `0.5` = 数学缩放中性点
     /// `1.0` = 浓雾着色 (Tinted / high legibility)
     pub glass_clarity: f32,
     /// Mirrors macOS `Accessibility > Display > Reduce Transparency`.
     pub reduce_transparency: bool,
     /// Tunable per-role clarity range, corner radius & mask colors (`参数调节` tab).
     pub role_specs: [GlassClarityRange; GlassSurfaceRole::COUNT],
-    pub glass_blur_dp: f32,
-    pub glass_tint_alpha: f32,
-    pub sidebar_veil_alpha: f32,
-    pub outer_refraction_height_dp: f32,
-    pub outer_refraction_amount_dp: f32,
     pub pill_chromatic_aberration: f32,
     /// Press-lens magnification (`1.0` = resting pill size, `1.60` = default swell).
     /// Drives the tab-bar press lens (`GlassTabView`); tunable in the `按压透镜` role card.
@@ -317,17 +305,12 @@ impl Default for ThemeConfig {
     fn default() -> Self {
         Self {
             color_mode: ColorMode::Light,
-            accent_hex: 0x3482FF,
-            follow_system_accent: false,
+            accent_hex: crate::contract_generated::DEFAULT_ACCENT_HEX,
+            follow_system_accent: crate::contract_generated::DEFAULT_FOLLOW_SYSTEM_ACCENT,
             glass_enabled: true,
-            glass_clarity: 0.35,
+            glass_clarity: crate::contract_generated::DEFAULT_GLASS_CLARITY,
             reduce_transparency: false,
             role_specs: GlassSurfaceRole::default_ranges(),
-            glass_blur_dp: LiquidGlassTokens::DEFAULT_BLUR_RADIUS_DP,
-            glass_tint_alpha: 0.24,
-            sidebar_veil_alpha: LiquidGlassTokens::SIDEBAR_LIGHT_VEIL_ALPHA,
-            outer_refraction_height_dp: LiquidGlassTokens::OUTER_REFRACTION_HEIGHT_DP,
-            outer_refraction_amount_dp: LiquidGlassTokens::OUTER_REFRACTION_AMOUNT_DP,
             pill_chromatic_aberration: 0.40,
             lens_press_scale: 1.60,
             lens_refraction_height_dp: 19.3,
@@ -412,33 +395,33 @@ impl ThemeConfig {
         ColorF::from_hex(self.accent_hex)
     }
 
-    /// Surface background color behind solid content cards (clean monochrome SwiftUI 27 palette).
+    /// Surface background color behind solid content cards (sourced from `design-contract/contract.v1.json`).
     #[inline]
     pub fn window_bg(&self, is_dark: bool) -> ColorF {
         if is_dark {
-            ColorF::from_hex(0x111114)
+            crate::contract_generated::DARK_PALETTE.surface_canvas
         } else {
-            ColorF::from_hex(0xF5F5F7)
+            crate::contract_generated::LIGHT_PALETTE.surface_canvas
         }
     }
 
-    /// Solid card surface color (pure crisp white in light mode, clean elevated graphite in dark).
+    /// Solid card surface color (sourced from `design-contract/contract.v1.json`).
     #[inline]
     pub fn card_bg(&self, is_dark: bool) -> ColorF {
         if is_dark {
-            ColorF::from_hex(0x1B1C20)
+            crate::contract_generated::DARK_PALETTE.surface_primary
         } else {
-            ColorF::WHITE
+            crate::contract_generated::LIGHT_PALETTE.surface_primary
         }
     }
 
-    /// Docked right inspector surface color.
+    /// Docked right inspector surface color (sourced from `design-contract/contract.v1.json`).
     #[inline]
     pub fn inspector_bg(&self, is_dark: bool) -> ColorF {
         if is_dark {
-            ColorF::from_hex(0x16171B)
+            crate::contract_generated::DARK_PALETTE.surface_secondary
         } else {
-            ColorF::from_hex(0xFAFAFC)
+            crate::contract_generated::LIGHT_PALETTE.surface_secondary
         }
     }
 
@@ -456,77 +439,43 @@ impl ThemeConfig {
         )
     }
 
-    /// Legacy alias returning the clean opaque sidebar background so glass overlays refract cleanly.
-    #[inline]
-    pub fn sidebar_veil(&self, is_dark: bool) -> ColorF {
-        self.sidebar_bg(is_dark)
-    }
-
     /// Subtle hairline divider color between docked panes and cards.
     #[inline]
     pub fn separator(&self, is_dark: bool) -> ColorF {
         if is_dark {
-            ColorF::rgba(1.0, 1.0, 1.0, 0.085)
+            crate::contract_generated::DARK_PALETTE.border_separator
         } else {
-            ColorF::rgba(0.0, 0.0, 0.0, 0.075)
+            crate::contract_generated::LIGHT_PALETTE.border_separator
         }
     }
 
     #[inline]
     pub fn card_border(&self, is_dark: bool) -> ColorF {
         if is_dark {
-            ColorF::rgba(1.0, 1.0, 1.0, 0.075)
+            crate::contract_generated::DARK_PALETTE.border_subtle
         } else {
-            ColorF::rgba(0.0, 0.0, 0.0, 0.06)
+            crate::contract_generated::LIGHT_PALETTE.border_subtle
         }
     }
 
     #[inline]
     pub fn text_primary(&self, is_dark: bool) -> ColorF {
         if is_dark {
-            ColorF::from_hex(0xF5F5F7)
+            crate::contract_generated::DARK_PALETTE.foreground_base
         } else {
-            ColorF::from_hex(0x111114)
+            crate::contract_generated::LIGHT_PALETTE.foreground_base
         }
     }
 
     #[inline]
     pub fn text_secondary(&self, is_dark: bool) -> ColorF {
-        if is_dark {
-            ColorF::rgba(0.92, 0.92, 0.95, 0.58)
-        } else {
-            ColorF::rgba(0.11, 0.11, 0.14, 0.56)
-        }
+        let base = self.text_primary(is_dark);
+        base.multiply_alpha(crate::contract_generated::FOREGROUND_ALPHA_SECONDARY)
     }
 
-    #[inline]
-    pub fn glass_tint(&self, is_dark: bool, alpha_override: Option<f32>) -> ColorF {
-        let base = if is_dark {
-            ColorF::from_hex(0x211F26)
-        } else {
-            ColorF::WHITE
-        };
-        let a = alpha_override.unwrap_or(self.glass_tint_alpha);
-        let eff = if self.appears_active {
-            a
-        } else {
-            a * LiquidGlassTokens::INACTIVE_TINT_FACTOR
-        };
-        base.with_alpha(eff.clamp(0.0, 1.0))
-    }
-
-    /// Sets the unified SwiftUI 27 transparency / clarity slider (`0.0 = Ultra-Clear`, `1.0 = Tinted`)
-    /// and updates legacy aggregate fields from the active `role_specs` table.
+    /// Sets the unified SwiftUI 27 transparency / clarity slider (`0.0 = Ultra-Clear`, `1.0 = Tinted`).
     pub fn set_glass_clarity(&mut self, clarity: f32) {
-        let c = clarity.clamp(0.0, 1.0);
-        self.glass_clarity = c;
-        let chrome = self.resolve_role(GlassSurfaceRole::Chrome, false);
-        let sidebar = self.resolve_role(GlassSurfaceRole::Sidebar, false);
-        self.glass_blur_dp = chrome.blur_dp;
-        self.glass_tint_alpha = chrome.tint_alpha;
-        self.outer_refraction_amount_dp = chrome.refraction_amount_dp;
-        self.outer_refraction_height_dp = chrome.refraction_height_dp;
-        self.sidebar_veil_alpha = sidebar.tint_alpha;
+        self.glass_clarity = clarity.clamp(0.0, 1.0);
     }
 
     /// Resolves per-role optical parameters from the single unified `glass_clarity` knob
@@ -573,9 +522,10 @@ impl ThemeConfig {
                 r.corner_radius_dp
             ));
         }
+        let sidebar = self.resolve_role(GlassSurfaceRole::Sidebar, false);
         s.push_str(&format!(
             "// Default global clarity: {:.2} | Sidebar veil: {:.2} | Sidebar frost: {:.1} dp\n",
-            self.glass_clarity, self.sidebar_veil_alpha, self.resolve_role(GlassSurfaceRole::Sidebar, false).blur_dp
+            self.glass_clarity, sidebar.tint_alpha, sidebar.blur_dp
         ));
         s
     }
@@ -587,6 +537,8 @@ impl ThemeConfig {
             ColorMode::Dark => "dark",
             ColorMode::System => "system",
         };
+        let chrome = self.resolve_role(GlassSurfaceRole::Chrome, false);
+        let sidebar = self.resolve_role(GlassSurfaceRole::Sidebar, false);
         format!(
             "{{\n  \"colorMode\": \"{}\",\n  \"accentColorHex\": \"#{:06X}\",\n  \"followSystemAccent\": {},\n  \"glassEnabled\": {},\n  \"glassClarity\": {:.2},\n  \"reduceTransparency\": {},\n  \"glassBlurDp\": {:.2},\n  \"glassTintAlpha\": {:.3},\n  \"sidebarVeilAlpha\": {:.3},\n  \"specularAxis\": \"vertical\",\n  \"autoContrastForeground\": {}\n}}",
             mode,
@@ -595,9 +547,9 @@ impl ThemeConfig {
             self.glass_enabled,
             self.glass_clarity,
             self.reduce_transparency,
-            self.glass_blur_dp,
-            self.glass_tint_alpha,
-            self.sidebar_veil_alpha,
+            chrome.blur_dp,
+            chrome.tint_alpha,
+            sidebar.tint_alpha,
             self.auto_contrast_foreground,
         )
     }
@@ -632,33 +584,28 @@ mod tests {
     }
 
     #[test]
-    fn with_alpha_keeps_replace_semantics_and_with_opacity_is_multiplicative() {
+    fn with_alpha_replaces_and_multiply_alpha_is_multiplicative() {
         let base = ColorF::rgba(0.2, 0.4, 0.6, 0.25);
-        // Legacy setter: absolute alpha, independent of the previous alpha.
         let replaced = base.with_alpha(0.8);
         assert_eq!(replaced.a, 0.8);
         assert_eq!((replaced.r, replaced.g, replaced.b), (0.2, 0.4, 0.6));
-        // New alias: multiplicative factor over the existing 0.25 alpha.
-        let multiplied = base.with_opacity(0.5);
-        assert_eq!(multiplied, base.multiply_alpha(0.5));
+        let multiplied = base.multiply_alpha(0.5);
         assert_eq!(multiplied.a, 0.125);
         assert_ne!(multiplied.a, base.with_alpha(0.5).a);
     }
 
     #[test]
-    fn multiply_alpha_and_with_opacity_are_const_usable() {
+    fn multiply_alpha_is_const_usable() {
         const BASE: ColorF = ColorF::rgba(0.5, 0.25, 0.125, 0.5);
         const MULTIPLIED: ColorF = BASE.multiply_alpha(0.5);
-        const OPACITY: ColorF = BASE.with_opacity(0.25);
         assert_eq!(MULTIPLIED.a, 0.25);
-        assert_eq!(OPACITY.a, 0.125);
     }
 
     #[test]
     fn opaque_colors_stay_opaque_under_unit_factor() {
         let white = ColorF::WHITE.multiply_alpha(1.0);
         assert_eq!(white, ColorF::WHITE);
-        assert_eq!(ColorF::BLACK.with_opacity(1.0), ColorF::BLACK);
+        assert_eq!(ColorF::BLACK.multiply_alpha(1.0), ColorF::BLACK);
         assert_eq!(ColorF::TRANSPARENT.multiply_alpha(0.5), ColorF::TRANSPARENT);
     }
 
