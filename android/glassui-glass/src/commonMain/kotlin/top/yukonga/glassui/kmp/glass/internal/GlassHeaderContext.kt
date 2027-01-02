@@ -11,14 +11,14 @@ import androidx.compose.ui.unit.Dp
 import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.glass.GlassChromeDefaults
 import top.yukonga.glassui.kmp.material.GlassShadow
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 
 @Stable
 internal data class GlassHeaderContext(
     val backdrop: Backdrop?,
     val buttonBackdrop: Backdrop?,
-    val material: LiquidGlass,
+    val material: LiquidGlassEffect,
     val floating: Boolean,
     val alpha: Float,
     val materialProgress: State<Float>,

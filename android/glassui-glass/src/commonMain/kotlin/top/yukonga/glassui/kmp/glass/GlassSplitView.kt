@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 
@@ -181,7 +181,7 @@ fun GlassSplitView(
     layout: GlassSplitLayout = GlassSplitLayout(),
     onSidebarWidthChange: ((Dp) -> Unit)? = null,
     onInspectorWidthChange: ((Dp) -> Unit)? = null,
-    glass: LiquidGlass = LiquidGlass.Regular,
+    glass: LiquidGlassEffect = LiquidGlassEffect.Regular,
     sidebar: (@Composable ColumnScope.() -> Unit)? = null,
     inspector: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
@@ -207,7 +207,8 @@ fun GlassSplitView(
     }
     val sidebarGlass = if (glass.role == null) glass.withRole(GlassSurfaceRole.Sidebar) else glass
     val inspectorGlass = if (glass.role == null) {
-        LiquidGlass.Overlay.tint(glass.tintColor).withRole(GlassSurfaceRole.Inspector)
+        val base = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Inspector)
+        glass.tint?.let { base.tint(it) } ?: base
     } else {
         glass
     }
@@ -345,7 +346,7 @@ fun GlassInspector(
     backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     cornerRadius: Dp = 22.dp,
     style: GlassSurfaceStyle = GlassSurfaceStyle.Solid,
-    glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Inspector),
+    glass: LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Inspector),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = remember(cornerRadius) {
@@ -365,11 +366,11 @@ private fun Modifier.glassSplitPanel(
     style: GlassSurfaceStyle,
     shape: Shape,
     backdrop: Backdrop?,
-    glass: LiquidGlass,
+    glass: LiquidGlassEffect,
 ): Modifier {
     if (style == GlassSurfaceStyle.Glass) {
         return glassEffect(
-            glass = glass,
+            effect = glass,
             shape = shape,
             backdrop = backdrop,
         )

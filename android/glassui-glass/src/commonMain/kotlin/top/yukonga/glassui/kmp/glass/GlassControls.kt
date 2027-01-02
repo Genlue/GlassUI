@@ -87,7 +87,7 @@ import top.yukonga.glassui.kmp.glass.internal.appleGlassEdgeEffect
 import top.yukonga.glassui.kmp.glass.internal.liquidLensEffect
 import top.yukonga.glassui.kmp.material.BorderRole
 import top.yukonga.glassui.kmp.material.ContrastPreference
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.LocalAppearsActive

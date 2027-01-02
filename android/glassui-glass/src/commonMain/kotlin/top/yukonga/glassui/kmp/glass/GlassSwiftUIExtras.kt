@@ -82,8 +82,10 @@ import top.yukonga.glassui.kmp.blur.BlurDefaults
 import top.yukonga.glassui.kmp.blur.frostedBackdropBlur
 import top.yukonga.glassui.kmp.icon.GlassIcons
 import top.yukonga.glassui.kmp.icon.symbol.More
+import top.yukonga.glassui.kmp.icon.symbol.Refresh
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
@@ -148,7 +150,18 @@ fun GlassPullToRefreshButton(
         modifier = modifier,
         loading = refreshing,
         style = GlassButtonStyle.Tinted,
-        leadingIcon = if (!refreshing) ({ GlassSymbols.Refresh(color = accent, size = 15.dp) }) else null,
+        leadingIcon = if (!refreshing) (
+            {
+                Icon(
+                    painter = rememberSymbolPainter(GlassIcons.Symbol.Refresh),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        ) else {
+            null
+        },
     )
 }
 
@@ -217,7 +230,7 @@ fun GlassToolbarOverflowMenu(
                     modifier = Modifier
                         .size(actionSize)
                         .glassEffect(
-                            glass = LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome).interactive(),
+                            effect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Chrome).interactive(),
                             shape = CircleShape,
                             backdrop = backdrop,
                             interactionSource = interactionSource,
@@ -257,7 +270,12 @@ fun GlassToolbarOverflowMenu(
                             contentDescription = "More",
                             size = actionSize,
                         ) {
-                            GlassSymbols.More(color = ink, size = GlassIconSize.Toolbar)
+                            Icon(
+                                painter = rememberSymbolPainter(GlassIcons.Symbol.More),
+                                contentDescription = null,
+                                tint = ink,
+                                modifier = Modifier.size(GlassIconSize.Toolbar).graphicsLayer { rotationZ = 90f },
+                            )
                         }
                     }
                 }

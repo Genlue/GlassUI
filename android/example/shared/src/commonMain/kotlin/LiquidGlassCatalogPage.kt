@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import navigation.Route
+import top.yukonga.glassui.kmp.basic.Icon
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.glass.GlassAreaChart
 import top.yukonga.glassui.kmp.glass.GlassBannerSeverity
@@ -99,7 +101,6 @@ import top.yukonga.glassui.kmp.glass.GlassSparkline
 import top.yukonga.glassui.kmp.glass.GlassStatusState
 import top.yukonga.glassui.kmp.glass.GlassStepper
 import top.yukonga.glassui.kmp.glass.GlassSwipeRow
-import top.yukonga.glassui.kmp.glass.GlassSymbols
 import top.yukonga.glassui.kmp.glass.GlassTabRow
 import top.yukonga.glassui.kmp.glass.GlassTable
 import top.yukonga.glassui.kmp.glass.GlassTextEditor
@@ -113,6 +114,12 @@ import top.yukonga.glassui.kmp.glass.GlassTopBar
 import top.yukonga.glassui.kmp.glass.GlassType
 import top.yukonga.glassui.kmp.glass.GlassTreeNode
 import top.yukonga.glassui.kmp.glass.GlassTreeView
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.Add
+import top.yukonga.glassui.kmp.icon.symbol.Edit
+import top.yukonga.glassui.kmp.icon.symbol.MagicWand
+import top.yukonga.glassui.kmp.icon.symbol.More
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
 import top.yukonga.glassui.kmp.glass.GlassWheelPicker
 import top.yukonga.glassui.kmp.glass.glassAlert
 import top.yukonga.glassui.kmp.glass.glassConfirmationDialog
@@ -417,7 +424,7 @@ fun LiquidGlassCatalogPage(
                             GlassFusionContainer(
                                 modifier = Modifier.matchParentSize(),
                                 spacing = 30.dp,
-                                glass = GlassSurfaceRole.Chrome.toLiquidGlass(isDark).tint(
+                                glass = GlassSurfaceRole.Chrome.toGlassEffect().tint(
                                     if (isDark) Color(0xFF717171).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.52f),
                                 ),
                             ) {
@@ -483,7 +490,14 @@ fun LiquidGlassCatalogPage(
             item {
                 GlassGroupBox(
                     label = "分组 1",
-                    icon = { c -> GlassSymbols.Sparkles(c, size = GlassIconSize.ListRow) },
+                    icon = { c ->
+                        Icon(
+                            painter = rememberSymbolPainter(GlassIcons.Symbol.MagicWand),
+                            contentDescription = null,
+                            tint = c,
+                            modifier = Modifier.size(GlassIconSize.ListRow),
+                        )
+                    },
                 ) {
                     GlassLabeledContent("字段 1", value = "内容 1")
                     GlassDivider()
@@ -666,7 +680,12 @@ fun LiquidGlassCatalogPage(
                                 contentDescription = "更多操作",
                                 size = GlassIconSize.TouchTarget,
                             ) {
-                                GlassSymbols.More(color = ink, size = GlassIconSize.Toolbar)
+                                Icon(
+                                    painter = rememberSymbolPainter(GlassIcons.Symbol.More),
+                                    contentDescription = null,
+                                    tint = ink,
+                                    modifier = Modifier.size(GlassIconSize.Toolbar).graphicsLayer { rotationZ = 90f },
+                                )
                             }
                         },
                     )
@@ -676,7 +695,12 @@ fun LiquidGlassCatalogPage(
                     contentDescription = "打开面板 1",
                     size = GlassIconSize.TouchTarget,
                 ) {
-                    GlassSymbols.Plus(color = ink, size = GlassIconSize.Toolbar)
+                    Icon(
+                        painter = rememberSymbolPainter(GlassIcons.Symbol.Add),
+                        contentDescription = null,
+                        tint = ink,
+                        modifier = Modifier.size(GlassIconSize.Toolbar),
+                    )
                 }
             },
         )
@@ -699,7 +723,12 @@ fun LiquidGlassCatalogPage(
                     modifier = Modifier.weight(1f).height(48.dp),
                 )
                 GlassIconButton(onClick = { showSheet = true }, contentDescription = "打开面板 1", size = 48.dp) {
-                    GlassSymbols.EditSquare(color = ink, size = GlassIconSize.Toolbar)
+                    Icon(
+                        painter = rememberSymbolPainter(GlassIcons.Symbol.Edit),
+                        contentDescription = null,
+                        tint = ink,
+                        modifier = Modifier.size(GlassIconSize.Toolbar),
+                    )
                 }
             }
         }

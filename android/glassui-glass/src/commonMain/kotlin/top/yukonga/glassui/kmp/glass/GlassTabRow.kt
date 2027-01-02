@@ -89,7 +89,7 @@ import top.yukonga.glassui.kmp.material.GlassDefaults
 import top.yukonga.glassui.kmp.material.GlassShadow
 import top.yukonga.glassui.kmp.material.GlassShadows
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.drawLiquidBloomStroke
@@ -153,7 +153,7 @@ object GlassTabRowDefaults {
 
     /** `filter-sort-view2-*-glass`: 20dp mask blur with pured-thin-glass colour layers. */
     @Composable
-    fun material(): LiquidGlass = LiquidGlass.Regular.withRole(GlassSurfaceRole.TabBar)
+    fun material(): LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.TabBar)
 
     /**
      * The accented set: the selected tab carries the theme's own colour, paired with its on-primary
@@ -273,7 +273,7 @@ fun GlassTabRow(
     alpha: Float = 1f,
     surfaceAlpha: Float = 1f,
     shadow: GlassShadow? = GlassShadows.Float,
-    material: LiquidGlass? = GlassTabRowDefaults.material(),
+    material: LiquidGlassEffect? = GlassTabRowDefaults.material(),
     height: Dp = GlassTabRowDefaults.Height,
     tabGap: Dp = GlassTabRowDefaults.TabGap,
     colors: GlassTabColors = GlassTabRowDefaults.primaryColors(),
@@ -372,12 +372,12 @@ fun GlassTabRow(
                             },
                     ) {
                         if (resolvedBackdrop != null) {
-                            val glassModifier = Modifier.glass(
-                                backdrop = resolvedBackdrop,
+                            val glassModifier = Modifier.glassEffect(
+                                effect = resolvedMaterial,
                                 shape = shape,
-                                glass = resolvedMaterial,
+                                backdrop = resolvedBackdrop,
                                 alpha = alpha,
-                                enabled = showGlass,
+                                isEnabled = showGlass,
                                 shading = false,
                             )
                             Box(
@@ -494,7 +494,7 @@ fun GlassScrollableTabRow(
     alpha: Float = 1f,
     surfaceAlpha: Float = 1f,
     shadow: GlassShadow? = GlassShadows.Float,
-    material: LiquidGlass? = GlassTabRowDefaults.material(),
+    material: LiquidGlassEffect? = GlassTabRowDefaults.material(),
     height: Dp = GlassTabRowDefaults.Height,
     tabGap: Dp = GlassTabRowDefaults.TabGap,
     minTabWidth: Dp = GlassTabRowDefaults.MinTabWidth,
@@ -599,12 +599,12 @@ fun GlassScrollableTabRow(
                                 modifier = Modifier
                                     .matchParentSize()
                                     .graphicsLayer { this.alpha = if (showGlass) rampState.value else 0f }
-                                    .glass(
-                                        backdrop = resolvedBackdrop,
+                                    .glassEffect(
+                                        effect = resolvedMaterial,
                                         shape = shape,
+                                        backdrop = resolvedBackdrop,
                                         alpha = alpha,
-                                        glass = resolvedMaterial,
-                                        enabled = showGlass,
+                                        isEnabled = showGlass,
                                         shading = false,
                                     ),
                             )
@@ -707,7 +707,7 @@ object GlassSegmentedTabRowDefaults {
 
     /** `filter-sort-view-glass`: 20dp mask blur with pured-thin-glass colour layers. */
     @Composable
-    fun material(): LiquidGlass = LiquidGlass.Regular.withRole(GlassSurfaceRole.TabBar)
+    fun material(): LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.TabBar)
 
     /**
      * Fill the track wears before the material comes up. Opaque, so nothing shows through the
@@ -782,7 +782,7 @@ fun GlassSegmentedTabRow(
     alpha: Float = 1f,
     surfaceAlpha: Float = 1f,
     shadow: GlassShadow? = GlassShadows.Float,
-    material: LiquidGlass? = GlassSegmentedTabRowDefaults.material(),
+    material: LiquidGlassEffect? = GlassSegmentedTabRowDefaults.material(),
     height: Dp = GlassSegmentedTabRowDefaults.Height,
     trackColor: Color = GlassSegmentedTabRowDefaults.restingTrackColor(),
     indicatorColor: Color = GlassSegmentedTabRowDefaults.indicatorColor(),
@@ -880,12 +880,12 @@ fun GlassSegmentedTabRow(
             .glassBackgroundFill(trackShape, trackColor),
     ) {
         if (resolvedBackdrop != null) {
-            val materialSurface = Modifier.glass(
-                backdrop = resolvedBackdrop,
+            val materialSurface = Modifier.glassEffect(
+                effect = resolvedMaterial,
                 shape = trackShape,
-                glass = resolvedMaterial,
+                backdrop = resolvedBackdrop,
                 alpha = alpha,
-                enabled = showGlass,
+                isEnabled = showGlass,
                 shading = false,
             )
             Box(

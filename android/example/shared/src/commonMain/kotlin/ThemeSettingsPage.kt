@@ -51,7 +51,6 @@ import top.yukonga.glassui.kmp.glass.GlassPicker
 import top.yukonga.glassui.kmp.glass.GlassScene
 import top.yukonga.glassui.kmp.glass.GlassSectionHeader
 import top.yukonga.glassui.kmp.glass.GlassSlider
-import top.yukonga.glassui.kmp.glass.GlassSymbols
 import top.yukonga.glassui.kmp.glass.GlassToggle
 import top.yukonga.glassui.kmp.glass.GlassIconSize
 import top.yukonga.glassui.kmp.glass.GlassTopBar

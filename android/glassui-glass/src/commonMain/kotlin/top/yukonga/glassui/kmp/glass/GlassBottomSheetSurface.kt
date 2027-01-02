@@ -19,7 +19,7 @@ import top.yukonga.glassui.kmp.glass.internal.ScrimBackdrop
 import top.yukonga.glassui.kmp.layout.BottomSheetDefaults
 import top.yukonga.glassui.kmp.layout.BottomSheetSurfaceScope
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
@@ -40,7 +40,7 @@ object GlassBottomSheetDefaults {
 
     /** LiquidTab bottom-sheet material for the current theme (4 dp crisp blur). */
     @Composable
-    fun material(): LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Modal)
+    fun material(): LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Modal)
 
     /** Opaque fallback when no scene or runtime shader support is available. */
     @Composable
@@ -54,7 +54,7 @@ object GlassBottomSheetDefaults {
 
     /** Default material for bottom-sheet header buttons. */
     @Composable
-    fun buttonMaterial(): LiquidGlass = LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome)
+    fun buttonMaterial(): LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Chrome)
 }
 
 /**
@@ -72,7 +72,7 @@ object GlassBottomSheetDefaults {
 @Composable
 fun glassBottomSheetSurface(
     backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
-    material: LiquidGlass = GlassBottomSheetDefaults.material(),
+    material: LiquidGlassEffect = GlassBottomSheetDefaults.material(),
     containerColor: Color = GlassBottomSheetDefaults.containerColor(),
 ): @Composable BottomSheetSurfaceScope.() -> Modifier = {
     glassBottomSheetPanelSurface(backdrop, material, containerColor).invoke(this)
@@ -81,7 +81,7 @@ fun glassBottomSheetSurface(
 @Composable
 internal fun glassBottomSheetPanelSurface(
     backdrop: Backdrop?,
-    material: LiquidGlass = GlassBottomSheetDefaults.material(),
+    material: LiquidGlassEffect = GlassBottomSheetDefaults.material(),
     containerColor: Color = GlassBottomSheetDefaults.containerColor(),
 ): @Composable BottomSheetSurfaceScope.() -> Modifier = {
     val effectiveBackdrop = if (backdrop != null && isRuntimeShaderSupported()) {

@@ -28,13 +28,12 @@ import top.yukonga.glassui.kmp.blur.drawBackdrop
 import top.yukonga.glassui.kmp.blur.layerBackdrop
 import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.glass.internal.ScrimBackdrop
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LocalAppearsActive
 import top.yukonga.glassui.kmp.material.LocalGlassClarity
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
-import top.yukonga.glassui.kmp.material.resolveForEnvironment
 import top.yukonga.glassui.kmp.theme.LocalContentColor
 
 /**
@@ -53,7 +52,7 @@ import top.yukonga.glassui.kmp.theme.LocalContentColor
 @Composable
 fun GlassLayeredSurface(
     shape: Shape,
-    glass: LiquidGlass,
+    glass: LiquidGlassEffect,
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     scrimColor: Color = Color.Transparent,
@@ -134,7 +133,7 @@ fun GlassLayeredSurface(
                 .glassFallbackEdge(shape, isDark, highlightFactor)
         } else {
             Modifier.glassEffect(
-                glass = glass,
+                effect = glass,
                 shape = shape,
                 backdrop = parentBackdrop,
                 showShadow = false,

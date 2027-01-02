@@ -61,7 +61,7 @@ import top.yukonga.glassui.kmp.icon.GlassIcons
 import top.yukonga.glassui.kmp.icon.symbol.CheckmarkWithCircleBottom
 import top.yukonga.glassui.kmp.icon.symbol.ExpandMore1
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.LocalAppearsActive
@@ -217,7 +217,7 @@ private fun GlassMenuPanel(
     val reduced = LocalReduceTransparency.current
     val active = LocalAppearsActive.current
     val menuGlass = remember(reduced, active, isDark) {
-        LiquidGlass.Overlay.withRole(GlassSurfaceRole.ContextMenu)
+        LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.ContextMenu)
     }
     val chromeInk = glassOnChromeInk(isDark)
     val chromeSecondaryInk = glassOnChromeSecondaryInk(isDark)

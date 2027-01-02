@@ -196,7 +196,7 @@ class BackdropSamplingAlignmentTest {
                         overlayContent = {
                             GlassLayeredSurface(
                                 shape = RectangleShape,
-                                glass = top.yukonga.glassui.kmp.material.LiquidGlass.Overlay,
+                                glass = top.yukonga.glassui.kmp.material.LiquidGlassEffect.Regular.blur(top.yukonga.glassui.kmp.material.LiquidGlassTokens.OverlayBlurRadius),
                             ) {
                                 inheritedColor = LocalContentColor.current
                             }

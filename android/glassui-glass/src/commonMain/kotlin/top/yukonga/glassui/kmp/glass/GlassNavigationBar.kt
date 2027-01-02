@@ -101,6 +101,9 @@ import androidx.compose.ui.util.fastCoerceIn
 import kotlinx.coroutines.delay
 import top.yukonga.glassui.kmp.basic.BadgedBox
 import top.yukonga.glassui.kmp.basic.Icon
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.Search
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.blur.LayerBackdrop
@@ -113,7 +116,7 @@ import top.yukonga.glassui.kmp.glass.internal.liquidLensEffect
 import top.yukonga.glassui.kmp.material.GlassShadow
 import top.yukonga.glassui.kmp.material.GlassShadows
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.LocalAppearsActive
@@ -125,7 +128,6 @@ import top.yukonga.glassui.kmp.material.glassConcentricShape
 import top.yukonga.glassui.kmp.material.internal.InternalGraphicsResourceApi
 import top.yukonga.glassui.kmp.material.internal.rememberGraphicsResourceGeneration
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
-import top.yukonga.glassui.kmp.material.resolveForEnvironment
 import top.yukonga.glassui.kmp.symbol.VariableSymbol
 import top.yukonga.glassui.kmp.symbol.toImageVector
 import top.yukonga.glassui.kmp.theme.GlassTheme
@@ -248,7 +250,7 @@ object GlassNavigationBarDefaults {
 
     /** The capsule's liquid material (2 dp crisp blur, 40% tint). */
     @Composable
-    fun material(): LiquidGlass = LiquidGlass.Regular.withRole(GlassSurfaceRole.TabBar)
+    fun material(): LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.TabBar)
 
     /** Resting indicator pill fill (Windows `navigation.rs` recessed dark well / light neutral). */
     @Composable
@@ -373,7 +375,7 @@ fun GlassNavigationBar(
     visible: Boolean = true,
     shadow: GlassShadow? = GlassShadows.Float,
     height: Dp = GlassNavigationBarDefaults.Height,
-    material: LiquidGlass? = GlassNavigationBarDefaults.material(),
+    material: LiquidGlassEffect? = GlassNavigationBarDefaults.material(),
     indicatorColor: Color = GlassNavigationBarDefaults.indicatorColor(),
     indicatorPressedColor: Color = GlassNavigationBarDefaults.indicatorPressedColor(),
     selectedColor: Color = GlassTheme.colorScheme.primary,
@@ -992,7 +994,7 @@ private fun GlassNavigationSearchCapsule(
     height: Dp,
     shape: LiquidSquircleShape,
     backdrop: Backdrop?,
-    material: LiquidGlass,
+    material: LiquidGlassEffect,
     shadow: GlassShadow?,
     alpha: Float,
     contentColor: Color,
@@ -1031,7 +1033,7 @@ private fun GlassNavigationSearchCapsule(
             modifier = Modifier
                 .matchParentSize()
                 .glassEffect(
-                    glass = material.interactive(),
+                    effect = material.interactive(),
                     shape = shape,
                     backdrop = backdrop,
                     showShadow = false,
@@ -1044,9 +1046,11 @@ private fun GlassNavigationSearchCapsule(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            GlassSymbols.Search(
-                color = contentColor,
-                size = GlassNavigationBarDefaults.SearchIconSize,
+            Icon(
+                painter = rememberSymbolPainter(GlassIcons.Symbol.Search),
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(GlassNavigationBarDefaults.SearchIconSize),
             )
             Text(
                 text = label,

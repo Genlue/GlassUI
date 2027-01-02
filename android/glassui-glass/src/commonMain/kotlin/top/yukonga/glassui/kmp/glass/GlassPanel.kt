@@ -18,13 +18,12 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.material.GlassShadow
 import top.yukonga.glassui.kmp.material.GlassShadows
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LocalAppearsActive
 import top.yukonga.glassui.kmp.material.LocalGlassClarity
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
-import top.yukonga.glassui.kmp.material.resolveForEnvironment
 import top.yukonga.glassui.kmp.theme.GlassTheme
 
 /**
@@ -33,7 +32,7 @@ import top.yukonga.glassui.kmp.theme.GlassTheme
  */
 fun Modifier.glassPanel(
     shape: Shape,
-    glass: LiquidGlass = LiquidGlass.Regular,
+    glass: LiquidGlassEffect = LiquidGlassEffect.Regular,
     alpha: Float = 1f,
     shadow: GlassShadow? = GlassShadows.Regular,
     shading: Boolean = true,
@@ -62,7 +61,7 @@ fun Modifier.glassPanel(
 fun Modifier.glassPanel(
     backdrop: Backdrop?,
     shape: Shape,
-    glass: LiquidGlass = LiquidGlass.Regular,
+    glass: LiquidGlassEffect = LiquidGlassEffect.Regular,
     alpha: Float = 1f,
     shadow: GlassShadow? = GlassShadows.Regular,
     shading: Boolean = true,
@@ -104,10 +103,10 @@ fun Modifier.glassPanel(
     } else {
         this
             .glassShadow(shape, shadow, alpha)
-            .glass(
-                backdrop = backdrop,
+            .glassEffect(
+                effect = glass,
                 shape = shape,
-                glass = glass,
+                backdrop = backdrop,
                 alpha = alpha,
                 shading = shading,
                 minBlurRadius = minBlurRadius,

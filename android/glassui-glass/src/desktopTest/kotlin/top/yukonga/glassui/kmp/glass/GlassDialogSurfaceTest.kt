@@ -47,7 +47,7 @@ import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.glass.internal.ScrimBackdrop
 import top.yukonga.glassui.kmp.layout.DialogSurfaceScope
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.overlay.OverlayDialog
 import top.yukonga.glassui.kmp.theme.GlassTheme
@@ -82,7 +82,7 @@ class GlassDialogSurfaceTest {
                         .glassPanel(
                             backdrop = dimmedBackdrop,
                             shape = LiquidSquircleShape(28.dp),
-                            glass = LiquidGlass(blurRadius = 60.dp, tintColor = Color.Transparent, refractionHeight = 0.dp, refractionAmount = 0.dp),
+                            glass = LiquidGlassEffect(blurRadius = 60.dp, tint = Color.Transparent, refractionHeight = 0.dp, refractionAmount = 0.dp),
                             shadow = null,
                             shading = false,
                         ),
@@ -205,7 +205,7 @@ class GlassDialogSurfaceTest {
                 val backdrop = rememberLayerBackdrop()
                 val surface = glassDialogSurface(
                     backdrop = backdrop,
-                    material = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Modal),
+                    material = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Modal),
                 )
                 // Match GlassPage: record a nested scaffold while its dialog uses the outer host.
                 Scaffold(
@@ -266,7 +266,7 @@ class GlassDialogSurfaceTest {
                 )
                 val surface = glassDialogSurface(
                     backdrop = backdrop,
-                    material = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Modal),
+                    material = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Modal),
                 )
                 OverlayDialog(
                     show = show.value,

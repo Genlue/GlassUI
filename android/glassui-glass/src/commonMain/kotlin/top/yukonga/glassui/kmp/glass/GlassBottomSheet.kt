@@ -50,7 +50,7 @@ import top.yukonga.glassui.kmp.layout.SheetMotion
 import top.yukonga.glassui.kmp.material.GlassDefaults
 import top.yukonga.glassui.kmp.material.GlassShadows
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.theme.GlassTheme
@@ -117,7 +117,7 @@ fun GlassBottomSheet(
     outsideMargin: DpSize = BottomSheetDefaults.outsideMargin,
     insideMargin: DpSize = GlassBottomSheetDefaults.InsideMargin,
     dragHandleColor: Color = BottomSheetDefaults.dragHandleColor(),
-    material: LiquidGlass = GlassBottomSheetDefaults.material(),
+    material: LiquidGlassEffect = GlassBottomSheetDefaults.material(),
     containerColor: Color = if (backdrop != null && isRuntimeShaderSupported()) {
         GlassTheme.colorScheme.background
     } else {

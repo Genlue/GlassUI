@@ -47,9 +47,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.node.Ref
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.glassui.kmp.basic.Icon
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.glass.GlassDivider
 import top.yukonga.glassui.kmp.glass.GlassFormSection
@@ -68,7 +68,6 @@ import top.yukonga.glassui.kmp.glass.GlassSearchOverlay
 import top.yukonga.glassui.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.glassui.kmp.glass.GlassSectionHeader
 import top.yukonga.glassui.kmp.glass.GlassSlider
-import top.yukonga.glassui.kmp.glass.GlassSymbols
 import top.yukonga.glassui.kmp.glass.GlassIconSize
 import top.yukonga.glassui.kmp.glass.GlassTopBar
 import top.yukonga.glassui.kmp.glass.GlassType
@@ -82,7 +81,9 @@ import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.symbol.Symbol
 import top.yukonga.glassui.kmp.symbol.SymbolWeights
 import top.yukonga.glassui.kmp.symbol.VariableSymbol
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
 import top.yukonga.glassui.kmp.symbol.toImageVector
+import utils.textClipEntry
 import top.yukonga.glassui.kmp.theme.GlassTheme
 import utils.AllVariableSymbols
 import utils.LocalAppPageInsets
@@ -166,12 +167,11 @@ fun IconsPage(padding: PaddingValues) {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 72 }
     }
 
-    @Suppress("DEPRECATION")
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val hapticFeedback = LocalHapticFeedback.current
     val copyIconName: (String) -> Unit = { name ->
         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-        clipboardManager.setText(AnnotatedString(name))
+        scope.launch { clipboard.setClipEntry(textClipEntry(name)) }
         toastMessage = "已复制 \"$name\""
     }
 
@@ -397,7 +397,12 @@ fun IconsPage(padding: PaddingValues) {
                         contentDescription = "搜索图标",
                         size = GlassIconSize.TouchTarget,
                     ) {
-                        GlassSymbols.Search(color = ink, size = GlassIconSize.Toolbar)
+                        Icon(
+                            painter = rememberSymbolPainter(GlassIcons.Symbol.Search),
+                            contentDescription = null,
+                            tint = ink,
+                            modifier = Modifier.size(GlassIconSize.Toolbar),
+                        )
                     }
                 },
             )

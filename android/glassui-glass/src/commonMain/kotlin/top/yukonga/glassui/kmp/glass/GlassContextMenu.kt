@@ -65,7 +65,7 @@ import top.yukonga.glassui.kmp.basic.Icon
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
@@ -113,7 +113,7 @@ fun GlassContextMenu(
     minWidth: Dp = 196.dp,
     maxWidth: Dp = 280.dp,
     cornerRadius: Dp = GlassSurfaceRole.ContextMenu.cornerRadiusDp.dp,
-    glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.ContextMenu),
+    glass: LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.ContextMenu),
     anchorBoundsInWindow: Rect? = null,
     preferredEdge: GlassAnchorEdge = GlassAnchorEdge.Bottom,
 ) {
@@ -324,7 +324,7 @@ private fun AnimatedContextMenuPanel(
     minWidth: Dp,
     maxWidth: Dp,
     cornerRadius: Dp,
-    glass: LiquidGlass,
+    glass: LiquidGlassEffect,
     transformOrigin: TransformOrigin = TransformOrigin.Center,
 ) {
     val visibleState = LocalGlassOverlayVisibleState.current ?: remember { MutableTransitionState(false) }.also {
@@ -363,7 +363,7 @@ private fun ContextMenuSurface(
     minWidth: Dp,
     maxWidth: Dp,
     cornerRadius: Dp,
-    glass: LiquidGlass,
+    glass: LiquidGlassEffect,
 ) {
     val isDark = isGlassDarkTheme()
     val shape = remember(cornerRadius) {

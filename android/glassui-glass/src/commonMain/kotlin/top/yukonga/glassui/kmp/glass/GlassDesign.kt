@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -30,11 +31,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.glassui.kmp.basic.Icon
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.ChevronBackward
 import top.yukonga.glassui.kmp.material.DesignContract
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
 
 /**
  * Material treatment for a surface that sits inside the page content flow.
@@ -430,12 +435,15 @@ fun GlassTopBarBackButton(
         contentDescription = contentDescription,
         size = GlassIconSize.TouchTarget,
     ) {
-        GlassSymbols.ChevronLeft(
-            color = tint,
-            modifier = Modifier.graphicsLayer {
-                if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) scaleX = -1f
-            },
-            size = GlassIconSize.Toolbar,
+        Icon(
+            painter = rememberSymbolPainter(GlassIcons.Symbol.ChevronBackward),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier
+                .size(GlassIconSize.Toolbar)
+                .graphicsLayer {
+                    if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) scaleX = -1f
+                },
         )
     }
 }

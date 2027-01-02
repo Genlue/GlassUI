@@ -58,7 +58,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.glassui.kmp.basic.Icon
 import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.Close1
+import top.yukonga.glassui.kmp.icon.symbol.Mic
+import top.yukonga.glassui.kmp.icon.symbol.Search
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
 import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
@@ -90,7 +96,7 @@ fun GlassSearchField(
     val ink = LiquidGlassTokens.primaryInk(isDark)
     val muted = LiquidGlassTokens.secondaryInk(isDark)
     val surfaceMod = if (floatingGlass) {
-        Modifier.glassEffect(GlassSurfaceRole.InputGlass.toLiquidGlass(isDark), CircleShape, backdrop)
+        Modifier.glassEffect(GlassSurfaceRole.InputGlass.toGlassEffect(), CircleShape, backdrop)
     } else {
         Modifier.clip(CircleShape).background(LiquidGlassTokens.textFieldBackground(isDark, focused))
     }
@@ -104,7 +110,12 @@ fun GlassSearchField(
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GlassSymbols.Search(color = if (focused) accentColor else muted, size = 16.dp)
+        Icon(
+            painter = rememberSymbolPainter(GlassIcons.Symbol.Search),
+            contentDescription = null,
+            tint = if (focused) accentColor else muted,
+            modifier = Modifier.size(16.dp),
+        )
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (state.text.isEmpty()) {
@@ -141,7 +152,12 @@ fun GlassSearchField(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                GlassSymbols.Close(color = ink, size = 9.dp)
+                Icon(
+                    painter = rememberSymbolPainter(GlassIcons.Symbol.Close1),
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(9.dp),
+                )
             }
         }
         if (showMicButton && state.text.isEmpty()) {
@@ -158,7 +174,12 @@ fun GlassSearchField(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                GlassSymbols.Mic(color = muted, size = 16.dp)
+                Icon(
+                    painter = rememberSymbolPainter(GlassIcons.Symbol.Mic),
+                    contentDescription = null,
+                    tint = muted,
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }

@@ -78,9 +78,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.glassui.kmp.basic.Icon
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.blur.Backdrop
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.ArrowDown
+import top.yukonga.glassui.kmp.icon.symbol.More
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.theme.GlassTheme
@@ -490,7 +495,12 @@ fun GlassReorderList(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlassSymbols.DragHandle(color = ink.copy(alpha = 0.42f))
+                    Icon(
+                        painter = rememberSymbolPainter(GlassIcons.Symbol.More),
+                        contentDescription = null,
+                        tint = ink.copy(alpha = 0.42f),
+                        modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = 90f },
+                    )
                     Spacer(Modifier.width(10.dp))
                     Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = ink)
                 }
@@ -507,8 +517,11 @@ fun GlassReorderList(
                             ) { onMove(idx, idx - 1) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        GlassSymbols.ArrowUp(
-                            color = if (idx > 0) GlassTheme.colorScheme.primary else ink.copy(alpha = 0.22f),
+                        Icon(
+                            painter = rememberSymbolPainter(GlassIcons.Symbol.ArrowDown),
+                            contentDescription = null,
+                            tint = if (idx > 0) GlassTheme.colorScheme.primary else ink.copy(alpha = 0.22f),
+                            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = 180f },
                         )
                     }
                     Box(
@@ -523,8 +536,11 @@ fun GlassReorderList(
                             ) { onMove(idx, idx + 1) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        GlassSymbols.ArrowDown(
-                            color = if (idx < items.lastIndex) GlassTheme.colorScheme.primary else ink.copy(alpha = 0.22f),
+                        Icon(
+                            painter = rememberSymbolPainter(GlassIcons.Symbol.ArrowDown),
+                            contentDescription = null,
+                            tint = if (idx < items.lastIndex) GlassTheme.colorScheme.primary else ink.copy(alpha = 0.22f),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }

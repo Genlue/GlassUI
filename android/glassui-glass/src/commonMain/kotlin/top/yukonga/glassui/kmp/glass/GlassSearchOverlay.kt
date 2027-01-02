@@ -93,7 +93,7 @@ import top.yukonga.glassui.kmp.material.GlassDefaults
 import top.yukonga.glassui.kmp.material.GlassShadow
 import top.yukonga.glassui.kmp.material.GlassShadows
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.symbol.toImageVector
@@ -132,7 +132,7 @@ object GlassSearchOverlayDefaults {
     val ProgressiveBlurOverhang = 24.dp
 
     @Composable
-    fun material(): LiquidGlass = LiquidGlass.Regular.withRole(GlassSurfaceRole.InputGlass)
+    fun material(): LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.InputGlass)
 
     @Composable
     @ReadOnlyComposable
@@ -158,7 +158,7 @@ fun GlassSearchOverlay(
     topInsets: WindowInsets = WindowInsets.statusBars,
     searchTopPadding: () -> Dp = { 0.dp },
     blurEnabled: Boolean = true,
-    material: LiquidGlass = GlassSearchOverlayDefaults.material(),
+    material: LiquidGlassEffect = GlassSearchOverlayDefaults.material(),
     shadow: GlassShadow? = GlassSearchOverlayDefaults.shadow(),
     searchIcon: ImageVector = DefaultGlassSearchIcon,
     closeIcon: ImageVector = DefaultGlassCloseIcon,
@@ -205,7 +205,7 @@ fun GlassSearchOverlay(
     topInsets: WindowInsets = WindowInsets.statusBars,
     searchTopPadding: () -> Dp = { 0.dp },
     blurEnabled: Boolean = true,
-    material: LiquidGlass = GlassSearchOverlayDefaults.material(),
+    material: LiquidGlassEffect = GlassSearchOverlayDefaults.material(),
     shadow: GlassShadow? = GlassSearchOverlayDefaults.shadow(),
     searchIcon: ImageVector = DefaultGlassSearchIcon,
     closeIcon: ImageVector = DefaultGlassCloseIcon,
@@ -375,10 +375,10 @@ fun GlassSearchOverlay(
             val glassPillModifier = if (contentBackdrop != null) {
                 Modifier
                     .glassShadow(pillShape, shadow, 1f)
-                    .glass(
-                        backdrop = contentBackdrop,
+                    .glassEffect(
+                        effect = material,
                         shape = pillShape,
-                        glass = material,
+                        backdrop = contentBackdrop,
                         shading = false,
                     )
             } else {
@@ -518,7 +518,7 @@ private fun ScrollSearchPillBackground(
     backdrop: Backdrop,
     shape: LiquidSquircleShape,
     fill: Color,
-    material: LiquidGlass,
+    material: LiquidGlassEffect,
     shadow: GlassShadow?,
     progress: () -> Float,
     modifier: Modifier = Modifier,
@@ -535,10 +535,10 @@ private fun ScrollSearchPillBackground(
                 modifier = Modifier
                     .matchParentSize()
                     .graphicsLayer { alpha = currentProgress() }
-                    .glass(
-                        backdrop = backdrop,
+                    .glassEffect(
+                        effect = material,
                         shape = shape,
-                        glass = material,
+                        backdrop = backdrop,
                         shading = false,
                     ),
             )

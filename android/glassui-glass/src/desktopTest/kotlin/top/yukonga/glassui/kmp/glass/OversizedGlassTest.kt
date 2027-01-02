@@ -34,7 +34,7 @@ import top.yukonga.glassui.kmp.blur.layerBackdrop
 import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.blur.runtimeShaderEffect
 import top.yukonga.glassui.kmp.material.DefaultGlassClarity
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import kotlin.math.abs
 import kotlin.test.Test
@@ -55,10 +55,10 @@ class OversizedGlassTest {
                     },
                 )
                 Box(
-                    Modifier.matchParentSize().glass(
-                        backdrop,
-                        LiquidSquircleShape(0.dp),
-                        glass = LiquidGlass(blurRadius = 0.dp, tintColor = Color.Transparent, refractionHeight = 0.dp, refractionAmount = 0.dp),
+                    Modifier.matchParentSize().glassEffect(
+                        backdrop = backdrop,
+                        shape = LiquidSquircleShape(0.dp),
+                        effect = LiquidGlassEffect(blurRadius = 0.dp, tint = Color.Transparent, refractionHeight = 0.dp, refractionAmount = 0.dp),
                     ),
                 )
             }
@@ -132,7 +132,11 @@ class OversizedGlassTest {
             Box(Modifier.size(100.dp, 180.dp).background(Color.White).verticalScroll(scroll)) {
                 Box(
                     Modifier.size(100.dp, 4350.dp)
-                        .glass(rememberLayerBackdrop(), LiquidSquircleShape(16.dp), shading = false)
+                        .glassEffect(
+                            backdrop = rememberLayerBackdrop(),
+                            shape = LiquidSquircleShape(16.dp),
+                            shading = false,
+                        )
                         .background(Color.Red),
                 )
             }

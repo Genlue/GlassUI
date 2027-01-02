@@ -74,13 +74,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.glassui.kmp.basic.Icon
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.glass.internal.ScrimBackdrop
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.Close1
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
 import top.yukonga.glassui.kmp.theme.GlassTheme
 import top.yukonga.glassui.kmp.utils.GlassIndication
 import kotlin.math.roundToInt
@@ -150,7 +154,7 @@ fun GlassPopover(
             GlassLayeredSurface(
                 backdrop = backdrop,
                 shape = shape,
-                glass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Popover),
+                glass = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Popover),
                 modifier = modifier.widthIn(max = 300.dp),
                 contentModifier = Modifier
                     .clickable(
@@ -314,7 +318,7 @@ fun GlassSheet(
             GlassLayeredSurface(
                 backdrop = backdrop,
                 shape = shape,
-                glass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Modal),
+                glass = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Modal),
                 scrimColor = scrimColor,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -502,7 +506,7 @@ fun GlassAlert(
             GlassLayeredSurface(
                 backdrop = backdrop,
                 shape = shape,
-                glass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Modal),
+                glass = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Modal),
                 scrimColor = scrimColor,
                 modifier = Modifier
                     .widthIn(min = 276.dp, max = 330.dp)
@@ -664,7 +668,7 @@ fun GlassConfirmationDialog(
                 GlassLayeredSurface(
                     backdrop = backdrop,
                     shape = shape,
-                    glass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Modal),
+                    glass = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Modal),
                     scrimColor = scrimColor,
                     modifier = Modifier.fillMaxWidth(),
                     contentModifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -858,7 +862,12 @@ fun GlassFullScreenCover(
             ) {
                 Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = ink)
                 GlassIconButton(onClick = onDismissRequest, backdrop = backdrop, contentDescription = "Close") {
-                    GlassSymbols.Close(color = ink, size = 15.dp)
+                    Icon(
+                        painter = rememberSymbolPainter(GlassIcons.Symbol.Close1),
+                        contentDescription = null,
+                        tint = ink,
+                        modifier = Modifier.size(15.dp),
+                    )
                 }
             }
             GlassDivider()

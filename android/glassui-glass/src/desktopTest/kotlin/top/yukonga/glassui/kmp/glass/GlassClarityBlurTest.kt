@@ -24,7 +24,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.blur.layerBackdrop
 import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.theme.GlassTheme
 import top.yukonga.glassui.kmp.theme.lightColorScheme
 import kotlin.math.abs
@@ -60,7 +60,7 @@ class GlassClarityBlurTest {
                                     .padding(start = 60.dp, top = 50.dp)
                                     .size(160.dp, 40.dp)
                                     .glassEffect(
-                                        glass = LiquidGlass(
+                                        effect = LiquidGlassEffect(
                                             blurRadius = 8.dp,
                                             saturation = 1f,
                                             refractionHeight = 0.dp,

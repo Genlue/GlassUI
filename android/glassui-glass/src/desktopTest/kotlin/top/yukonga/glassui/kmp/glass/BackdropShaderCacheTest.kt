@@ -21,7 +21,7 @@ import top.yukonga.glassui.kmp.blur.drawBackdrop
 import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.material.DefaultRuntimeShaderCache
 import top.yukonga.glassui.kmp.material.GlassDefaults
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.LocalRuntimeShaderCache
 import top.yukonga.glassui.kmp.material.RuntimeShader
@@ -70,16 +70,16 @@ class BackdropShaderCacheTest {
         val firstCache = RecordingShaderCache()
         val replacement = RecordingShaderCache()
         val cache = mutableStateOf<RuntimeShaderCache>(firstCache)
-        val material = LiquidGlass(blurRadius = 0.dp, tintColor = Color.Red)
+        val material = LiquidGlassEffect(blurRadius = 0.dp, tint = Color.Red)
 
         setContent {
             val backdrop = rememberLayerBackdrop()
             CompositionLocalProvider(LocalRuntimeShaderCache provides cache.value) {
                 Box(
-                    Modifier.size(96.dp).glass(
+                    Modifier.size(96.dp).glassEffect(
                         backdrop = backdrop,
                         shape = LiquidSquircleShape(16.dp),
-                        glass = material,
+                        effect = material,
                         alpha = 1f,
                     ),
                 )

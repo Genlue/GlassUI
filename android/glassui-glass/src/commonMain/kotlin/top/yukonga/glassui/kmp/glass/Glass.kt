@@ -3,22 +3,23 @@
 
 package top.yukonga.glassui.kmp.glass
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceAtLeast
@@ -33,21 +34,17 @@ import top.yukonga.glassui.kmp.glass.internal.liquidLensEffect
 import top.yukonga.glassui.kmp.material.GlassDefaults
 import top.yukonga.glassui.kmp.material.GlassShadow
 import top.yukonga.glassui.kmp.material.GlassShadows
-import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
-import top.yukonga.glassui.kmp.material.LiquidGlassVariant
 import top.yukonga.glassui.kmp.material.LocalAppearsActive
 import top.yukonga.glassui.kmp.material.LocalColorEnvironment
 import top.yukonga.glassui.kmp.material.LocalGlassClarity
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
 import top.yukonga.glassui.kmp.material.StandardMaterial
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
-import top.yukonga.glassui.kmp.material.resolveForEnvironment
-import top.yukonga.glassui.kmp.theme.GlassTheme
 
 /**
- * Charter 10.1.A standard backdrop material modifier — strictly separated from [LiquidGlass]
+ * Charter 10.1.A standard backdrop material modifier — strictly separated from [LiquidGlassEffect]
  * refraction and specular edge optics. Resolves blur/tint/saturation through
  * [StandardMaterial.resolve] and automatically collapses to an opaque surface under
  * `TransparencyPreference.Reduced`.
@@ -87,147 +84,186 @@ fun Modifier.standardMaterial(
 }
 
 /**
- * Charter 10.1.B bridge: applies a configurable [LiquidGlassEffect] (`Regular` / `Clear` /
- * `Identity` + `.interactive()` / `.tint()`) directly through the live AppleGlass pipeline.
- */
-fun Modifier.liquidGlassEffect(
-    effect: LiquidGlassEffect,
-    shape: Shape,
-    backdrop: Backdrop? = null,
-    alpha: Float = 1f,
-): Modifier {
-    if (effect.variant == LiquidGlassVariant.Identity) {
-        return this
-    }
-    val base = when (effect.variant) {
-        LiquidGlassVariant.Regular -> LiquidGlass.Regular
-        LiquidGlassVariant.Clear -> LiquidGlass.Clear
-        LiquidGlassVariant.Identity -> LiquidGlass.Identity
-    }
-    val configured = base
-        .let { if (effect.interactive) it.interactive() else it }
-        .let { if (effect.tint != null) it.tint(effect.tint!!) else it }
-    return this.glass(
-        backdrop = backdrop,
-        shape = shape,
-        glass = configured,
-        alpha = alpha,
-    )
-}
-
-/**
- * AppleGlass optical surface over [backdrop] using one [LiquidGlass] descriptor.
+ * Single unified Liquid Glass modifier (replaces the old `Modifier.glass`, `Modifier.glassEffect`,
+ * and `Modifier.liquidGlassEffect` triple path).
  *
- * Pipeline (single AppleGlass-17 path for every glass surface): vibrancy blur → SDF lens
- * refraction → AppleGlass-17 face (`agGlassFaceToneTinted`, role tint folded into the veil) +
- * highlight/side-darkening edge. Reads [LocalGlassClarity], [LocalReduceTransparency] and
- * [LocalAppearsActive] once via [resolveForEnvironment].
+ * Pipeline: vibrancy blur → SDF lens refraction → AppleGlass-17 face (`agGlassFaceToneTinted`,
+ * role tint folded into the veil) + highlight/side-darkening edge.
+ * Automatically inherits the enclosing [GlassEffectContainer] or [GlassScene] backdrop, and
+ * responds to [LocalAppearsActive], [LocalGlassClarity], and [LocalReduceTransparency].
  */
-fun Modifier.glass(
+fun Modifier.glassEffect(
+    effect: LiquidGlassEffect = LiquidGlassEffect.Regular,
+    shape: Shape = CircleShape,
     backdrop: Backdrop? = null,
-    shape: Shape,
-    glass: LiquidGlass = LiquidGlass.Regular,
+    isEnabled: Boolean = true,
+    showShadow: Boolean = false,
     alpha: Float = 1f,
     contentBlendMode: BlendMode = BlendMode.SrcOver,
-    enabled: Boolean = true,
     shading: Boolean = true,
     minBlurRadius: Dp = 0.dp,
+    interactionSource: MutableInteractionSource? = null,
+    applyPressScale: Boolean = interactionSource != null,
 ): Modifier = composed {
-    if (!enabled || glass.isIdentity) return@composed this
+    if (!isEnabled || effect.isIdentity) return@composed this
+
     val resolvedBackdrop = backdrop ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current
+    val isDark = isGlassDarkTheme()
+    val appearsActive = LocalAppearsActive.current
     val clarity = LocalGlassClarity.current
     val reduceTransparency = LocalReduceTransparency.current
-    val appearsActive = LocalAppearsActive.current
-    val isDark = isGlassDarkTheme()
-    val resolved = remember(glass, clarity, reduceTransparency, appearsActive, isDark) {
-        glass.resolveForEnvironment(isDark, clarity, appearsActive, reduceTransparency)
+    val resolved = remember(effect, isDark, clarity, appearsActive, reduceTransparency) {
+        effect.resolveForEnvironment(isDark, clarity, appearsActive, reduceTransparency)
     }
+    val clampedAlpha = alpha.fastCoerceIn(0f, 1f)
     // Bare ad-hoc glass keeps the canonical AppleGlass-17 default face (tint.a == 0);
     // role-backed or explicitly tinted glass folds its tint into the same AppleGlass face.
-    val faceTint = if (glass.role != null || glass.tintColor != Color.Unspecified) {
-        resolved.tintColor.copy(alpha = (resolved.tintColor.alpha * alpha).fastCoerceIn(0f, 1f))
+    val faceTint = if (effect.role != null || (effect.tint != null && effect.tint != Color.Unspecified)) {
+        resolved.tintColor.copy(alpha = (resolved.tintColor.alpha * clampedAlpha).fastCoerceIn(0f, 1f))
     } else {
         Color.Transparent
     }
-    if (resolvedBackdrop == null || resolved.isSolidFallback || !isRuntimeShaderSupported()) {
-        val fill = if (resolved.tintColor != Color.Unspecified) {
-            resolved.tintColor
-        } else if (isDark) {
-            Color(0xFF2C2C2E)
-        } else {
-            Color(0xFFE5E5EA)
+    val highlightAlpha = resolved.highlightFactor * clampedAlpha
+
+    val hasPressTracking = effect.interactive && interactionSource != null
+    val fallbackPressSource = remember { MutableInteractionSource() }
+    val pressSource = interactionSource ?: fallbackPressSource
+    val pressProgressState = rememberGlassPressProgress(
+        interactionSource = pressSource,
+        enabled = hasPressTracking,
+    )
+    val lensTracksPress = hasPressTracking && resolved.chromaticAberration > 0f
+    val lensScale = if (lensTracksPress) pressProgressState.value else 1f
+    val scalesOnPress = hasPressTracking && applyPressScale
+
+    val shadowMod = if (showShadow && !reduceTransparency) {
+        Modifier.dropShadow(
+            shape = shape,
+            shadow = Shadow(
+                radius = LiquidGlassTokens.ShadowBlurRadius,
+                color = Color.Black,
+                alpha = LiquidGlassTokens.shadowAlpha(isDark) * highlightAlpha,
+            ),
+        )
+    } else {
+        Modifier
+    }
+
+    val pressScaleMod = if (scalesOnPress) {
+        Modifier.graphicsLayer {
+            val s = 1f + GlassMotion.PRESS_SCALE_DEPTH * pressProgressState.value
+            scaleX = s
+            scaleY = s
         }
-        val effectiveFill = if (resolved.isSolidFallback) fill.copy(alpha = 1f) else fill.copy(alpha = (fill.alpha * alpha).fastCoerceIn(0f, 1f))
-        this
-            .glassBackgroundFill(shape, effectiveFill)
+    } else {
+        Modifier
+    }
+
+    val surfaceMod = if (resolved.isSolidFallback) {
+        Modifier
+            .glassBackgroundFill(shape, LiquidGlassTokens.solidFallback(isDark).copy(alpha = clampedAlpha))
+            .then(pressScaleMod)
+    } else if (resolvedBackdrop != null && isRuntimeShaderSupported()) {
+        val pipeline = LiquidGlassPipeline(
+            shape = shape,
+            effectiveBlurDp = maxOf(resolved.blurRadius, minBlurRadius),
+            saturation = resolved.saturation,
+            refractionHeight = if (shading) resolved.refractionHeight else 0.dp,
+            refractionAmount = if (shading) resolved.refractionAmount else 0.dp,
+            depthEffect = resolved.depthEffect,
+            chromaticAberration = resolved.chromaticAberration,
+            strokeEnabled = resolved.strokeEnabled,
+            isDark = isDark,
+            edgeAlpha = highlightAlpha,
+            clarity = clarity,
+            faceTint = faceTint,
+            lensScale = lensScale,
+        )
+        Modifier
+            .then(pressScaleMod)
+            .drawBackdrop(
+                backdrop = resolvedBackdrop,
+                pipeline = pipeline,
+                contentBlendMode = contentBlendMode,
+                enabled = isEnabled,
+            )
             .then(
-                if (resolved.strokeEnabled) {
-                    Modifier.glassFallbackEdge(shape, isDark, resolved.highlightFactor * alpha.fastCoerceIn(0f, 1f))
+                if (hasPressTracking) {
+                    Modifier.drawWithCache {
+                        val outline = shape.createOutline(size, layoutDirection, this)
+                        onDrawWithContent {
+                            drawContent()
+                            val p = pressProgressState.value
+                            if (p > 0.001f) {
+                                drawOutline(outline, Color.White.copy(alpha = 0.06f * p))
+                            }
+                        }
+                    }
                 } else {
                     Modifier
                 },
             )
     } else {
-        this.drawBackdrop(
-            backdrop = resolvedBackdrop,
-            pipeline = LiquidGlassPipeline(
-                shape = shape,
-                glass = glass,
-                alpha = alpha,
-                shading = shading,
-                clarity = clarity,
-                reduceTransparency = reduceTransparency,
-                appearsActive = appearsActive,
-                isDark = isDark,
-                faceTint = faceTint,
-                minBlurRadius = minBlurRadius,
-            ),
-            contentBlendMode = contentBlendMode,
-            enabled = enabled,
-        )
+        val fallbackFill = if (resolved.tintColor != Color.Unspecified) {
+            resolved.tintColor.copy(alpha = (resolved.tintColor.alpha * clampedAlpha).fastCoerceIn(0f, 1f))
+        } else {
+            LiquidGlassTokens.solidFallback(isDark).copy(alpha = (0.90f * clampedAlpha).fastCoerceIn(0f, 1f))
+        }
+        Modifier
+            .glassBackgroundFill(shape, fallbackFill)
+            .then(
+                if (resolved.strokeEnabled) {
+                    Modifier.glassFallbackEdge(shape, isDark, highlightAlpha)
+                } else {
+                    Modifier
+                },
+            )
+            .then(pressScaleMod)
     }
+
+    this
+        .then(shadowMod)
+        .then(surfaceMod)
 }
 
-/** Value-equal AppleGlass backdrop pipeline shared by the panel wrapper. */
+/** Single value-equal AppleGlass backdrop pipeline shared by every Liquid Glass surface. */
 @Immutable
-private class LiquidGlassPipeline(
+private data class LiquidGlassPipeline(
     override val shape: Shape,
-    private val glass: LiquidGlass,
-    private val alpha: Float,
-    private val shading: Boolean,
-    private val clarity: Float,
-    private val reduceTransparency: Boolean,
-    private val appearsActive: Boolean,
+    private val effectiveBlurDp: Dp,
+    private val saturation: Float,
+    private val refractionHeight: Dp,
+    private val refractionAmount: Dp,
+    private val depthEffect: Boolean,
+    private val chromaticAberration: Float,
+    private val strokeEnabled: Boolean,
     private val isDark: Boolean,
+    private val edgeAlpha: Float,
+    private val clarity: Float,
     private val faceTint: Color,
-    private val minBlurRadius: Dp = 0.dp,
+    private val lensScale: Float,
 ) : BackdropPipeline {
-
     override fun configureEffects(scope: BackdropEffectScope) {
-        val resolved = glass.resolveForEnvironment(isDark, clarity, appearsActive, reduceTransparency)
         with(scope) {
-            val effectiveBlurDp = if (resolved.isSolidFallback) {
-                0.dp
-            } else {
-                maxOf(resolved.blurRadius, minBlurRadius)
-            }
             val blurPx = effectiveBlurDp.value * density
-            if (blurPx > 0f || resolved.saturation != 1f) {
-                liquidVibrancyBlur(radiusPx = blurPx, saturation = resolved.saturation)
+            if (blurPx > 0f || saturation != 1f) {
+                liquidVibrancyBlur(radiusPx = blurPx, saturation = saturation)
             }
-            if (shading) {
+            val rH = refractionHeight.toPx() * lensScale
+            val rA = refractionAmount.toPx() * lensScale
+            if (rH > 0f && rA > 0f) {
                 liquidLensEffect(
-                    refractionHeightPx = resolved.refractionHeight.toPx(),
-                    refractionAmountPx = resolved.refractionAmount.toPx(),
-                    depthEffect = resolved.depthEffect,
-                    chromaticAberration = resolved.chromaticAberration,
+                    refractionHeightPx = rH,
+                    refractionAmountPx = rA,
+                    depthEffect = depthEffect,
+                    chromaticAberration = chromaticAberration,
                     blurRadiusPx = blurPx,
                 )
             }
-            if (resolved.strokeEnabled) {
+            if (strokeEnabled) {
                 appleGlassEdgeEffect(
                     isDark = isDark,
-                    edgeAlpha = alpha.fastCoerceIn(0f, 1f) * resolved.highlightFactor,
+                    edgeAlpha = edgeAlpha,
                     clarity = clarity,
                     tintColor = faceTint,
                 )
@@ -235,33 +271,9 @@ private class LiquidGlassPipeline(
         }
     }
 
-    override fun requiresOffscreenCompositing(size: androidx.compose.ui.geometry.Size, density: androidx.compose.ui.unit.Density): Boolean = false
+    override fun requiresOffscreenCompositing(size: Size, density: Density): Boolean = false
 
-    override fun hasSameBackdropEffects(other: BackdropPipeline): Boolean = other is LiquidGlassPipeline &&
-        other.shape == shape && other.glass == glass && other.alpha == alpha &&
-        other.shading == shading && other.clarity == clarity && other.reduceTransparency == reduceTransparency &&
-        other.appearsActive == appearsActive && other.isDark == isDark && other.faceTint == faceTint &&
-        other.minBlurRadius == minBlurRadius
-
-    override fun equals(other: Any?): Boolean = other is LiquidGlassPipeline &&
-        other.shape == shape && other.glass == glass && other.alpha == alpha &&
-        other.shading == shading && other.clarity == clarity && other.reduceTransparency == reduceTransparency &&
-        other.appearsActive == appearsActive && other.isDark == isDark && other.faceTint == faceTint &&
-        other.minBlurRadius == minBlurRadius
-
-    override fun hashCode(): Int {
-        var result = shape.hashCode()
-        result = 31 * result + glass.hashCode()
-        result = 31 * result + alpha.hashCode()
-        result = 31 * result + shading.hashCode()
-        result = 31 * result + clarity.hashCode()
-        result = 31 * result + reduceTransparency.hashCode()
-        result = 31 * result + appearsActive.hashCode()
-        result = 31 * result + isDark.hashCode()
-        result = 31 * result + faceTint.hashCode()
-        result = 31 * result + minBlurRadius.hashCode()
-        return result
-    }
+    override fun hasSameBackdropEffects(other: BackdropPipeline): Boolean = other == this
 }
 
 /**

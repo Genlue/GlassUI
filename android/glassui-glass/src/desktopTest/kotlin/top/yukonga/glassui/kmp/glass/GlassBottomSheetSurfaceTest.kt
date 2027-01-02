@@ -37,7 +37,7 @@ import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.layout.BottomSheetSurfaceScope
 import top.yukonga.glassui.kmp.layout.SheetMotion
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.overlay.OverlayBottomSheet
 import top.yukonga.glassui.kmp.theme.ColorSchemeMode
 import top.yukonga.glassui.kmp.theme.GlassTheme
@@ -223,7 +223,7 @@ class GlassBottomSheetSurfaceTest {
                     motion = SheetMotion.Glass,
                     surface = glassBottomSheetSurface(
                         backdrop,
-                        material = LiquidGlass(blurRadius = 0.dp, tintColor = Color.Transparent, refractionHeight = 0.dp, refractionAmount = 0.dp),
+                        material = LiquidGlassEffect(blurRadius = 0.dp, tint = Color.Transparent, refractionHeight = 0.dp, refractionAmount = 0.dp),
                     ),
                 ) {
                     Box(Modifier.height(280.dp))

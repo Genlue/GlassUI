@@ -121,10 +121,16 @@ import top.yukonga.glassui.kmp.basic.Icon
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.Add
+import top.yukonga.glassui.kmp.icon.symbol.ArrowDown
+import top.yukonga.glassui.kmp.icon.symbol.ChevronBackward
+import top.yukonga.glassui.kmp.icon.symbol.ChevronForward
 import top.yukonga.glassui.kmp.icon.symbol.ColorPicker
 import top.yukonga.glassui.kmp.icon.symbol.ExpandMore1
+import top.yukonga.glassui.kmp.icon.symbol.Ok
+import top.yukonga.glassui.kmp.icon.symbol.Subtract
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.glassConcentricShape
@@ -211,7 +217,12 @@ fun GlassStepper(
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.graphicsLayer { scaleX = minusIconScale; scaleY = minusIconScale }) {
-                GlassSymbols.Minus(color = ink, size = 14.dp)
+                Icon(
+                    painter = rememberSymbolPainter(GlassIcons.Symbol.Subtract),
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(14.dp),
+                )
             }
         }
         Box(
@@ -258,7 +269,12 @@ fun GlassStepper(
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.graphicsLayer { scaleX = plusIconScale; scaleY = plusIconScale }) {
-                GlassSymbols.Plus(color = ink, size = 14.dp)
+                Icon(
+                    painter = rememberSymbolPainter(GlassIcons.Symbol.Add),
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(14.dp),
+                )
             }
         }
     }
@@ -338,7 +354,7 @@ fun GlassPicker(
             GlassLayeredSurface(
                 backdrop = surfaceBackdrop,
                 shape = shape,
-                glass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.ContextMenu),
+                glass = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.ContextMenu),
                 modifier = Modifier
                     .width(188.dp)
                     .clickable(
@@ -863,7 +879,12 @@ fun GlassColorPicker(
                 label = "colorPickerChevron",
             )
             Box(Modifier.graphicsLayer { rotationZ = chevronRotation }) {
-                GlassSymbols.ChevronDown(color = muted, size = 14.dp)
+                Icon(
+                    painter = rememberSymbolPainter(GlassIcons.Symbol.ArrowDown),
+                    contentDescription = null,
+                    tint = muted,
+                    modifier = Modifier.size(14.dp),
+                )
             }
         }
         AnimatedVisibility(
@@ -1233,7 +1254,14 @@ fun GlassDatePicker(
                         }
                         .semantics { contentDescription = previousMonthLabel },
                     contentAlignment = Alignment.Center,
-                ) { GlassSymbols.ChevronLeft(color = accentColor, size = 18.dp) }
+                ) {
+                    Icon(
+                        painter = rememberSymbolPainter(GlassIcons.Symbol.ChevronBackward),
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -1252,7 +1280,14 @@ fun GlassDatePicker(
                         }
                         .semantics { contentDescription = nextMonthLabel },
                     contentAlignment = Alignment.Center,
-                ) { GlassSymbols.ChevronRight(color = accentColor, size = 18.dp) }
+                ) {
+                    Icon(
+                        painter = rememberSymbolPainter(GlassIcons.Symbol.ChevronForward),
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
         Row(Modifier.fillMaxWidth()) {
@@ -1628,7 +1663,12 @@ fun GlassInlinePicker(
                     enter = fadeIn(GlassMotion.contentFadeIn()) + scaleIn(GlassMotion.snappy(0.28f), initialScale = 0.6f),
                     exit = fadeOut(GlassMotion.contentFadeOut()),
                 ) {
-                    GlassSymbols.Check(color = accentColor, size = 15.dp)
+                    Icon(
+                        painter = rememberSymbolPainter(GlassIcons.Symbol.Ok),
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(15.dp),
+                    )
                 }
             }
             if (idx < options.lastIndex) GlassDivider()

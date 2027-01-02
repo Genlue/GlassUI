@@ -49,7 +49,7 @@ import top.yukonga.glassui.kmp.blur.LayerBackdrop
 import top.yukonga.glassui.kmp.blur.layerBackdrop
 import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 
 /**
@@ -547,7 +547,7 @@ fun Modifier.glassContextMenu(
     minWidth: Dp = 196.dp,
     maxWidth: Dp = 280.dp,
     cornerRadius: Dp = GlassSurfaceRole.ContextMenu.cornerRadiusDp.dp,
-    glass: LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.ContextMenu),
+    glass: LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.ContextMenu),
     preferredEdge: GlassAnchorEdge = GlassAnchorEdge.Bottom,
     anchorKey: Any? = null,
 ): Modifier = composed {

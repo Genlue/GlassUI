@@ -15,7 +15,7 @@ import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.glass.internal.ScrimBackdrop
 import top.yukonga.glassui.kmp.layout.DialogSurfaceScope
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.theme.GlassTheme
@@ -28,7 +28,7 @@ object GlassDialogDefaults {
 
     /** LiquidTab dialog material for the current theme (4 dp crisp blur). */
     @Composable
-    fun material(): LiquidGlass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Modal)
+    fun material(): LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Modal)
 
     /** Opaque fill used when there is no backdrop or runtime shader support. */
     @Composable
@@ -50,7 +50,7 @@ object GlassDialogDefaults {
 @Composable
 fun glassDialogSurface(
     backdrop: Backdrop? = LocalGlassCompositedBackdrop.current ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
-    material: LiquidGlass = GlassDialogDefaults.material(),
+    material: LiquidGlassEffect = GlassDialogDefaults.material(),
     containerColor: Color = GlassDialogDefaults.containerColor(),
 ): @Composable DialogSurfaceScope.() -> Modifier = {
     val effectiveBackdrop = if (backdrop != null && isRuntimeShaderSupported()) {

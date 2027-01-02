@@ -7,8 +7,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.material.internal.ContractPaletteToken
 import top.yukonga.glassui.kmp.material.internal.DesignContractGenerated
+import top.yukonga.glassui.kmp.material.internal.GlassTokensGenerated
 import top.yukonga.glassui.kmp.material.internal.StandardMaterialTokenSpec
 import kotlin.math.pow
 
@@ -182,18 +185,183 @@ enum class LiquidGlassVariant {
 }
 
 /**
- * Configurable Liquid Glass Effect (Charter 10.1.B).
- * `interactive` and `tint` are configuration methods, never sibling variants of [LiquidGlassVariant].
+ * Effective optical values after applying clarity, window focus, and Reduce Transparency.
+ * Single output type consumed by the unified `LiquidGlassPipeline`.
+ */
+@Immutable
+data class ResolvedGlassParams(
+    val blurRadius: Dp,
+    val saturation: Float,
+    val tintColor: Color,
+    val refractionHeight: Dp,
+    val refractionAmount: Dp,
+    val depthEffect: Boolean,
+    val chromaticAberration: Float,
+    val strokeEnabled: Boolean,
+    val highlightFactor: Float,
+    val isSolidFallback: Boolean,
+)
+
+/**
+ * Unified, configurable Liquid Glass descriptor (Charter 10.1.B).
+ *
+ * Replaces the legacy `LiquidGlass` struct: `interactive`, `tint`, `role`, and low-level optical
+ * overrides are configuration methods on this single type rather than a second parallel API.
  */
 @Immutable
 data class LiquidGlassEffect(
     val variant: LiquidGlassVariant = LiquidGlassVariant.Regular,
     val interactive: Boolean = false,
     val tint: Color? = null,
+    val role: GlassSurfaceRole? = null,
+    val blurRadius: Dp? = null,
+    val saturation: Float? = null,
+    val refractionHeight: Dp? = null,
+    val refractionAmount: Dp? = null,
+    val depthEffect: Boolean = false,
+    val chromaticAberration: Float = 0f,
+    val strokeRotationDegrees: Float = GlassTokensGenerated.PANEL_STROKE_ROTATION_DEG,
+    val darkHighlightStrength: Float = GlassTokensGenerated.DARK_HIGHLIGHT_STRENGTH,
 ) {
+    val isIdentity: Boolean get() = variant == LiquidGlassVariant.Identity
+
+    /** Marks this glass surface as touch/pointer reactive (mirrors SwiftUI `.interactive(_:)`). */
+    @Stable
     fun interactive(enabled: Boolean = true): LiquidGlassEffect = copy(interactive = enabled)
 
+    /** Applies a custom translucent tint color (mirrors SwiftUI `.tint(_:)`). */
+    @Stable
     fun tint(color: Color): LiquidGlassEffect = copy(tint = color)
+
+    /** Binds this effect to a canonical semantic role whose endpoint table drives resolution. */
+    @Stable
+    fun withRole(role: GlassSurfaceRole): LiquidGlassEffect = copy(role = role)
+
+    /** Overrides the crisp Gaussian backdrop blur radius for ad-hoc surfaces. */
+    @Stable
+    fun blur(radius: Dp): LiquidGlassEffect = copy(blurRadius = radius)
+
+    /** Overrides the SDF lens refraction parameters. */
+    @Stable
+    fun lens(
+        refractionHeight: Dp? = this.refractionHeight,
+        refractionAmount: Dp? = this.refractionAmount,
+        depthEffect: Boolean = this.depthEffect,
+        chromaticAberration: Float = this.chromaticAberration,
+    ): LiquidGlassEffect = copy(
+        refractionHeight = refractionHeight,
+        refractionAmount = refractionAmount,
+        depthEffect = depthEffect,
+        chromaticAberration = chromaticAberration,
+    )
+
+    /** Overrides the primary specular highlight rotation (degrees, UV-clockwise). */
+    @Stable
+    fun strokeRotation(degrees: Float): LiquidGlassEffect = copy(strokeRotationDegrees = degrees)
+
+    /** Resolves the tint fill for the current theme. */
+    @Stable
+    fun resolveTint(isDark: Boolean): Color = tint ?: LiquidGlassTokens.defaultTint(isDark)
+
+    /**
+     * Single resolution path shared by `Modifier.glassEffect`, `Modifier.glassPanel`, and
+     * `GlassLayeredSurface`. Role-backed effects use the canonical 12-role endpoint table exactly
+     * once; ad-hoc effects apply clarity scaling. `reduceTransparency` collapses every surface
+     * to a solid matte.
+     */
+    @Stable
+    fun resolveForEnvironment(
+        isDark: Boolean,
+        clarity: Float,
+        appearsActive: Boolean,
+        reduceTransparency: Boolean,
+    ): ResolvedGlassParams {
+        if (variant == LiquidGlassVariant.Identity) {
+            return ResolvedGlassParams(
+                blurRadius = 0.dp,
+                saturation = 1f,
+                tintColor = Color.Transparent,
+                refractionHeight = 0.dp,
+                refractionAmount = 0.dp,
+                depthEffect = false,
+                chromaticAberration = 0f,
+                strokeEnabled = false,
+                highlightFactor = 0f,
+                isSolidFallback = false,
+            )
+        }
+        val effectiveClarity = when (variant) {
+            LiquidGlassVariant.Regular -> clarity.coerceIn(0f, 1f)
+            LiquidGlassVariant.Clear -> (clarity * 0.45f).coerceIn(0f, 1f)
+            LiquidGlassVariant.Identity -> 0f
+        }
+        val semanticRole = role
+        if (semanticRole != null) {
+            val s = semanticRole.resolve(effectiveClarity, isDark, appearsActive, reduceTransparency)
+            val customTint = tint != null && tint != Color.Unspecified
+            val resolvedTint = if (reduceTransparency) {
+                LiquidGlassTokens.solidFallback(isDark)
+            } else if (customTint) {
+                LiquidGlassTokens.resolveClarityTint(tint!!, effectiveClarity, isDark).let {
+                    if (appearsActive) it else it.copy(alpha = it.alpha * LiquidGlassTokens.InactiveTintFactor)
+                }
+            } else {
+                s.tintColor
+            }
+            return ResolvedGlassParams(
+                blurRadius = if (reduceTransparency) 0.dp else (blurRadius ?: s.blurDp.dp),
+                saturation = if (reduceTransparency) 1f else (saturation ?: s.saturation),
+                tintColor = resolvedTint,
+                refractionHeight = if (reduceTransparency) 0.dp else (refractionHeight ?: s.refractionHeightDp.dp),
+                refractionAmount = if (reduceTransparency) 0.dp else (refractionAmount ?: s.refractionAmountDp.dp),
+                depthEffect = depthEffect && !reduceTransparency,
+                chromaticAberration = if (reduceTransparency) 0f else chromaticAberration,
+                strokeEnabled = !reduceTransparency,
+                highlightFactor = if (appearsActive) 1f else LiquidGlassTokens.InactiveSpecularFactor,
+                isSolidFallback = reduceTransparency,
+            )
+        }
+        val defaultBlur = when (variant) {
+            LiquidGlassVariant.Clear -> LiquidGlassTokens.ClearBlurRadius
+            else -> LiquidGlassTokens.DefaultBlurRadius
+        }
+        val defaultSat = when (variant) {
+            LiquidGlassVariant.Clear -> 1.35f
+            else -> LiquidGlassTokens.DefaultSaturation
+        }
+        val defaultRefrH = when (variant) {
+            LiquidGlassVariant.Clear -> 10.dp
+            else -> LiquidGlassTokens.OuterRefractionHeight
+        }
+        val defaultRefrA = when (variant) {
+            LiquidGlassVariant.Clear -> 10.dp
+            else -> LiquidGlassTokens.OuterRefractionAmount
+        }
+        val baseTint = when {
+            tint != null && tint != Color.Unspecified -> tint
+            variant == LiquidGlassVariant.Clear -> Color.White.copy(alpha = 0.12f)
+            else -> LiquidGlassTokens.defaultTint(isDark)
+        }
+        val resolvedTint = if (reduceTransparency) {
+            if (tint != null && tint != Color.Unspecified) tint.copy(alpha = 1f) else Color.Unspecified
+        } else {
+            LiquidGlassTokens.resolveClarityTint(baseTint, effectiveClarity, isDark).let {
+                if (appearsActive) it else it.copy(alpha = it.alpha * LiquidGlassTokens.InactiveTintFactor)
+            }
+        }
+        return ResolvedGlassParams(
+            blurRadius = if (reduceTransparency) 0.dp else LiquidGlassTokens.resolveClarityBlur(blurRadius ?: defaultBlur, effectiveClarity),
+            saturation = if (reduceTransparency) 1f else (saturation ?: defaultSat),
+            tintColor = resolvedTint,
+            refractionHeight = if (reduceTransparency) 0.dp else (refractionHeight ?: defaultRefrH),
+            refractionAmount = if (reduceTransparency) 0.dp else (refractionAmount ?: defaultRefrA),
+            depthEffect = depthEffect && !reduceTransparency,
+            chromaticAberration = if (reduceTransparency) 0f else chromaticAberration,
+            strokeEnabled = !reduceTransparency,
+            highlightFactor = if (appearsActive) 1f else LiquidGlassTokens.InactiveSpecularFactor,
+            isSolidFallback = reduceTransparency,
+        )
+    }
 
     @Stable
     fun resolveSurface(
@@ -236,6 +404,15 @@ data class LiquidGlassEffect(
         val Regular: LiquidGlassEffect = LiquidGlassEffect(LiquidGlassVariant.Regular)
         val Clear: LiquidGlassEffect = LiquidGlassEffect(LiquidGlassVariant.Clear)
         val Identity: LiquidGlassEffect = LiquidGlassEffect(LiquidGlassVariant.Identity)
+
+        /** Prominent tinted liquid glass for primary floating actions (mirrors SwiftUI `.glassProminent`). */
+        @Stable
+        fun prominent(tint: Color): LiquidGlassEffect = Regular.copy(
+            tint = tint.copy(alpha = 0.86f),
+            refractionHeight = 18.dp,
+            refractionAmount = 16.dp,
+            interactive = true,
+        )
     }
 }
 

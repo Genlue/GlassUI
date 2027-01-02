@@ -32,7 +32,7 @@ import top.yukonga.glassui.kmp.glass.internal.LocalGlassHeaderContext
 import top.yukonga.glassui.kmp.material.GlassShadow
 import top.yukonga.glassui.kmp.material.GlassShadows
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.theme.LocalContentColor
@@ -62,7 +62,7 @@ object GlassChromeDefaults {
 
     /** Default material for floating chrome icon buttons. */
     @Composable
-    fun buttonMaterial(): LiquidGlass = LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome)
+    fun buttonMaterial(): LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Chrome)
 
     /** State overlay painted behind a held icon button. */
     @Composable
@@ -83,7 +83,7 @@ fun GlassIconButton(
     inheritTopBarMaterial: Boolean = true,
     backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     surfaceAlpha: Float = 1f,
-    material: LiquidGlass? = null,
+    material: LiquidGlassEffect? = null,
     size: Dp = LocalGlassHeaderContext.current?.size ?: GlassChromeDefaults.ButtonSize,
     shape: LiquidSquircleShape = LocalGlassHeaderContext.current?.shape ?: remember(size) { LiquidSquircleShape(size / 2) },
     fill: Color = LocalGlassHeaderContext.current?.fill ?: GlassChromeDefaults.buttonFill(),
@@ -134,7 +134,7 @@ fun GlassIconButton(
 internal fun GlassButtonSurface(
     backdrop: Backdrop?,
     surfaceAlpha: Float,
-    material: LiquidGlass,
+    material: LiquidGlassEffect,
     fill: Color,
     shape: LiquidSquircleShape,
     size: Dp,

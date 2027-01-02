@@ -121,7 +121,7 @@ import top.yukonga.glassui.kmp.material.GlassDefaults
 import top.yukonga.glassui.kmp.material.GlassShadow
 import top.yukonga.glassui.kmp.material.GlassShadows
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
@@ -165,7 +165,7 @@ object GlassNavigationRailDefaults {
 
     /** The panel's body. */
     @Composable
-    fun material(): LiquidGlass = LiquidGlass.Regular.withRole(GlassSurfaceRole.Sidebar)
+    fun material(): LiquidGlassEffect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Sidebar)
 }
 
 /**
@@ -275,7 +275,7 @@ fun GlassNavigationRail(
     collapsedTop: Dp = GlassNavigationRailDefaults.CollapsedTop,
     expandedWidth: Dp = GlassNavigationRailDefaults.ExpandedWidth,
     alpha: Float = 1f,
-    material: LiquidGlass? = GlassNavigationRailDefaults.material(),
+    material: LiquidGlassEffect? = GlassNavigationRailDefaults.material(),
     shadow: GlassShadow? = GlassShadows.Float,
     selectedColor: Color = GlassTheme.colorScheme.onSurface,
     unselectedColor: Color = GlassTheme.colorScheme.onSurface,
@@ -437,7 +437,7 @@ private fun GlassNavigationRailPanel(
     panelHeight: () -> Dp,
     backdrop: Backdrop?,
     alpha: Float,
-    material: LiquidGlass?,
+    material: LiquidGlassEffect?,
     shadow: GlassShadow?,
     selectedColor: Color,
     unselectedColor: Color,

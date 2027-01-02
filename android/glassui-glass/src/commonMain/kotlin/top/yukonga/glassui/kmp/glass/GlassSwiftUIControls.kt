@@ -64,13 +64,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import top.yukonga.glassui.kmp.basic.Icon
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.icon.GlassIcons
+import top.yukonga.glassui.kmp.icon.symbol.Close1
+import top.yukonga.glassui.kmp.icon.symbol.Info
+import top.yukonga.glassui.kmp.icon.symbol.MagicWand
+import top.yukonga.glassui.kmp.icon.symbol.Ok
+import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
 import top.yukonga.glassui.kmp.material.BorderRole
 import top.yukonga.glassui.kmp.material.ComponentStyleResolver
 import top.yukonga.glassui.kmp.material.ContrastPreference
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.LocalColorEnvironment
@@ -395,7 +402,7 @@ fun GlassToast(
     GlassLayeredSurface(
         backdrop = backdrop,
         shape = shape,
-        glass = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Toast),
+        glass = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Toast),
         modifier = modifier
             .widthIn(min = 200.dp, max = 380.dp)
             .clickable(
@@ -410,10 +417,30 @@ fun GlassToast(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             when (data.kind) {
-                GlassToastKind.Info -> GlassSymbols.Sparkles(color = accent, size = 16.dp)
-                GlassToastKind.Success -> GlassSymbols.Check(color = accent, size = 16.dp)
-                GlassToastKind.Warning -> GlassSymbols.Info(color = accent, size = 16.dp)
-                GlassToastKind.Error -> GlassSymbols.Close(color = accent, size = 15.dp)
+                GlassToastKind.Info -> Icon(
+                    painter = rememberSymbolPainter(GlassIcons.Symbol.MagicWand),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp),
+                )
+                GlassToastKind.Success -> Icon(
+                    painter = rememberSymbolPainter(GlassIcons.Symbol.Ok),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp),
+                )
+                GlassToastKind.Warning -> Icon(
+                    painter = rememberSymbolPainter(GlassIcons.Symbol.Info),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp),
+                )
+                GlassToastKind.Error -> Icon(
+                    painter = rememberSymbolPainter(GlassIcons.Symbol.Close1),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(15.dp),
+                )
             }
             Text(
                 text = data.message,

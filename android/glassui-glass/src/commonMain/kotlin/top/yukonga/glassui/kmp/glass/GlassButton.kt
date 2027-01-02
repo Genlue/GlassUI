@@ -66,7 +66,7 @@ import top.yukonga.glassui.kmp.material.ComponentStyleResolver
 import top.yukonga.glassui.kmp.material.ContrastPreference
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
 import top.yukonga.glassui.kmp.material.LocalColorEnvironment
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.LocalAppearsActive
@@ -208,7 +208,7 @@ fun GlassButton(
         GlassButtonStyle.GlassProminent -> if (backdrop != null && !reduceTransparency) {
             Modifier
                 .glassEffect(
-                    glass = LiquidGlass.prominent(primary).copy(tintColor = primary.copy(alpha = 0.86f * activeAlpha)),
+                    effect = LiquidGlassEffect.prominent(primary.copy(alpha = 0.86f * activeAlpha)),
                     shape = surfaceShape,
                     backdrop = backdrop,
                     showShadow = true,
@@ -232,7 +232,7 @@ fun GlassButton(
         GlassButtonStyle.Destructive -> if (backdrop != null && !reduceTransparency) {
             Modifier
                 .glassEffect(
-                    glass = LiquidGlass.prominent(destructiveRed).copy(tintColor = destructiveRed.copy(alpha = 0.86f * activeAlpha)),
+                    effect = LiquidGlassEffect.prominent(destructiveRed.copy(alpha = 0.86f * activeAlpha)),
                     shape = surfaceShape,
                     backdrop = backdrop,
                     showShadow = true,
@@ -256,7 +256,7 @@ fun GlassButton(
         GlassButtonStyle.Tinted -> if (backdrop != null && !reduceTransparency) {
             Modifier
                 .glassEffect(
-                    glass = LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome).tint(primary.copy(alpha = (if (isDark) 0.28f else 0.16f) * activeAlpha)).interactive(),
+                    effect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Chrome).tint(primary.copy(alpha = (if (isDark) 0.28f else 0.16f) * activeAlpha)).interactive(),
                     shape = surfaceShape,
                     backdrop = backdrop,
                     showShadow = false,
@@ -279,7 +279,7 @@ fun GlassButton(
 
         GlassButtonStyle.Glass -> if (backdrop != null) {
             Modifier.glassEffect(
-                glass = LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome).interactive(),
+                effect = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Chrome).interactive(),
                 shape = surfaceShape,
                 backdrop = backdrop,
                 showShadow = true,
@@ -519,7 +519,7 @@ fun GlassControlGroup(
     val ink = LiquidGlassTokens.primaryInk(isDark)
     val groupShape = remember { LiquidSquircleShape(GlassSurfaceRole.Chrome.cornerRadiusDp.dp) }
     val surfaceMod = if (backdrop != null) {
-        Modifier.glassEffect(LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome), groupShape, backdrop, showShadow = true)
+        Modifier.glassEffect(LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Chrome), groupShape, backdrop, showShadow = true)
     } else {
         Modifier
             // Background-only fill: the fused segments keep their press scale past the group edge.

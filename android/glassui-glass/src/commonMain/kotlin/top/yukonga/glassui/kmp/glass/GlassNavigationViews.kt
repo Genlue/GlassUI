@@ -69,7 +69,7 @@ import top.yukonga.glassui.kmp.icon.GlassIcons
 import top.yukonga.glassui.kmp.icon.symbol.ArrowDown
 import top.yukonga.glassui.kmp.icon.symbol.CheckmarkWithCircleBottom
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.symbol.rememberSymbolPainter
@@ -609,7 +609,7 @@ fun GlassTabView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .glassEffect(LiquidGlass.Regular.withRole(GlassSurfaceRole.TabBar), CircleShape, backdrop)
+                    .glassEffect(LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.TabBar), CircleShape, backdrop)
                     .padding(horizontal = 14.dp, vertical = if (minimized) 6.dp else 10.dp),
             ) {
                 bottomAccessory(minimized)

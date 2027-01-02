@@ -6,9 +6,8 @@ package top.yukonga.glassui.kmp.glass
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
-import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
-import top.yukonga.glassui.kmp.material.resolveForEnvironment
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -78,7 +77,7 @@ class GlassTokenParityTest {
 
     @Test
     fun reduceTransparencyCollapsesToSolidMatteWithoutEdgeOrRefraction() {
-        val glass = GlassSurfaceRole.ControlLens.toLiquidGlass(isDark = false)
+        val glass = GlassSurfaceRole.ControlLens.toGlassEffect()
         val resolved = glass.resolveForEnvironment(
             isDark = false,
             clarity = 0.5f,
@@ -95,7 +94,7 @@ class GlassTokenParityTest {
 
     @Test
     fun roleBackedGlassResolvesClarityExactlyOnce() {
-        val base = LiquidGlass.Overlay.withRole(GlassSurfaceRole.Modal)
+        val base = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Modal)
         val half = base.resolveForEnvironment(false, 0.5f, appearsActive = true, reduceTransparency = false)
         val full = base.resolveForEnvironment(false, 1f, appearsActive = true, reduceTransparency = false)
         assertEquals(23f, half.blurRadius.value, absoluteTolerance = 0.001f)
@@ -107,7 +106,7 @@ class GlassTokenParityTest {
 
     @Test
     fun inactiveWindowSoftensSpecularAndTintWithoutChangingHue() {
-        val glass = LiquidGlass.Regular.withRole(GlassSurfaceRole.Chrome)
+        val glass = LiquidGlassEffect.Regular.withRole(GlassSurfaceRole.Chrome)
         val active = glass.resolveForEnvironment(isDark = false, clarity = 0.5f, appearsActive = true, reduceTransparency = false)
         val inactive = glass.resolveForEnvironment(isDark = false, clarity = 0.5f, appearsActive = false, reduceTransparency = false)
         assertEquals(1f, active.highlightFactor, absoluteTolerance = 0.001f)

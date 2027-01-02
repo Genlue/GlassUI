@@ -129,29 +129,18 @@ enum class GlassSurfaceRole(
     }
 
     /**
-     * Builds this role's canonical Liquid Glass descriptor at the Regular (`0.5`) point.
-     * Runtime clarity / reduce-transparency / active-window resolution stays in the renderer.
+     * Builds this role's canonical [LiquidGlassEffect].
+     * Runtime clarity, reduce-transparency, and active-window resolution stays in the renderer.
      */
     @Stable
-    fun toLiquidGlass(
-        isDark: Boolean,
+    fun toGlassEffect(
         interactive: Boolean = interactiveByDefault,
-    ): LiquidGlass {
-        val s = resolve(0.5f, isDark)
-        return LiquidGlass(
-            blurRadius = s.blurDp.dp,
-            saturation = s.saturation,
-            // Leave tint unspecified so runtime role resolution can apply clarity/appearance and
-            // Reduce Transparency matte alpha exactly once; callers may still override via .tint().
-            tintColor = Color.Unspecified,
-            refractionHeight = s.refractionHeightDp.dp,
-            refractionAmount = s.refractionAmountDp.dp,
-            depthEffect = this == ControlLens,
-            chromaticAberration = if (this == ControlLens) 0.38f else 0f,
-            interactive = interactive,
-            role = this,
-        )
-    }
+    ): LiquidGlassEffect = LiquidGlassEffect(
+        role = this,
+        depthEffect = this == ControlLens,
+        chromaticAberration = if (this == ControlLens) 0.38f else 0f,
+        interactive = interactive,
+    )
 
     companion object {
         val all: List<GlassSurfaceRole> = entries
