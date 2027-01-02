@@ -146,12 +146,12 @@ fun LiquidGlassCatalogPage(
     var sliderVal by remember { mutableFloatStateOf(0.62f) }
     var stepper by remember { mutableIntStateOf(3) }
     var segIdx by remember { mutableIntStateOf(0) }
-    var search by remember { mutableStateOf("") }
-    var bottomSearch by remember { mutableStateOf("") }
+    val search = rememberTextFieldState("")
+    val bottomSearch = rememberTextFieldState("")
     var scopeIdx by remember { mutableIntStateOf(0) }
     val labeledInputState = rememberTextFieldState("输入内容 1")
     val password = rememberTextFieldState("123456")
-    var editor by remember { mutableStateOf("输入内容") }
+    val editor = rememberTextFieldState("输入内容")
     var pickerIdx by remember { mutableIntStateOf(0) }
     var inlinePickerIdx by remember { mutableIntStateOf(1) }
     var wheelIdx by remember { mutableIntStateOf(1) }
@@ -315,14 +315,14 @@ fun LiquidGlassCatalogPage(
             item {
                 GlassFormSection(cornerRadius = 24.dp) {
                     Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GlassSearchField(search, { search = it }, placeholder = "输入文字", showMicButton = true, onMicClick = { lastAction = "已点击按钮" })
+                        GlassSearchField(state = search, placeholder = "输入文字", showMicButton = true, onMicClick = { lastAction = "已点击按钮" })
                         GlassSearchScopeBar(listOf("选项 1", "选项 2", "选项 3"), scopeIdx, { scopeIdx = it })
                         GlassTextField(
                             state = labeledInputState,
                             placeholder = "标题 1",
                         )
                         GlassSecureField(state = password)
-                        GlassTextEditor(editor, { editor = it }, minHeight = 72.dp, placeholder = "输入内容")
+                        GlassTextEditor(state = editor, minHeight = 72.dp, placeholder = "输入内容")
                     }
                 }
             }
@@ -691,8 +691,7 @@ fun LiquidGlassCatalogPage(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 GlassSearchField(
-                    value = bottomSearch,
-                    onValueChange = { bottomSearch = it },
+                    state = bottomSearch,
                     placeholder = "搜索",
                     floatingGlass = true,
                     showMicButton = true,

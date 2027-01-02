@@ -441,7 +441,14 @@ impl GlassButton {
                     fill_rrect(engine, r, rad, veil.with_alpha(veil.a * op));
                     engine.end_d2d();
                 }
-                let fg = ctx.txt_primary().with_alpha(ctx.txt_primary().a * op);
+                if high_contrast {
+                    if let Some(border) = resolved.border {
+                        engine.begin_d2d(None, None);
+                        stroke_rrect(engine, r, rad, border.with_alpha(border.a * op), 1.25);
+                        engine.end_d2d();
+                    }
+                }
+                let fg = resolved.foreground.with_alpha(resolved.foreground.a * op);
                 draw_button_content(
                     engine,
                     r,

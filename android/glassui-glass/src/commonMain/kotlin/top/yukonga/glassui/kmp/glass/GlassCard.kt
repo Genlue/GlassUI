@@ -252,29 +252,17 @@ object GlassCardDefaults {
     /** The default margin inside the [GlassCard]. */
     val InsideMargin: PaddingValues = CardDefaults.InsideMargin
 
-    private const val LIGHT_ALPHA: Float = 0x8C / 255f
-    private const val DARK_ALPHA: Float = 0x14 / 255f
-
     /**
-     * Fill for the current theme and [style].
-     *
-     * - [GlassSurfaceStyle.Solid]: opaque card background (`#FFFFFF` / `#1B1C20`), or the sheet
-     *   container color when nested in an opaque sheet card.
-     * - [GlassSurfaceStyle.Glass]: the legacy translucent veil so the glass underneath shows through.
+     * Solid fill for the current theme. Cards inside a modal sheet use an elevated opaque surface.
      */
     @Composable
     @ReadOnlyComposable
     fun color(style: GlassSurfaceStyle = GlassSurfaceStyle.Solid): Color {
         val env = LocalColorEnvironment.current
-        if (style == GlassSurfaceStyle.Solid && LocalGlassSheetOpaqueCards.current) {
+        if (LocalGlassSheetOpaqueCards.current) {
             return if (env.isDark) LiquidGlassTokens.solidFallback(true) else env.surface(SurfaceRole.ElevatedSurface)
         }
-        return when (style) {
-            GlassSurfaceStyle.Solid -> env.surface(SurfaceRole.Surface)
-            GlassSurfaceStyle.Glass -> env.surface(SurfaceRole.Surface).copy(
-                alpha = if (env.isDark) DARK_ALPHA else LIGHT_ALPHA,
-            )
-        }
+        return env.surface(SurfaceRole.Surface)
     }
 
     /** The default colors of the [GlassCard]. */
