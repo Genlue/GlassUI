@@ -1051,23 +1051,10 @@ impl SearchFieldFrame {
         )
     }
 
-    /// Alias of [`Self::content_rect`], kept for backwards compatibility.
-    ///
-    /// `text()` returns the text-interior `Rect`, **not** the field's text content; new code
-    /// should call [`Self::content_rect`]. Pass the rect together with [`Self::font_size`] to
-    /// [`TextInputState::hit_test_click`] to place the caret where the user clicked. Uses the
-    /// clear-button state: while an IME preedit is active with an empty committed value the
-    /// painted text rect keeps the same `x`/`y`/`h` and only trims its width; caret placement
-    /// only depends on `x` and `h`, so this rect is exact for hit testing. For the exact
-    /// painted width use [`Self::text_rect`]`(field, clear_enabled, has_preedit)`.
-    pub fn text(&self) -> Rect {
-        self.content_rect()
-    }
-
     /// Text-interior rect (after the leading glyph, before the trailing clear / IME slot).
     ///
-    /// This is geometry ("content area" of the field), not the text string; prefer it over
-    /// the legacy [`Self::text`] alias. Pass it together with [`Self::font_size`] to
+    /// This is geometry ("content area" of the field), not the text string. Pass it together
+    /// with [`Self::font_size`] to
     /// [`TextInputState::hit_test_click`] to place the caret where the user clicked. Uses the
     /// clear-button state: while an IME preedit is active with an empty committed value the
     /// painted text rect keeps the same `x`/`y`/`h` and only trims its width; caret placement
@@ -1244,23 +1231,6 @@ impl GlassSearchField {
     /// `frame(rect)` refreshed from the live input state (`!state.value.is_empty()`).
     pub fn frame_for(rect: Rect, state: &TextInputState) -> SearchFieldFrame {
         SearchFieldFrame::layout(rect).with_state(state)
-    }
-
-    /// Capsule glass search field with leading magnifying glass & trailing clear button.
-    ///
-    /// Kept for backward compatibility: returns the clear-button rect. Use
-    /// [`Self::draw_frame`] when you also need [`SearchFieldFrame::clear_enabled`] or the
-    /// [`SearchFieldFrame::handle_clear_click`] routing helper.
-    #[allow(clippy::too_many_arguments)]
-    pub fn draw(
-        engine: &GlassEngine,
-        ctx: &GlassContext,
-        rect: Rect,
-        state: &mut TextInputState,
-        placeholder: &str,
-        focused: bool,
-    ) -> Rect {
-        Self::draw_inner(engine, ctx, rect, state, placeholder, focused, false).clear
     }
 
     /// Capsule glass search field returning geometry and enabled state for clear-button routing.
@@ -1865,10 +1835,7 @@ mod session_tests {
         assert_eq!(frame.clear.right(), 232.0);
         assert!(!frame.clear_enabled);
         // Text-interior geometry is available without drawing even for a hand-built frame.
-        assert_eq!(frame.text(), Rect::new(34.0, 0.0, 192.0, 30.0));
-        // `content_rect()` is the preferred name; `text()` stays as its exact alias.
         assert_eq!(frame.content_rect(), Rect::new(34.0, 0.0, 192.0, 30.0));
-        assert_eq!(frame.content_rect(), frame.text());
         assert_eq!(frame.font_size(), 13.5);
         let mut empty = TextInputState::new("");
         assert!(!frame.handle_clear_click(&mut empty, 215.0, 10.0));
@@ -1884,8 +1851,7 @@ mod session_tests {
         assert_eq!(idle.field, rect);
         assert_eq!(idle.clear, Rect::new(242.0, 28.0, 20.0, 20.0));
         assert_eq!(idle.clear, SearchFieldFrame::clear_rect(rect));
-        assert_eq!(idle.text(), Rect::new(44.0, 20.0, 212.0, 36.0));
-        assert_eq!(idle.content_rect(), idle.text());
+        assert_eq!(idle.content_rect(), Rect::new(44.0, 20.0, 212.0, 36.0));
         assert_eq!(idle.font_size(), 13.5);
         assert_eq!(idle.font_size(), search_field_font_size());
         assert!(!idle.clear_enabled);
@@ -1893,17 +1859,22 @@ mod session_tests {
         // Clear button / IME preedit shrinks the text rect by 20 dp on the right.
         let mut state = TextInputState::new("上海");
         let active = SearchFieldFrame::layout(rect).with_state(&state);
-        assert_eq!(active.text(), Rect::new(44.0, 20.0, 192.0, 36.0));
-        assert_eq!(active.content_rect(), active.text());
+        assert_eq!(active.content_rect(), Rect::new(44.0, 20.0, 192.0, 36.0));
         assert!(active.clear_enabled);
         let preedit = SearchFieldFrame::text_rect(rect, false, true);
-        assert_eq!(preedit, active.text());
-        assert_eq!(SearchFieldFrame::text_rect(rect, true, true), active.text());
+        assert_eq!(preedit, active.content_rect());
+        assert_eq!(
+            SearchFieldFrame::text_rect(rect, true, true),
+            active.content_rect()
+        );
         // No clear button and no preedit: wider idle text rect.
-        assert_eq!(SearchFieldFrame::text_rect(rect, false, false), idle.text());
+        assert_eq!(
+            SearchFieldFrame::text_rect(rect, false, false),
+            idle.content_rect()
+        );
         assert_eq!(
             SearchFieldFrame::text_rect(rect, true, false),
-            active.text()
+            active.content_rect()
         );
 
         // GlassSearchField::frame is the same pure entry point.
@@ -1923,7 +1894,7 @@ mod session_tests {
         let typed = SearchFieldFrame::layout(rect).with_state(&state);
         assert!(typed.clear_enabled);
         assert_eq!(
-            typed.text(),
+            typed.content_rect(),
             Rect::new(34.0, 0.0, 240.0 - 34.0 - 34.0, 30.0)
         );
         assert_eq!(GlassSearchField::frame_for(rect, &state), typed);
@@ -1935,21 +1906,21 @@ mod session_tests {
         state.ime_composition = "xu".into();
         let preedit = SearchFieldFrame::layout(rect).with_state(&state);
         assert!(!preedit.clear_enabled);
-        assert_eq!(preedit.text(), idle.text());
+        assert_eq!(preedit.content_rect(), idle.content_rect());
         assert_eq!(
             SearchFieldFrame::text_rect(rect, preedit.clear_enabled, true),
-            typed.text()
+            typed.content_rect()
         );
         // Either way the left edge / height used by hit_test_click are identical.
-        assert_eq!(preedit.text().x, typed.text().x);
-        assert_eq!(preedit.text().h, typed.text().h);
+        assert_eq!(preedit.content_rect().x, typed.content_rect().x);
+        assert_eq!(preedit.content_rect().h, typed.content_rect().h);
 
         // A very narrow field keeps the documented 16 dp minimum text width.
         let narrow = SearchFieldFrame::text_rect(Rect::new(0.0, 0.0, 30.0, 30.0), true, false);
         assert_eq!(narrow.w, 16.0);
         assert_eq!(
             SearchFieldFrame::layout(Rect::new(0.0, 0.0, 30.0, 30.0))
-                .text()
+                .content_rect()
                 .w,
             16.0
         );

@@ -16,7 +16,7 @@ use windows::Win32::Graphics::DirectWrite::{
 };
 use windows_numerics::Vector2;
 
-use crate::button::{GlassButton, GlassButtonStyle};
+use crate::button::{ButtonOptions, GlassButton, GlassButtonStyle};
 use crate::primitives::{
     concentric_radius, draw_icon, draw_text, fill_rrect, raw_brush, raw_draw_text, raw_fill_rrect,
     stroke_rrect, GlassContext, Icon,
@@ -378,15 +378,11 @@ impl GlassEmptyState {
                 124.0,
                 glass_core::TypeScale::control_height_dp(),
             );
-            GlassButton::draw(
+            let _ = GlassButton::draw_with(
                 engine,
                 ctx,
                 btn_rect,
-                label,
-                None,
-                GlassButtonStyle::Glass,
-                1.0,
-                false,
+                ButtonOptions::new(label).style(GlassButtonStyle::Glass),
             );
         }
         btn_rect

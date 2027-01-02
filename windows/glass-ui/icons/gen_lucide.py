@@ -38,7 +38,6 @@ ICONS = [
     ("Home", "house", "Home"),
     ("Grid", "layout-grid", "Grid / app launcher"),
     ("Sparkle", "sparkles", "Sparkles / AI"),
-    ("Sparkles", "sparkles", "Alias of Sparkle"),
     ("Columns", "columns-2", "Two-column / layout"),
     ("Search", "search", "Search"),
     ("Bell", "bell", "Notifications"),
@@ -58,7 +57,6 @@ ICONS = [
     ("Star", "star", "Star / featured"),
     ("Download", "download", "Download"),
     ("More", "ellipsis", "More"),
-    ("Ellipsis", "ellipsis", "Alias of More"),
     ("Folder", "folder", "Folder"),
     ("FolderOpen", "folder-open", "Open folder"),
     ("Link", "link", "Link"),
@@ -86,7 +84,6 @@ ICONS = [
     ("Wallet", "wallet", "Wallet"),
     ("CreditCard", "credit-card", "Payment card"),
     ("ShoppingCart", "shopping-cart", "Shopping cart"),
-    ("ShoppingBag", "shopping-bag", "Shopping bag"),
     # --- travel / places ------------------------------------------------------
     ("Map", "map", "Map"),
     ("Location", "map-pin", "Location pin"),
@@ -354,10 +351,7 @@ def main() -> int:
     lines.append("pub(crate) fn glyph_index(icon: Icon) -> Option<usize> {")
     lines.append("    match icon {")
     for i, (variant, _lucide, _doc, _paths) in enumerate(entries):
-        if variant == "Sparkles" or variant == "Ellipsis":
-            lines.append(f"        Icon::{variant} => Some({i}),")
-        else:
-            lines.append(f"        Icon::{variant} => Some({i}),")
+        lines.append(f"        Icon::{variant} => Some({i}),")
     lines.append("        Icon::Custom(_) => None,")
     lines.append("    }")
     lines.append("}")

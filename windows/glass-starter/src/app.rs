@@ -76,7 +76,8 @@ impl App for StarterApp {
             Page::Prefs => pages::prefs_page(self, cx),
         };
         let root = window_shell(pages::sidebar_spec(self), detail);
-        pages::with_dialogs(root, self, want_dark).preferred_color_scheme(Some(want_dark))
+        let mode = if want_dark { ColorMode::Dark } else { ColorMode::Light };
+        pages::with_dialogs(root, self, want_dark).preferred_color_scheme(mode)
     }
 
     fn on_key(&mut self, _cx: &mut Cx, key: KeyEvent) -> bool {

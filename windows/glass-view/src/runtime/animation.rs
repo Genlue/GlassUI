@@ -273,17 +273,33 @@ impl Runtime {
                 .unwrap_or(false)
         });
         let mut active = false;
+        let mut finite_active = false;
         let mut scroll_moved = false;
         // Step widgets (and blink the focused text caret).
+        let reduce_motion = self.environment.reduce_motion;
         for (id, st) in self.states.iter_mut() {
             let is_focused = focus_text == Some(*id);
+            if reduce_motion || st.eff_reduce_motion {
+                st.anim.opacity.snap(st.anim.opacity.target);
+                st.anim.off_x.snap(st.anim.off_x.target);
+                st.anim.off_y.snap(st.anim.off_y.target);
+                st.anim.scale.snap(st.anim.scale.target);
+            }
+            let is_continuous = matches!(
+                st.widget,
+                WidgetState::AmbientMesh { .. } | WidgetState::ImageSpin { .. }
+            );
             let (widget_active, scrolled) = st.tick(dt, is_focused);
             active |= widget_active;
+            if !is_continuous {
+                finite_active |= widget_active;
+            }
             scroll_moved |= scrolled;
         }
         if scroll_moved {
             self.layout_dirty = true;
             active = true;
+            finite_active = true;
         }
         // Window shell: collapse-width / sidebar-scroll / selection-pill springs and the
         // toggle capsule press feedback.
@@ -291,9 +307,11 @@ impl Runtime {
         if shell_layout_moved {
             self.layout_dirty = true;
             active = true;
+            finite_active = true;
         }
         if shell_redraw {
             active = true;
+            finite_active = true;
         }
         // Hover tooltip: appears after TOOLTIP_DELAY seconds of continuous hover.
         let hover_has_tip = self
@@ -315,40 +333,62 @@ impl Runtime {
         }
         // Exiting ghosts: step their fade / slide springs; drop converged ones.
         if !self.ghosts.is_empty() {
-            for g in &mut self.ghosts {
-                let params = g.spec.params;
-                for st in g.states.values_mut() {
-                    st.anim.opacity.step(dt, params);
-                    st.anim.off_y.step(dt, params);
-                    st.anim.off_x.step(dt, params);
-                    st.anim.scale.step(dt, params);
+            if reduce_motion {
+                self.ghosts.clear();
+                self.needs_redraw = true;
+            } else {
+                for g in &mut self.ghosts {
+                    let params = g.spec.params;
+                    for st in g.states.values_mut() {
+                        if st.eff_reduce_motion {
+                            st.anim.opacity.snap(st.anim.opacity.target);
+                            st.anim.off_y.snap(st.anim.off_y.target);
+                            st.anim.off_x.snap(st.anim.off_x.target);
+                            st.anim.scale.snap(st.anim.scale.target);
+                        } else {
+                            st.anim.opacity.step(dt, params);
+                            st.anim.off_y.step(dt, params);
+                            st.anim.off_x.step(dt, params);
+                            st.anim.scale.step(dt, params);
+                        }
+                    }
                 }
+                self.ghosts.retain(|g| {
+                    let root = g.nodes.first().map(|n| n.id);
+                    let Some(st) = root.and_then(|id| g.states.get(&id)) else {
+                        return false;
+                    };
+                    let eps = g.spec.params.threshold.max(0.005);
+                    !(st.anim.opacity.is_settled(eps) && st.anim.off_y.is_settled(eps))
+                });
+                active = true;
             }
-            self.ghosts.retain(|g| {
-                let root = g.nodes.first().map(|n| n.id);
-                let Some(st) = root.and_then(|id| g.states.get(&id)) else {
-                    return false;
-                };
-                let eps = g.spec.params.threshold.max(0.005);
-                !(st.anim.opacity.is_settled(eps) && st.anim.off_y.is_settled(eps))
-            });
-            active = true;
         }
         // Runtime-drawn overlay enter/exit springs (Menu / Alert / ActionSheet).
         let overlay_params = SpringSpec::snappy(0.18).params;
         for sp in self.overlay_anims.values_mut() {
-            if !sp.is_settled(0.005) {
+            if reduce_motion {
+                if !sp.is_settled(0.005) {
+                    sp.snap(sp.target);
+                    self.needs_redraw = true;
+                }
+            } else if !sp.is_settled(0.005) {
                 sp.step(dt, overlay_params);
                 active = true;
             }
         }
         if !self.exiting_overlays.is_empty() {
-            for eo in &mut self.exiting_overlays {
-                eo.progress.step(dt, overlay_params);
+            if reduce_motion {
+                self.exiting_overlays.clear();
+                self.needs_redraw = true;
+            } else {
+                for eo in &mut self.exiting_overlays {
+                    eo.progress.step(dt, overlay_params);
+                }
+                self.exiting_overlays
+                    .retain(|eo| !(eo.progress.is_settled(0.005) && eo.progress.value <= 0.01));
+                active = true;
             }
-            self.exiting_overlays
-                .retain(|eo| !(eo.progress.is_settled(0.005) && eo.progress.value <= 0.01));
-            active = true;
         }
         // Runtime-timed toasts: age every visible toast, fill freed slots from the FIFO
         // queue (at most `toast_max_visible` on screen), keep frames coming while queued.
@@ -378,6 +418,13 @@ impl Runtime {
         }
         let redraw = had_dirty || active || self.needs_redraw;
         self.needs_redraw = false;
+        // Continuous ambient effects must not starve transaction completion callbacks.
+        if !finite_active && !self.pending_completions.is_empty() {
+            let cbs = std::mem::take(&mut self.pending_completions);
+            for cb in cbs {
+                cb();
+            }
+        }
         redraw
     }
 

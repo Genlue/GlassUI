@@ -7,7 +7,9 @@
 //! - `GlassDivider`: hairline horizontal/vertical separator
 //! - `GlassLink`: interactive accent link with trailing chevron
 
-use glass_core::{ColorF, Rect};
+use glass_core::{
+    best_contrast_foreground, BorderRole, ColorEnvironment, ColorF, ContrastPreference, Rect,
+};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::Direct2D::D2D1_ELLIPSE;
 use windows::Win32::Graphics::DirectWrite::{
@@ -43,14 +45,25 @@ impl GlassCheckbox {
         let bx = Rect::new(x, y + (h - box_sz) * 0.5, box_sz, box_sz);
         let t = checked_t.clamp(0.0, 1.0);
 
+        let high_contrast = ctx.contrast == ContrastPreference::Increased;
+        let strong_border = if high_contrast {
+            let mut env = ColorEnvironment::from_theme(ctx.theme, ctx.is_dark);
+            env.contrast = ctx.contrast;
+            Some(env.border(BorderRole::StrongBorder))
+        } else {
+            None
+        };
         engine.begin_d2d(None, None);
         if t > 0.01 {
             let fill = ctx.accent.with_alpha(t);
             fill_rrect(engine, bx, 5.0, fill);
-            if t < 0.99 {
+            if let Some(sb) = strong_border {
+                stroke_rrect(engine, bx, 5.0, sb, 1.25);
+            } else if t < 0.99 {
                 stroke_rrect(engine, bx, 5.0, ctx.card_border().with_alpha(1.0 - t), 1.0);
             }
-            if let Ok(wb) = engine.brush(ColorF::WHITE.with_alpha(t)) {
+            let check_ink = best_contrast_foreground(ctx.accent).with_alpha(t);
+            if let Ok(wb) = engine.brush(check_ink) {
                 draw_icon(
                     &engine.d2d_dc,
                     &engine.d2d_factory,
@@ -71,17 +84,14 @@ impl GlassCheckbox {
                 ColorF::WHITE
             };
             fill_rrect(engine, bx, 5.0, bg);
-            stroke_rrect(
-                engine,
-                bx,
-                5.0,
-                if hovered {
-                    ctx.accent.with_alpha(0.65)
-                } else {
-                    ctx.txt_secondary().with_alpha(0.38)
-                },
-                1.1,
-            );
+            let bd = if let Some(sb) = strong_border {
+                sb
+            } else if hovered {
+                ctx.accent.with_alpha(0.65)
+            } else {
+                ctx.txt_secondary().with_alpha(0.38)
+            };
+            stroke_rrect(engine, bx, 5.0, bd, if high_contrast { 1.25 } else { 1.1 });
         }
 
         draw_text(
@@ -127,6 +137,15 @@ impl GlassRadioGroup {
             w
         };
 
+        let high_contrast = ctx.contrast == ContrastPreference::Increased;
+        let strong_border = if high_contrast {
+            let mut env = ColorEnvironment::from_theme(ctx.theme, ctx.is_dark);
+            env.contrast = ctx.contrast;
+            Some(env.border(BorderRole::StrongBorder))
+        } else {
+            None
+        };
+        let dot_ink = best_contrast_foreground(ctx.accent);
         engine.begin_d2d(None, None);
         for (i, label) in options.iter().enumerate() {
             let r = if horizontal {
@@ -159,7 +178,9 @@ impl GlassRadioGroup {
             if let Ok(b) = engine.brush(bg) {
                 unsafe { engine.d2d_dc.FillEllipse(&ell, &b) };
             }
-            let ring_col = if sel {
+            let ring_col = if let Some(sb) = strong_border {
+                sb
+            } else if sel {
                 ctx.accent
             } else if hov {
                 ctx.accent.with_alpha(0.60)
@@ -167,7 +188,11 @@ impl GlassRadioGroup {
                 ctx.txt_secondary().with_alpha(0.38)
             };
             if let Ok(rb) = engine.brush(ring_col) {
-                unsafe { engine.d2d_dc.DrawEllipse(&ell, &rb, 1.15, None) };
+                unsafe {
+                    engine
+                        .d2d_dc
+                        .DrawEllipse(&ell, &rb, if high_contrast { 1.35 } else { 1.15 }, None)
+                };
             }
             if sel {
                 let inner = D2D1_ELLIPSE {
@@ -175,7 +200,7 @@ impl GlassRadioGroup {
                     radiusX: 3.1,
                     radiusY: 3.1,
                 };
-                if let Ok(wb) = engine.brush(ColorF::WHITE) {
+                if let Ok(wb) = engine.brush(dot_ink) {
                     unsafe { engine.d2d_dc.FillEllipse(&inner, &wb) };
                 }
             }

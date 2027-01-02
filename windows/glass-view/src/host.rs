@@ -88,6 +88,18 @@ pub struct AppOptions {
     /// keeps its value); `Some(v)` calls `glass_core::set_ui_scale(v)` at launch. The CLI
     /// flag `--ui-scale <f32>` overrides it (useful for `--shot`).
     pub ui_scale: Option<f32>,
+    /// GlassUI-owned clarity parameter (`0.0..=1.0`, defaults to `DEFAULT_GLASS_CLARITY`).
+    pub clarity: f32,
+    /// Optional app accent source policy (defaults to contract `AppDefined`).
+    pub accent_policy: Option<glass_core::AccentPolicy>,
+    /// Initial Reduce Transparency accessibility preference.
+    pub reduce_transparency: bool,
+    /// Initial accessibility contrast preference.
+    pub contrast: glass_core::ContrastPreference,
+    /// Initial Reduce Motion accessibility preference.
+    pub reduce_motion: bool,
+    /// Initial reading and layout direction (`Ltr` / `Rtl`).
+    pub layout_direction: crate::environment::LayoutDirection,
 }
 
 impl Default for AppOptions {
@@ -100,6 +112,12 @@ impl Default for AppOptions {
             min_height: 380.0,
             dark: false,
             ui_scale: None,
+            clarity: glass_core::DEFAULT_GLASS_CLARITY,
+            accent_policy: None,
+            reduce_transparency: false,
+            contrast: glass_core::ContrastPreference::Standard,
+            reduce_motion: false,
+            layout_direction: crate::environment::LayoutDirection::Ltr,
         }
     }
 }
@@ -493,13 +511,32 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
     );
     let engine = GlassEngine::new(hwnd, cw, ch, dpi)?;
     let viewport = (cw as f32 / engine.dpi_scale, ch as f32 / engine.dpi_scale);
+    let mut theme = glass_core::ThemeConfig::default();
+    theme.glass_clarity = opts.clarity.clamp(0.0, 1.0);
+    theme.reduce_transparency = opts.reduce_transparency;
+    if let Some(glass_core::AccentPolicy::AppDefined(c) | glass_core::AccentPolicy::UserSelected(c)) = opts.accent_policy {
+        theme.accent_hex = c.to_hex();
+    } else if matches!(opts.accent_policy, Some(glass_core::AccentPolicy::FollowPlatform)) {
+        theme.follow_system_accent = true;
+    }
     let mut runtime = Runtime::mount::<A>(RuntimeOptions {
         viewport,
         dark,
         args: args.clone(),
-        theme: glass_core::ThemeConfig::default(),
+        theme,
         ..RuntimeOptions::default()
     });
+    let mut root_env = runtime.environment().clone();
+    root_env.color.contrast = opts.contrast;
+    if let Some(policy) = opts.accent_policy {
+        root_env.color.accent_policy = policy;
+    }
+    if opts.reduce_transparency {
+        root_env.color.transparency = glass_core::TransparencyPreference::Reduced;
+    }
+    root_env.reduce_motion = opts.reduce_motion;
+    root_env.layout_direction = opts.layout_direction;
+    runtime.set_environment(root_env);
     runtime.set_hwnd(hwnd);
     crate::uia::install(hwnd);
     runtime.set_wake_host(move || unsafe {
@@ -757,6 +794,23 @@ fn sync_ime(h: &mut Host) {
 
 fn render_now(h: &mut Host) {
     h.runtime.render(&mut h.engine, true);
+    if h.engine.is_device_lost() {
+        let w = h.engine.width.max(1);
+        let hh = h.engine.height.max(1);
+        let dpi = h.engine.dpi.max(96.0);
+        match GlassEngine::new(h.hwnd, w, hh, dpi) {
+            Ok(new_engine) => {
+                h.engine = new_engine;
+                h.runtime.use_engine_measure(&h.engine);
+                h.runtime.mark_dirty();
+                h.runtime.render(&mut h.engine, true);
+                eprintln!("GlassUI host: recovered D3D11 device after device loss.");
+            }
+            Err(e) => {
+                eprintln!("GlassUI host: failed to recreate GlassEngine after device loss: {e:?}");
+            }
+        }
+    }
     sync_ime(h);
     sync_uia_throttled(h, false);
 }
@@ -787,32 +841,19 @@ fn sync_uia_throttled(h: &mut Host, force: bool) {
     sync_uia(h);
 }
 
-/// Publishes the runtime's keyed / focusable nodes to the UIA provider as child fragments
-/// (logical dp rects → screen pixels using the client origin and DPI scale).
+/// Publishes the runtime's unified `SemanticTree` (main tree + active overlay/modal layers)
+/// to the UIA provider as hierarchical fragments (logical dp rects → screen pixels).
 fn sync_uia(h: &mut Host) {
     let scale = h.engine.dpi_scale as f64;
     let mut origin = POINT::default();
     unsafe {
         let _ = ClientToScreen(h.hwnd, &mut origin);
     }
-    let children: Vec<UiaChild> = h
-        .runtime
-        .uia_nodes()
-        .into_iter()
-        .map(|n| UiaChild {
-            name: n.name,
-            control_type: n.control_type,
-            rect: (
-                origin.x as f64 + n.rect.x as f64 * scale,
-                origin.y as f64 + n.rect.y as f64 * scale,
-                n.rect.w as f64 * scale,
-                n.rect.h as f64 * scale,
-            ),
-            focusable: n.focusable,
-            enabled: n.enabled,
-            focused: n.focused,
-        })
-        .collect();
+    h.runtime
+        .set_window_origin_px(origin.x as f32, origin.y as f32);
+    let sem_tree = h.runtime.semantic_tree();
+    let children: Vec<UiaChild> =
+        crate::uia::from_semantic_tree(&sem_tree, (origin.x as f64, origin.y as f64), scale);
     crate::uia::set_children(h.hwnd, children);
 }
 
@@ -830,6 +871,12 @@ fn sync_engine_size(h: &mut Host, hwnd: HWND, explicit_dpi: Option<f32>) {
         eprintln!("GlassEngine::resize failed: {e:?}");
     }
     h.runtime.use_engine_measure(&h.engine);
+    let mut origin = POINT::default();
+    unsafe {
+        let _ = ClientToScreen(hwnd, &mut origin);
+    }
+    h.runtime
+        .set_window_origin_px(origin.x as f32, origin.y as f32);
     h.runtime.set_viewport(
         w as f32 / h.engine.dpi_scale,
         hh as f32 / h.engine.dpi_scale,
@@ -842,6 +889,11 @@ fn tick(h: &mut Host) {
     let dt = (now - h.last_frame).as_secs_f32().clamp(0.0005, 0.05);
     h.last_frame = now;
     h.runtime.use_engine_measure(&h.engine);
+    for act in crate::uia::drain_actions() {
+        if h.runtime.apply_uia_action(act) {
+            h.runtime.mark_dirty();
+        }
+    }
     let redraw = h.runtime.tick(dt);
     // Keep the live-liquid lens region in sync when layout/animations changed (window moves
     // and resizes already call `sync_sidebar_liquid` directly in `wnd_proc`).
@@ -1402,6 +1454,12 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         }
         WM_MOVE => {
             if let Some(h) = host() {
+                let mut origin = POINT::default();
+                unsafe {
+                    let _ = ClientToScreen(hwnd, &mut origin);
+                }
+                h.runtime
+                    .set_window_origin_px(origin.x as f32, origin.y as f32);
                 if h.active_popup.is_some() {
                     dismiss_floating_popup(h, true);
                 }

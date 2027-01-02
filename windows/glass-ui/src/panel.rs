@@ -325,6 +325,7 @@ impl GlassPanel {
             is_dark: ctx.is_dark,
             accent: ctx.accent,
             appears_active: ctx.appears_active,
+            contrast: ctx.contrast,
             glass,
             overlay_glass: glass,
             tint: res.tint_color,

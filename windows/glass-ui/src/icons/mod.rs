@@ -347,10 +347,10 @@ mod tests {
             glyph_index(icon).is_some()
         }
         let all = [
-            Icon::Home, Icon::Grid, Icon::Sparkle, Icon::Sparkles, Icon::Columns, Icon::Search,
+            Icon::Home, Icon::Grid, Icon::Sparkle, Icon::Columns, Icon::Search,
             Icon::Bell, Icon::Sliders, Icon::Plus, Icon::Minimize, Icon::Close, Icon::Copy,
             Icon::Palette, Icon::Trash, Icon::Check, Icon::Share, Icon::Heart, Icon::Bookmark,
-            Icon::Play, Icon::Star, Icon::Download, Icon::More, Icon::Ellipsis, Icon::Folder,
+            Icon::Play, Icon::Star, Icon::Download, Icon::More, Icon::Folder,
             Icon::FolderOpen, Icon::Link, Icon::Refresh, Icon::Minus, Icon::ChevronLeft,
             Icon::ChevronUp, Icon::ChevronDown, Icon::ChevronRight, Icon::Eye, Icon::EyeOff,
             Icon::Info, Icon::Warning, Icon::Eyedropper, Icon::Sun, Icon::Moon, Icon::Lock,
@@ -365,22 +365,12 @@ mod tests {
             Icon::Note, Icon::Clock, Icon::User, Icon::Users, Icon::Save, Icon::Upload,
             Icon::ExternalLink, Icon::Code, Icon::Terminal, Icon::Database, Icon::Wifi,
             Icon::Volume, Icon::Mic, Icon::Camera, Icon::Printer, Icon::Zap, Icon::Activity,
-            Icon::ShoppingCart, Icon::ShoppingBag, Icon::Gift, Icon::Music, Icon::Shield,
+            Icon::ShoppingCart, Icon::Gift, Icon::Music, Icon::Shield,
             Icon::Globe, Icon::Flame, Icon::Leaf, Icon::Droplet, Icon::Coffee, Icon::Smile,
             Icon::MessageCircle, Icon::AtSign, Icon::Hash, Icon::Plane,
         ];
         for icon in all {
             assert!(backed(icon), "{icon:?} has no Lucide glyph");
-        }
-        // Aliases resolve to the same Lucide name as their primary.
-        for (alias, primary) in [
-            (Icon::Ellipsis, Icon::More),
-            (Icon::Sparkles, Icon::Sparkle),
-            (Icon::ShoppingBag, Icon::Bag),
-        ] {
-            let a = GLYPHS[glyph_index(alias).unwrap()].lucide;
-            let b = GLYPHS[glyph_index(primary).unwrap()].lucide;
-            assert_eq!(a, b, "{alias:?} should alias {primary:?}");
         }
     }
 

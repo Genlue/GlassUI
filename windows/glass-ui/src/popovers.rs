@@ -18,7 +18,7 @@ use windows::Win32::Graphics::DirectWrite::{
 };
 use windows_numerics::Vector2;
 
-use crate::button::{GlassButton, GlassButtonStyle};
+use crate::button::{ButtonOptions, GlassButton, GlassButtonStyle};
 use crate::primitives::{
     draw_icon, draw_text, fill_rect, fill_rrect, raw_draw_text, scale_about_center, stroke_rrect,
     GlassContext, Icon,
@@ -460,60 +460,11 @@ impl GlassPopover {
         }
     }
 
-    /// Renders an anchored glass popover bubble above `anchor` with a subtle triangle pointer.
-    /// Matches SwiftUI 27 `.popover`: smooth fade from `alpha = 0` with gentle `0.96 -> 1.0` settle.
-    ///
-    /// Legacy text-title/text-body entry point. Returns the unscaled layout rect for hit
-    /// testing (unchanged behavior). The body text keeps its original rendering contract:
-    /// `draw_text` runs in an active D2D session, inside the popover opacity layer and the
-    /// panel clip, so it fades/scales with the shell. For caller-drawn content use
-    /// [`GlassPopover::draw_with_content`].
-    #[allow(clippy::too_many_arguments)]
-    pub fn draw(
-        engine: &GlassEngine,
-        ctx: &GlassContext,
-        anchor: Rect,
-        width: f32,
-        height: f32,
-        title: &str,
-        body: &str,
-        anim_progress: f32,
-    ) -> Rect {
-        let p = anim_progress.clamp(0.0, 1.0);
-        if p <= 0.004 {
-            return Rect::default();
-        }
-        let (layout, _frame) = Self::draw_shell_legacy(
-            engine,
-            ctx,
-            anchor,
-            width,
-            height,
-            title,
-            p,
-            |engine, ctx, area| {
-                draw_text(
-                    engine,
-                    body,
-                    area,
-                    11.0,
-                    DWRITE_FONT_WEIGHT_NORMAL,
-                    ctx.txt_secondary(),
-                    DWRITE_TEXT_ALIGNMENT_LEADING,
-                    DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
-                    true,
-                );
-            },
-        );
-        layout
-    }
-
     /// Content-closure host for an anchored glass popover (SwiftUI `.popover { content }`).
     ///
-    /// Resolves the `Popover` surface role (blur, material, tint) exactly like
-    /// [`GlassPopover::draw`], paints the glass panel, pointer arrow and optional title in
-    /// its own Direct2D session (with its own opacity layer), pops that layer and ends the
-    /// session. Only then is `content` invoked — with **no active Direct2D session and no
+    /// Resolves the `Popover` surface role (blur, material, tint), paints the glass panel,
+    /// pointer arrow and optional title in its own Direct2D session (with its own opacity
+    /// layer), pops that layer and ends the session. Only then is `content` invoked — with **no active Direct2D session and no
     /// clip** — so it can call any standard `glass-ui` control directly (including
     /// `GlassPicker`, `SegmentedState::draw`, `GlassStepper`, or buttons that need the
     /// auto-contrast offscreen mask). Raw D2D work such as `Text::draw`, `GlassBadge::draw`,
@@ -656,58 +607,6 @@ impl GlassPopover {
             content(engine, ctx, frame.content);
         });
         frame
-    }
-
-    /// Legacy shell renderer used only by the text-body [`GlassPopover::draw`] entry point.
-    /// It deliberately keeps the old contract: `content` (plain `draw_text`) runs inside the
-    /// active D2D session, the pushed opacity layer and the panel clip. New caller-drawn
-    /// content must use the post-session path in [`GlassPopover::draw_with_content`].
-    #[allow(clippy::too_many_arguments)]
-    fn draw_shell_legacy<F>(
-        engine: &GlassEngine,
-        ctx: &GlassContext,
-        anchor: Rect,
-        width: f32,
-        height: f32,
-        title: &str,
-        p: f32,
-        content: F,
-    ) -> (Rect, PopoverFrame)
-    where
-        F: FnOnce(&GlassEngine, &GlassContext, Rect),
-    {
-        // The legacy text entry always reserves the title strip, even for an empty title.
-        let has_title = true;
-        let (base, frame) = popover_geometry(anchor, width, height, has_title, p);
-        let r = frame.panel;
-        // Resolve the Popover role (blur + material + backdrop) inside the component.
-        let ctx = &ctx.overlay(engine, glass_core::GlassSurfaceRole::Popover);
-        draw_popover_surface(engine, ctx, &frame, p);
-        engine.begin_d2d(None, None);
-        let layer = engine.push_opacity_layer(p);
-        paint_popover_chrome(
-            engine,
-            ctx,
-            anchor,
-            &frame,
-            title,
-            has_title,
-            PopoverPlacement::Above,
-        );
-        let clip = crate::primitives::d2d_rect(r.inset(1.0));
-        unsafe {
-            engine.d2d_dc.PushAxisAlignedClip(
-                &clip,
-                windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED,
-            );
-        }
-        content(engine, ctx, frame.content);
-        unsafe {
-            engine.d2d_dc.PopAxisAlignedClip();
-        }
-        engine.pop_opacity_layer(layer);
-        engine.end_d2d();
-        (base, frame)
     }
 }
 
@@ -968,93 +867,25 @@ fn draw_sheet_actions(
     } else {
         p * SHEET_DISABLED_ACTION_ALPHA
     };
-    GlassButton::draw_alpha(
+    let _ = GlassButton::draw_with(
         engine,
         ctx,
         frame.cancel,
-        options.cancel_label,
-        None,
-        GlassButtonStyle::Bordered,
-        1.0,
-        false,
-        cancel_opacity,
+        ButtonOptions::new(options.cancel_label)
+            .style(GlassButtonStyle::Bordered)
+            .opacity(cancel_opacity),
     );
-    GlassButton::draw_alpha(
-        engine,
-        ctx,
-        frame.confirm,
-        options.confirm_label,
-        Some(Icon::Check),
-        GlassButtonStyle::Prominent,
-        1.0,
-        false,
-        confirm_opacity,
-    );
+    let mut confirm_opts = ButtonOptions::new(options.confirm_label)
+        .icon(Icon::Check)
+        .style(GlassButtonStyle::Prominent)
+        .opacity(confirm_opacity);
+    let _ = &mut confirm_opts;
+    let _ = GlassButton::draw_with(engine, ctx, frame.confirm, confirm_opts);
 }
 
 pub struct GlassSheet;
 
 impl GlassSheet {
-    /// Renders a centered SwiftUI 27 modal `.sheet` over a soft dimmed scrim.
-    ///
-    /// Legacy text-body overload. Keeps the original rendering contract: the body text is
-    /// drawn with `draw_text` inside the sheet's active Direct2D session, opacity layer and
-    /// content-card clip, then the default action buttons are drawn. Returns
-    /// `(cancel_btn_rect, confirm_btn_rect)`. Use [`GlassSheet::draw_with`] or
-    /// [`GlassSheet::draw_options`] for arbitrary controls / composable content.
-    #[allow(clippy::too_many_arguments)]
-    pub fn draw(
-        engine: &GlassEngine,
-        ctx: &GlassContext,
-        win_w: f32,
-        win_h: f32,
-        sheet_w: f32,
-        sheet_h: f32,
-        title: &str,
-        subtitle: &str,
-        body: &str,
-        anim_progress: f32,
-    ) -> (Rect, Rect) {
-        let p = anim_progress.clamp(0.0, 1.0);
-        if p <= 0.004 {
-            return (Rect::default(), Rect::default());
-        }
-        let options = SheetOptions::new(title, subtitle, sheet_w, sheet_h);
-        let frame = sheet_geometry(win_w, win_h, &options, p);
-        let inner = frame.content.inset(-14.0);
-        let ctx = &ctx.overlay(engine, glass_core::GlassSurfaceRole::Modal);
-        draw_sheet_surface(engine, ctx, win_w, win_h, &frame, p);
-        engine.begin_d2d(None, None);
-        let layer = engine.push_opacity_layer(p);
-        paint_sheet_chrome(engine, ctx, &options, &frame);
-        // Legacy path: raw body text stays inside the active D2D session and card clip.
-        let clip = crate::primitives::d2d_rect(inner.inset(1.0));
-        unsafe {
-            engine.d2d_dc.PushAxisAlignedClip(
-                &clip,
-                windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED,
-            );
-        }
-        draw_text(
-            engine,
-            body,
-            frame.content,
-            12.0,
-            DWRITE_FONT_WEIGHT_NORMAL,
-            ctx.txt_primary(),
-            DWRITE_TEXT_ALIGNMENT_LEADING,
-            DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
-            true,
-        );
-        unsafe {
-            engine.d2d_dc.PopAxisAlignedClip();
-        }
-        engine.pop_opacity_layer(layer);
-        engine.end_d2d();
-        draw_sheet_actions(engine, ctx, &options, &frame, p);
-        (frame.cancel, frame.confirm)
-    }
-
     /// Sheet container with caller-provided content and the default action bar
     /// (SwiftUI `.sheet { content }`).
     ///
@@ -1072,9 +903,7 @@ impl GlassSheet {
     /// `content` is only called once the clamped progress reaches
     /// [`CONTENT_REVEAL_THRESHOLD`] (`0.995`). While the sheet is still fading/scaling in or
     /// out the shell and action buttons animate alone; the frame geometry is still returned,
-    /// but content is never composed at a partially scaled position. Use [`GlassSheet::draw`]
-    /// for a plain text body, which keeps the legacy active-D2D, opacity-layered and clipped
-    /// text path.
+    /// but content is never composed at a partially scaled position.
     ///
     /// Returns `(cancel_btn_rect, confirm_btn_rect)`. Equivalent to
     /// `draw_options` with `SheetOptions::new(title, subtitle, sheet_w, sheet_h)`.
@@ -1267,31 +1096,25 @@ impl GlassAlert {
         let by = r.bottom() - 48.0;
         let cancel_r = Rect::new(r.x + 22.0, by, bw, 32.0);
         let act_r = Rect::new(cancel_r.right() + 10.0, by, bw, 32.0);
-        GlassButton::draw_alpha(
+        let _ = GlassButton::draw_with(
             engine,
             ctx,
             cancel_r,
-            cancel_label,
-            None,
-            GlassButtonStyle::Bordered,
-            1.0,
-            false,
-            p,
+            ButtonOptions::new(cancel_label)
+                .style(GlassButtonStyle::Bordered)
+                .opacity(p),
         );
-        GlassButton::draw_alpha(
+        let _ = GlassButton::draw_with(
             engine,
             ctx,
             act_r,
-            action_label,
-            None,
-            if destructive {
-                GlassButtonStyle::Destructive
-            } else {
-                GlassButtonStyle::Prominent
-            },
-            1.0,
-            false,
-            p,
+            ButtonOptions::new(action_label)
+                .style(if destructive {
+                    GlassButtonStyle::Destructive
+                } else {
+                    GlassButtonStyle::Prominent
+                })
+                .opacity(p),
         );
         (cancel_r, act_r)
     }
@@ -1359,17 +1182,6 @@ fn place_tooltip(
 pub struct GlassTooltip;
 
 impl GlassTooltip {
-    /// Measures `(width_dp, height_dp)` for a compact tooltip pill.
-    ///
-    /// Legacy character-count estimate, kept unchanged for existing callers. New layout code
-    /// should prefer [`Self::measure_text`], which measures the real DirectWrite advance.
-    pub fn measure(text: &str) -> (f32, f32) {
-        (
-            (text.chars().count() as f32 * 9.5 + 24.0).clamp(64.0, 260.0),
-            28.0,
-        )
-    }
-
     /// Measures `(width_dp, height_dp)` for a tooltip pill using the real DirectWrite
     /// advance width of `text` at 10.5 dp / Medium, plus 24 dp horizontal padding.
     ///
@@ -1447,33 +1259,6 @@ impl GlassTooltip {
         engine.end_d2d();
     }
 
-    /// Renders a compact capsule hover tooltip (`.help(_:)`) above `(anchor_x, anchor_y)`.
-    ///
-    /// Legacy entry point: keeps its original character-count width estimate (64..260 dp),
-    /// 10 dp anchor gap and 8 dp top/left window margin, unchanged.
-    pub fn draw(
-        engine: &GlassEngine,
-        ctx: &GlassContext,
-        anchor_x: f32,
-        anchor_y: f32,
-        text: &str,
-        opacity: f32,
-    ) {
-        let op = opacity.clamp(0.0, 1.0);
-        if op <= 0.01 || text.is_empty() {
-            return;
-        }
-        let est_w = (text.chars().count() as f32 * 9.5 + 24.0).clamp(64.0, 260.0);
-        let h = 28.0;
-        let r = Rect::new(
-            (anchor_x - est_w * 0.5).max(8.0),
-            (anchor_y - h - 10.0 + (1.0 - op) * 3.0).max(8.0),
-            est_w,
-            h,
-        );
-        Self::paint_pill(engine, ctx, r, text, op);
-    }
-
     /// Renders a tooltip pill for the hover point `(anchor_x, anchor_y)`, constrained to
     /// `bounds` and placed according to `placement`:
     ///
@@ -1486,9 +1271,7 @@ impl GlassTooltip {
     ///   than `bounds`, it is pinned to `bounds.x` without shrinking.
     ///
     /// The pill width comes from [`Self::measure_text`] (real text measurement + padding,
-    /// clamped to 64..320 dp); the height is 28 dp. Visibility, the 0..1 opacity clamp, the
-    /// 3 dp slide-in and the glass/text painting match [`Self::draw`]; the legacy `draw`
-    /// itself is untouched.
+    /// clamped to 64..320 dp); the height is 28 dp.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_placed(
         engine: &GlassEngine,
@@ -1812,35 +1595,29 @@ impl GlassConfirmationDialog {
         let mut y = base.y + 82.0;
         for (lbl, destructive) in actions {
             let r = Rect::new(base.x + 18.0, y, base.w - 36.0, btn_h);
-            GlassButton::draw_alpha(
+            let _ = GlassButton::draw_with(
                 engine,
                 ctx,
                 r,
-                lbl,
-                None,
-                if *destructive {
-                    GlassButtonStyle::Destructive
-                } else {
-                    GlassButtonStyle::Glass
-                },
-                1.0,
-                false,
-                p,
+                ButtonOptions::new(lbl)
+                    .style(if *destructive {
+                        GlassButtonStyle::Destructive
+                    } else {
+                        GlassButtonStyle::Glass
+                    })
+                    .opacity(p),
             );
             act_rects.push(r);
             y += btn_h + gap;
         }
         let cancel_r = Rect::new(base.x + 18.0, y + 4.0, base.w - 36.0, btn_h);
-        GlassButton::draw_alpha(
+        let _ = GlassButton::draw_with(
             engine,
             ctx,
             cancel_r,
-            cancel_label,
-            None,
-            GlassButtonStyle::Bordered,
-            1.0,
-            false,
-            p,
+            ButtonOptions::new(cancel_label)
+                .style(GlassButtonStyle::Bordered)
+                .opacity(p),
         );
         (act_rects, cancel_r)
     }

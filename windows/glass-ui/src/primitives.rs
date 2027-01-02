@@ -33,6 +33,7 @@ pub struct GlassContext<'a> {
     pub is_dark: bool,
     pub accent: ColorF,
     pub appears_active: bool,
+    pub contrast: glass_core::ContrastPreference,
     pub glass: LiquidGlass,
     pub overlay_glass: LiquidGlass,
     pub tint: ColorF,
@@ -78,6 +79,7 @@ impl<'a> GlassContext<'a> {
             is_dark,
             accent,
             appears_active: theme.appears_active,
+            contrast: glass_core::ContrastPreference::Standard,
             glass: theme.glass_for_role(GlassSurfaceRole::Chrome, is_dark),
             overlay_glass: theme.glass_for_role(GlassSurfaceRole::Popover, is_dark),
             tint: res.tint_color,
@@ -101,6 +103,7 @@ impl<'a> GlassContext<'a> {
             is_dark,
             accent,
             appears_active: theme.appears_active,
+            contrast: glass_core::ContrastPreference::Standard,
             glass: theme.glass_for_role(GlassSurfaceRole::Chrome, is_dark),
             overlay_glass: theme.glass_for_role(GlassSurfaceRole::Popover, is_dark),
             tint: res.tint_color,
@@ -143,6 +146,7 @@ impl<'a> GlassContext<'a> {
             is_dark,
             accent,
             appears_active: theme.appears_active,
+            contrast: glass_core::ContrastPreference::Standard,
             glass: theme.glass_for_role(GlassSurfaceRole::Chrome, is_dark),
             overlay_glass: theme.glass_for_role(GlassSurfaceRole::Popover, is_dark),
             tint: res.tint_color,
@@ -213,6 +217,7 @@ impl<'a> GlassContext<'a> {
             is_dark: self.is_dark,
             accent: self.accent,
             appears_active: self.appears_active,
+            contrast: self.contrast,
             glass: self.theme.glass_for_role(role, self.is_dark),
             overlay_glass: self.theme.glass_for_role(role, self.is_dark),
             tint: res.tint_color,
@@ -874,8 +879,6 @@ pub enum Icon {
     Activity,
     /// Shopping cart.
     ShoppingCart,
-    /// Shopping bag (alias of [`Icon::Bag`]).
-    ShoppingBag,
     /// Wrapped gift.
     Gift,
     /// Musical note.
@@ -904,10 +907,6 @@ pub enum Icon {
     Plane,
     /// Open folder.
     FolderOpen,
-    /// Alias of [`Icon::More`] (horizontal ellipsis).
-    Ellipsis,
-    /// Alias of [`Icon::Sparkle`] (sparkles).
-    Sparkles,
     /// Caller-supplied vector path registered at compile time (no closed enum needed).
     Custom(&'static IconPath),
 }

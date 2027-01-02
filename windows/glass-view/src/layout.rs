@@ -203,6 +203,7 @@ pub fn layout_elements(
     measure: &dyn TextMeasure,
 ) -> ElementLayout {
     let (nodes, overlays) = flatten_detached(root);
+    let default_env = crate::environment::Environment::default();
     let out = compute(
         &nodes,
         nodes.len(),
@@ -212,6 +213,7 @@ pub fn layout_elements(
         &HashMap::new(),
         &HashMap::new(),
         None,
+        &default_env,
     );
     ElementLayout { rects: out.rects }
 }
@@ -605,6 +607,7 @@ fn stretch_width(kind: &ElementKind) -> bool {
             | ElementKind::Stack(_)
             | ElementKind::Grid { .. }
             | ElementKind::Wrap
+            | ElementKind::CustomLayout(_)
             | ElementKind::ListRow { .. }
             | ElementKind::Panel(_)
             | ElementKind::Card { .. }
@@ -624,6 +627,7 @@ fn stretch_height(kind: &ElementKind) -> bool {
         ElementKind::Stack(_)
             | ElementKind::Grid { .. }
             | ElementKind::Wrap
+            | ElementKind::CustomLayout(_)
             | ElementKind::Panel(_)
             | ElementKind::Card { .. }
             | ElementKind::Scroll
@@ -657,10 +661,25 @@ struct Layout<'a> {
     /// exponential re-measurement across deeply nested `HStack`/`VStack`/`Scroll`/`Card`
     /// trees (e.g. `glass-demo`'s Components page).
     measure_cache: std::cell::RefCell<HashMap<(usize, u32, u32), (f32, f32)>>,
+    /// Inherited runtime environment stack for subtree-scoped `LayoutDirection` (Charter 6.5).
+    env_stack: Vec<crate::environment::Environment>,
     out: LayoutOut,
 }
 
 impl<'a> Layout<'a> {
+    fn is_rtl(&self) -> bool {
+        self.env_stack
+            .last()
+            .is_some_and(|e| e.layout_direction == crate::environment::LayoutDirection::Rtl)
+    }
+
+    fn mirror_x(&self, content: Rect, x: f32, w: f32) -> f32 {
+        if self.is_rtl() {
+            content.right() - (x - content.x) - w
+        } else {
+            x
+        }
+    }
     /// Whether `idx` (or one of its descendants inside a non-fixed-width container) requests
     /// horizontal flex / full-width expansion (e.g. `.fill()`, `divider()`, `spacer()`,
     /// `flex > 0` inside an `HStack`, `grid`, `wrap`, or `list_row`).
@@ -683,6 +702,7 @@ impl<'a> Layout<'a> {
             | ElementKind::Divider(_)
             | ElementKind::Grid { .. }
             | ElementKind::Wrap
+            | ElementKind::CustomLayout(_)
             | ElementKind::ListRow { .. } => true,
             ElementKind::Stack(StackDir::H) => node.children.iter().any(|&c| {
                 let cel = &self.nodes[c].el;
@@ -1116,6 +1136,32 @@ impl<'a> Layout<'a> {
                 let row_gaps = gap * lines.saturating_sub(1) as f32;
                 (max_line_w + pad * 2.0, sum_h + row_gaps + pad * 2.0)
             }
+            ElementKind::CustomLayout(custom) => {
+                let pad = p.padding;
+                let cw = (avail_w - pad * 2.0).max(0.0);
+                let ch = (avail_h - pad * 2.0).max(0.0);
+                let proposal = crate::geometry::LayoutProposal::new(
+                    if cw < INF * 0.5 { Some(cw) } else { None },
+                    if ch < INF * 0.5 { Some(ch) } else { None },
+                );
+                let measurers: Vec<_> = node
+                    .children
+                    .iter()
+                    .map(|&c| {
+                        move |prop: crate::geometry::LayoutProposal| {
+                            let pw = prop.width.unwrap_or(INF);
+                            let ph = prop.height.unwrap_or(INF);
+                            self.measure_node(c, pw, ph)
+                        }
+                    })
+                    .collect();
+                let subviews: Vec<crate::geometry::LayoutSubview<'_>> = measurers
+                    .iter()
+                    .map(|f| crate::geometry::LayoutSubview::new(f))
+                    .collect();
+                let (w, h) = custom.size_that_fits(proposal, &subviews);
+                (w.max(0.0) + pad * 2.0, h.max(0.0) + pad * 2.0)
+            }
             ElementKind::ListRow { .. } => {
                 let pad = p.padding;
                 let cw = (avail_w - pad * 2.0).max(0.0);
@@ -1250,6 +1296,14 @@ impl<'a> Layout<'a> {
             None
         };
         let child_clip = intersect(clip, own_clip);
+        let pushed_env = if let Some(ref modifier) = p.environment {
+            let mut next = self.env_stack.last().cloned().unwrap_or_default();
+            modifier(&mut next);
+            self.env_stack.push(next);
+            true
+        } else {
+            false
+        };
 
         match &el.kind {
             ElementKind::Stack(dir) => match dir {
@@ -1261,6 +1315,34 @@ impl<'a> Layout<'a> {
                 self.arrange_grid(idx, *columns, content, child_clip)
             }
             ElementKind::Wrap => self.arrange_wrap(idx, content, child_clip),
+            ElementKind::CustomLayout(custom) => {
+                let custom = custom.clone();
+                let proposal = crate::geometry::LayoutProposal::exact(content.w, content.h);
+                let child_indices: Vec<usize> = self.nodes[idx].children.clone();
+                let rects = {
+                    let this: &Self = &*self;
+                    let measurers: Vec<_> = child_indices
+                        .iter()
+                        .map(|&c| {
+                            move |prop: crate::geometry::LayoutProposal| {
+                                let pw = prop.width.unwrap_or(INF);
+                                let ph = prop.height.unwrap_or(INF);
+                                this.measure_node(c, pw, ph)
+                            }
+                        })
+                        .collect();
+                    let subviews: Vec<crate::geometry::LayoutSubview<'_>> = measurers
+                        .iter()
+                        .map(|f| crate::geometry::LayoutSubview::new(f))
+                        .collect();
+                    let default_env = crate::environment::Environment::default();
+                    let cur_env = this.env_stack.last().unwrap_or(&default_env);
+                    custom.place_subviews_in(content, proposal, &subviews, cur_env)
+                };
+                for (&c, r) in child_indices.iter().zip(rects.into_iter()) {
+                    self.arrange_node(c, r, child_clip);
+                }
+            }
             ElementKind::ListRow { .. } => {
                 if let Some(&c) = nodes[idx].children.first() {
                     let child = &nodes[c].el;
@@ -1309,6 +1391,7 @@ impl<'a> Layout<'a> {
                         ElementKind::Stack(_)
                         | ElementKind::Grid { .. }
                         | ElementKind::Wrap
+            | ElementKind::CustomLayout(_)
                         | ElementKind::ListRow { .. }
                         | ElementKind::Panel(_)
                         | ElementKind::Card { .. }
@@ -1400,6 +1483,9 @@ impl<'a> Layout<'a> {
             }
             _ => {}
         }
+        if pushed_env {
+            self.env_stack.pop();
+        }
     }
 
     fn arrange_stack_z(&mut self, idx: usize, content: Rect, clip: Option<Rect>) {
@@ -1418,6 +1504,7 @@ impl<'a> Layout<'a> {
                 Align::Center => content.x + (content.w - w) * 0.5,
                 Align::End => content.right() - w,
             };
+            let x = self.mirror_x(content, x, w);
             let y = match align {
                 Align::Start | Align::Stretch => content.y,
                 Align::Center => content.y + (content.h - h) * 0.5,
@@ -1506,7 +1593,8 @@ impl<'a> Layout<'a> {
                 Align::Center => content.y + (content.h - h) * 0.5,
                 Align::End => content.bottom() - h,
             };
-            self.arrange_node(kids[i], Rect::new(x, y, w, h), clip);
+            let placed_x = self.mirror_x(content, x, w);
+            self.arrange_node(kids[i], Rect::new(placed_x, y, w, h), clip);
             x += w + spacing;
         }
     }
@@ -1532,6 +1620,7 @@ impl<'a> Layout<'a> {
             }
             for (col, &c) in chunk.iter().enumerate() {
                 let x = content.x + col as f32 * (cell_w + gap);
+                let placed_x = self.mirror_x(content, x, cell_w);
                 let cp = &self.nodes[c].el.props;
                 let h = if cross == Align::Stretch
                     && cp.height.is_none()
@@ -1546,7 +1635,7 @@ impl<'a> Layout<'a> {
                     Align::Center => y + (row_h - h) * 0.5,
                     Align::End => y + (row_h - h),
                 };
-                self.arrange_node(c, Rect::new(x, cy, cell_w, h), clip);
+                self.arrange_node(c, Rect::new(placed_x, cy, cell_w, h), clip);
             }
             y += row_h + gap;
         }
@@ -1598,7 +1687,8 @@ impl<'a> Layout<'a> {
                     Align::Center => y + (lh - h) * 0.5,
                     Align::End => y + (lh - h),
                 };
-                self.arrange_node(c, Rect::new(x, cy, w, h), clip);
+                let placed_x = self.mirror_x(content, x, w);
+                self.arrange_node(c, Rect::new(placed_x, cy, w, h), clip);
                 x += w + gap;
             }
             y += lh + gap;
@@ -1635,6 +1725,7 @@ impl<'a> Layout<'a> {
                                 ElementKind::Divider(_)
                                     | ElementKind::Grid { .. }
                                     | ElementKind::Wrap
+            | ElementKind::CustomLayout(_)
                                     | ElementKind::ListRow { .. }
                             )
                             || self.has_horizontal_flex(c)
@@ -1674,7 +1765,8 @@ impl<'a> Layout<'a> {
                 Align::Center => content.x + (content.w - w) * 0.5,
                 Align::End => content.x + (content.w - w),
             };
-            self.arrange_node(kids[i], Rect::new(x, y, w, h), clip);
+            let placed_x = self.mirror_x(content, x, w);
+            self.arrange_node(kids[i], Rect::new(placed_x, y, w, h), clip);
             y += h + spacing;
         }
     }
@@ -2072,6 +2164,7 @@ pub(crate) fn compute(
     scrolls: &HashMap<u32, f32>,
     hscrolls: &HashMap<u32, f32>,
     shell_split: Option<f32>,
+    root_env: &crate::environment::Environment,
 ) -> LayoutOut {
     let mut layout = Layout {
         nodes,
@@ -2080,6 +2173,7 @@ pub(crate) fn compute(
         hscrolls,
         shell_split,
         measure_cache: std::cell::RefCell::new(HashMap::with_capacity(nodes.len() * 2)),
+        env_stack: vec![root_env.clone()],
         out: LayoutOut {
             rects: vec![Rect::default(); nodes.len()],
             clips: vec![None; nodes.len()],
@@ -2100,6 +2194,7 @@ pub(crate) fn compute(
         ElementKind::Stack(_)
             | ElementKind::Grid { .. }
             | ElementKind::Wrap
+            | ElementKind::CustomLayout(_)
             | ElementKind::Panel(_)
             | ElementKind::Card { .. }
             | ElementKind::Scroll

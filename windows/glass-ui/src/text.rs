@@ -154,12 +154,6 @@ impl Text {
         self
     }
 
-    /// DirectWrite-interop alias for [`Text::weight`] that only accepts `DWRITE_FONT_WEIGHT`.
-    pub fn weight_dw(mut self, weight: DWRITE_FONT_WEIGHT) -> Self {
-        self.weight = FontWeight::from_dwrite(weight);
-        self
-    }
-
     pub fn color(mut self, color: ColorF) -> Self {
         self.color = color;
         self
@@ -449,28 +443,6 @@ impl Drop for TextTransformGuard<'_> {
 }
 
 /// Convenience free-function measurement using the same layout path as `Text`.
-///
-/// Legacy signature: `weight` is a DirectWrite weight. New backend-independent code can
-/// use [`measure_text_weighted`] with a [`FontWeight`].
-pub fn measure_text(
-    engine: &GlassEngine,
-    text: &str,
-    max_width: f32,
-    size_dp: f32,
-    weight: DWRITE_FONT_WEIGHT,
-    wrap: bool,
-) -> TextMetrics {
-    measure_text_weighted(
-        engine,
-        text,
-        max_width,
-        size_dp,
-        FontWeight::from_dwrite(weight),
-        wrap,
-    )
-}
-
-/// Backend-independent variant of [`measure_text`] taking a [`FontWeight`].
 pub fn measure_text_weighted(
     engine: &GlassEngine,
     text: &str,
@@ -488,26 +460,6 @@ pub fn measure_text_weighted(
 
 /// Returns the longest prefix of `text` that fits `max_width` with an ellipsis appended.
 /// Fast-paths when the full string fits; otherwise binary-searches by Unicode scalar value.
-///
-/// Legacy signature: `weight` is a DirectWrite weight. New backend-independent code can
-/// use [`truncate_text_weighted`] with a [`FontWeight`].
-pub fn truncate_text(
-    engine: &GlassEngine,
-    text: &str,
-    max_width: f32,
-    size_dp: f32,
-    weight: DWRITE_FONT_WEIGHT,
-) -> String {
-    truncate_text_weighted(
-        engine,
-        text,
-        max_width,
-        size_dp,
-        FontWeight::from_dwrite(weight),
-    )
-}
-
-/// Backend-independent variant of [`truncate_text`] taking a [`FontWeight`].
 pub fn truncate_text_weighted(
     engine: &GlassEngine,
     text: &str,
@@ -649,10 +601,6 @@ mod tests {
         let legacy = Text::new("a").weight(DWRITE_FONT_WEIGHT_BOLD);
         assert_eq!(legacy.weight, FontWeight::Bold);
         assert_eq!(legacy.weight.to_dwrite(), DWRITE_FONT_WEIGHT_BOLD);
-
-        let direct = Text::new("a").weight_dw(DWRITE_FONT_WEIGHT_MEDIUM);
-        assert_eq!(direct.weight, FontWeight::Medium);
-        assert_eq!(direct.weight, FontWeight::from(DWRITE_FONT_WEIGHT_MEDIUM));
     }
 
     #[test]

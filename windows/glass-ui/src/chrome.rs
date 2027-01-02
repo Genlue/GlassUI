@@ -627,7 +627,3 @@ pub struct SidebarNavItem<'a> {
     pub label: &'a str,
     pub label_en: &'a str,
 }
-
-/// Compatibility alias for the old hardcoded sidebar shell. New code should use
-/// `GlassSidebar` from the crate root with explicit `SidebarOptions` and content.
-pub type DockedSidebar = crate::sidebar::GlassSidebar;

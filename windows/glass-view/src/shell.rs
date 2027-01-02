@@ -365,6 +365,7 @@ pub(crate) fn draw_shell_sidebar_page(
         is_dark,
         accent,
         appears_active: theme.appears_active,
+        contrast: glass_core::ContrastPreference::Standard,
         glass: LiquidGlass::regular(),
         overlay_glass: LiquidGlass::overlay(),
         tint: res.tint_color,

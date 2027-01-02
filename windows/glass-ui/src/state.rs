@@ -481,12 +481,6 @@ impl CheckboxState {
         self.checked
     }
 
-    /// Alias of [`Self::checked`], mirroring `ToggleState::is_on` / `DisclosureState::is_expanded`.
-    #[inline]
-    pub const fn is_checked(&self) -> bool {
-        self.checked
-    }
-
     /// Animated check-mark progress in `0..=1` for `GlassCheckbox::draw(..., checked_t, ...)`.
     #[inline]
     pub fn progress(&self) -> f32 {
@@ -618,13 +612,11 @@ mod tests {
     fn checkbox_state_owns_check_spring_and_press_feedback() {
         let mut c = CheckboxState::new(false);
         assert!(!c.checked());
-        assert!(!c.is_checked());
         assert_eq!(c.progress(), 0.0);
         assert_eq!(c.press_t(), 0.0);
 
         c.toggle();
         assert!(c.checked());
-        assert!(c.is_checked());
         assert!(c.progress() < 0.01, "checking must animate implicitly");
         c.press();
         for _ in 0..8 {

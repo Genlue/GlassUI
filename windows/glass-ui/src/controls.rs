@@ -3,7 +3,7 @@
 //! - `GlassSlider`: solid crisp white pill thumb at rest -> expands into crystal-clear refracting glass lens with subtle dispersion while pressed/dragged!
 //! - `GlassSegmentedPicker`: gliding clean pill thumb with whisper-light shadow.
 
-use glass_core::{ColorF, Rect};
+use glass_core::{BorderRole, ColorEnvironment, ColorF, ContrastPreference, Rect};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_SEMI_BOLD,
@@ -42,7 +42,13 @@ impl GlassToggle {
             ColorF::rgba(0.0, 0.0, 0.0, 0.13)
         };
         engine.begin_d2d(None, None);
-        fill_rrect(engine, Rect::new(x, y, tw, th), 11.0, track_col);
+        let track_rect = Rect::new(x, y, tw, th);
+        fill_rrect(engine, track_rect, 11.0, track_col);
+        if ctx.contrast == ContrastPreference::Increased {
+            let mut env = ColorEnvironment::from_theme(ctx.theme, ctx.is_dark);
+            env.contrast = ctx.contrast;
+            stroke_rrect(engine, track_rect, 11.0, env.border(BorderRole::StrongBorder), 1.25);
+        }
         engine.end_d2d();
 
         // SwiftUI 27 toggle thumb: smooth gentle elongation while actively pressed (no jerky mid-travel triangle jump).
@@ -164,6 +170,11 @@ impl GlassSlider {
         if fill.w > 2.0 {
             fill_rrect(engine, fill, 2.0, ctx.accent);
         }
+        if ctx.contrast == ContrastPreference::Increased {
+            let mut env = ColorEnvironment::from_theme(ctx.theme, ctx.is_dark);
+            env.contrast = ctx.contrast;
+            stroke_rrect(engine, track, 2.0, env.border(BorderRole::StrongBorder), 1.0);
+        }
         engine.end_d2d();
 
         // Resting: compact 22 x 14 dp clean solid white capsule.
@@ -283,6 +294,17 @@ impl GlassSegmentedPicker {
                 ColorF::rgba(0.0, 0.0, 0.0, 0.05)
             },
         );
+        if ctx.contrast == ContrastPreference::Increased {
+            let mut env = ColorEnvironment::from_theme(ctx.theme, ctx.is_dark);
+            env.contrast = ctx.contrast;
+            stroke_rrect(
+                engine,
+                track,
+                track.h * 0.5,
+                env.border(BorderRole::StrongBorder),
+                1.25,
+            );
+        }
         engine.end_d2d();
 
         // Every rect below (thumb, labels, reported hit cells) comes from `cell_rects`.

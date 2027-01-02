@@ -185,7 +185,8 @@ impl App for DemoApp {
         //    右侧 detail = 四个页面之一；.sheet / .alert / .action_sheet 挂在 shell 根节点上。
         let detail = pages::page(self, cx);
         let root = window_shell(pages::sidebar_spec(self), detail);
-        pages::with_overlays(root, self, want_dark).preferred_color_scheme(Some(want_dark))
+        let mode = if want_dark { ColorMode::Dark } else { ColorMode::Light };
+        pages::with_overlays(root, self, want_dark).preferred_color_scheme(mode)
     }
 
     fn backdrop(&mut self, cx: &mut Cx) -> Option<Element> {

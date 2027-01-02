@@ -7,13 +7,30 @@
 
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 type Waker = Rc<dyn Fn()>;
 
+static NEXT_SIGNAL_ID: AtomicU64 = AtomicU64::new(1);
+
 thread_local! {
     static TRACKER: RefCell<Option<Waker>> = const { RefCell::new(None) };
+    static READ_LOG: RefCell<Option<HashSet<u64>>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` and returns both its result and the set of `State` signal IDs read during `f`
+/// (lightweight observation for predictable dependency tracking, Charter 6.4).
+pub fn observe_reads<R>(f: impl FnOnce() -> R) -> (R, HashSet<u64>) {
+    let prev = READ_LOG.with(|log| log.borrow_mut().replace(HashSet::new()));
+    let out = f();
+    let reads = READ_LOG.with(|log| {
+        let cur = log.borrow_mut().take().unwrap_or_default();
+        *log.borrow_mut() = prev;
+        cur
+    });
+    (out, reads)
 }
 
 /// Runs `f` with `waker` installed as the current dependency tracker.
@@ -25,6 +42,11 @@ pub(crate) fn track<R>(waker: Waker, f: impl FnOnce() -> R) -> R {
 }
 
 fn track_read(signal: &Rc<StateSignal>) {
+    READ_LOG.with(|log| {
+        if let Some(set) = log.borrow_mut().as_mut() {
+            set.insert(signal.id);
+        }
+    });
     if let Some(waker) = TRACKER.with(|t| t.borrow().clone()) {
         // The waker pointer uniquely identifies the runtime instance.
         let key = Rc::as_ptr(&waker) as *const () as usize;
@@ -32,9 +54,18 @@ fn track_read(signal: &Rc<StateSignal>) {
     }
 }
 
-#[derive(Default)]
 struct StateSignal {
+    id: u64,
     subs: RefCell<HashMap<usize, Waker>>,
+}
+
+impl Default for StateSignal {
+    fn default() -> Self {
+        Self {
+            id: NEXT_SIGNAL_ID.fetch_add(1, Ordering::Relaxed),
+            subs: RefCell::new(HashMap::new()),
+        }
+    }
 }
 
 impl StateSignal {
@@ -75,6 +106,11 @@ impl<T: 'static> State<T> {
             inner: Rc::new(RefCell::new(value)),
             signal: Rc::new(StateSignal::default()),
         }
+    }
+
+    /// Stable runtime identifier for this state signal (used by [`observe_reads`]).
+    pub fn id(&self) -> u64 {
+        self.signal.id
     }
 
     /// Reads the value (cloned) and subscribes the current runtime, if any.
@@ -166,10 +202,13 @@ impl<T: Clone + 'static> From<State<T>> for Binding<T> {
     }
 }
 
-/// Type-erased hook slots (one per `use_state` call site, ordered by call order).
+/// Type-erased hook slots (one per `use_state` call site, ordered by call order)
+/// plus keyed child scopes so custom components can own isolated local state even inside
+/// conditionals or loops.
 #[derive(Default)]
 pub(crate) struct HookStore {
     slots: Vec<Box<dyn Any>>,
+    scoped: HashMap<String, HookStore>,
 }
 
 impl HookStore {
@@ -192,6 +231,10 @@ impl HookStore {
             self.slots.push(Box::new(state.clone()));
         }
         state
+    }
+
+    pub(crate) fn scope_mut(&mut self, key: &str) -> &mut HookStore {
+        self.scoped.entry(key.to_owned()).or_default()
     }
 }
 

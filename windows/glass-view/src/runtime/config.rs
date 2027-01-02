@@ -48,12 +48,78 @@ impl Runtime {
 
     pub fn set_theme(&mut self, theme: ThemeConfig) {
         self.theme = theme;
+        let mut next_env = self.environment.clone();
+        next_env.color.accent_policy = if self.theme.follow_system_accent {
+            glass_core::AccentPolicy::FollowPlatform
+        } else {
+            glass_core::AccentPolicy::AppDefined(self.theme.accent_color())
+        };
+        next_env.color.window_active = self.theme.appears_active;
+        if self.theme.reduce_transparency {
+            next_env.color.transparency = glass_core::TransparencyPreference::Reduced;
+        }
+        next_env = next_env.with_dark(self.dark);
+        self.environment = next_env;
         self.theme_gen = self.theme_gen.wrapping_add(1);
         self.needs_redraw = true;
     }
 
     pub fn theme(&self) -> &ThemeConfig {
         &self.theme
+    }
+
+    /// Root inheritable environment (separate from `ThemeConfig`, Charter 6.5 & 9.1).
+    pub fn environment(&self) -> &crate::environment::Environment {
+        &self.environment
+    }
+
+    /// Replaces the root environment and marks the tree for redraw.
+    pub fn set_environment(&mut self, env: crate::environment::Environment) {
+        if self.environment.layout_direction != env.layout_direction {
+            self.layout_dirty = true;
+        }
+        self.environment = env;
+        self.needs_redraw = true;
+    }
+
+    /// Resolves the effective inherited `Environment` for the first node carrying `key`,
+    /// applying ancestor `.dark(..)` and `.environment(..)` modifiers in root -> node order.
+    pub fn effective_environment_of_key(&self, key: &str) -> Option<crate::environment::Environment> {
+        let id = *self.keys.get(key)?.first()?;
+        let mut chain = Vec::new();
+        let mut cur = self.node_index_by_id(id);
+        while let Some(i) = cur {
+            chain.push(i);
+            cur = self.nodes[i].parent;
+        }
+        chain.reverse();
+        let mut env = self.environment.clone();
+        for idx in chain {
+            let props = &self.nodes[idx].el.props;
+            if let Some(d) = props.dark {
+                env = env.with_dark(d);
+            }
+            if let Some(ref modifier) = props.environment {
+                modifier(&mut env);
+            }
+        }
+        Some(env)
+    }
+
+    /// Number of retained nodes currently owning active `.task(..)` cancellation tokens.
+    pub fn active_task_node_count(&self) -> usize {
+        self.lifecycle.active_node_count()
+    }
+
+    /// Updates the host window's client-area screen origin (physical pixels) for
+    /// `CoordinateSpace::Screen` geometry queries.
+    pub fn set_window_origin_px(&mut self, x: f32, y: f32) {
+        self.window_origin_px = (x, y);
+    }
+
+    /// Returns the last synced host window client-area screen origin (physical pixels).
+    pub fn window_origin_px(&self) -> (f32, f32) {
+        self.window_origin_px
     }
 
     pub fn dark(&self) -> bool {
@@ -65,6 +131,7 @@ impl Runtime {
     pub fn set_dark(&mut self, dark: bool) {
         self.dark = dark;
         self.shared.dark.set(dark);
+        self.environment = self.environment.clone().with_dark(dark);
         self.dirty.set(true);
         self.needs_redraw = true;
     }
@@ -106,6 +173,7 @@ impl Runtime {
                 Command::SetDark(dark) => {
                     self.dark = dark;
                     self.shared.dark.set(dark);
+                    self.environment = self.environment.clone().with_dark(dark);
                     self.layout_dirty = true;
                     self.needs_redraw = true;
                     (self.waker)();

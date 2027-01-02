@@ -47,7 +47,7 @@ pub use button::{
 };
 pub use card::{GlassBadge, GlassCard, GlassSectionHeader};
 pub use chrome::{
-    DockedSidebar, HistoryNavCapsule, SidebarNavItem, SidebarToggleCapsule, TrafficLights,
+    HistoryNavCapsule, SidebarNavItem, SidebarToggleCapsule, TrafficLights,
 };
 pub use color_picker::{ColorPickerFrame, GlassColorPickerPanel};
 pub use container::GlassEffectContainer;
@@ -111,10 +111,7 @@ pub use sidebar::{
 pub use state::{
     CheckboxState, DisclosureState, OverlayState, SegmentedState, SliderState, ToggleState,
 };
-pub use text::{
-    measure_text, measure_text_weighted, truncate_text, truncate_text_weighted, FontWeight, Text,
-    TextMetrics,
-};
+pub use text::{measure_text_weighted, truncate_text_weighted, FontWeight, Text, TextMetrics};
 pub use toolbar::{
     GlassOverflowMenu, GlassToolbar, ResponsiveToolbarFrame, ResponsiveToolbarItem, ToolbarFrame,
     ToolbarItem,

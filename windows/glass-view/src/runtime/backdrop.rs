@@ -39,6 +39,7 @@ fn primitive_kind(kind: &ElementKind) -> Option<&'static str> {
         ElementKind::Stack(StackDir::H) => "hstack",
         ElementKind::Grid { .. } => "grid",
         ElementKind::Wrap => "wrap",
+        ElementKind::CustomLayout(_) => "custom_layout",
         ElementKind::ListRow { .. } => "list_row",
         ElementKind::Scroll => "scroll_view",
         ElementKind::Group => "group",
@@ -105,6 +106,7 @@ impl Runtime {
             &HashMap::new(),
             &HashMap::new(),
             None,
+            &self.environment,
         );
         let mut states: HashMap<u32, NodeState> = HashMap::with_capacity(nodes.len());
         for (i, node) in nodes.iter().enumerate() {
@@ -116,7 +118,7 @@ impl Runtime {
             st.clip = out.clips[i];
             states.insert(node.id, st);
         }
-        super::layout_pass::compute_arena_visuals(&nodes, &mut states, Some(0));
+        super::layout_pass::compute_arena_visuals(&nodes, &mut states, Some(0), &self.environment);
         self.backdrop = Some(BackdropArena { nodes, states });
         self.backdrop_gen = self.backdrop_gen.wrapping_add(1);
     }
@@ -176,6 +178,7 @@ fn collect_primitives(
         ElementKind::Stack(_)
             | ElementKind::Grid { .. }
             | ElementKind::Wrap
+            | ElementKind::CustomLayout(_)
             | ElementKind::ListRow { .. }
             | ElementKind::Group
             | ElementKind::Scroll

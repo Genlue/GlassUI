@@ -387,7 +387,7 @@ impl App for RichMenuApp {
                 .on_select(move || bad.update(|v| *v += 1)),
             MenuItem::new("Settings")
                 .icon(Icon::Gear)
-                .hint("Ctrl+,")
+                .shortcut("Ctrl+,")
                 .on_select(move || p3.set(3)),
             MenuItem::new("About").on_select(move || p4.set(4)),
         ];

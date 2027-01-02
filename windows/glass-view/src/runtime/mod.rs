@@ -153,12 +153,30 @@ impl ToastPayload {
     }
 }
 
+/// Window slicing metadata registered by `virtual_scroll_list` / `virtual_scroll_grid` so the
+/// layout pass only triggers a rebuild when the visible `[start, end)` row range actually changes.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct VirtualScrollWindowMeta {
+    pub row_count: usize,
+    pub row_height: f32,
+    pub spacing: f32,
+    pub overscan: usize,
+    pub last_range: (usize, usize),
+}
+
 /// State shared between the runtime and `Cx` while an app callback runs.
 pub(crate) struct Shared {
     dark: Cell<bool>,
     commands: RefCell<Vec<Command>>,
     /// Last known collapsed state of the `window_shell` sidebar (read by `Cx::sidebar_collapsed`).
     sidebar_collapsed: Cell<bool>,
+    /// Last laid-out `(scroll_offset_y, viewport_height)` per keyed `scroll_view`.
+    pub(crate) scroll_metrics: RefCell<HashMap<String, (f32, f32)>>,
+    /// Keys of `scroll_view`s read via `Cx::scroll_viewport` (virtualized lists/grids that need
+    /// automatic body rebuild when their scroll offset changes).
+    pub(crate) virtual_scroll_keys: RefCell<HashSet<String>>,
+    /// Per-key overscan window metadata for debounced virtualized list/grid rebuilds.
+    pub(crate) virtual_scroll_windows: RefCell<HashMap<String, VirtualScrollWindowMeta>>,
 }
 
 /// Command handle handed to event callbacks (`Element::on_click_cx`, `on_submit_cx`,
@@ -253,6 +271,18 @@ impl Cx<'_> {
         s
     }
 
+    /// Runs `f` inside a keyed child hook scope so reusable custom components can own
+    /// isolated local `State<T>` even inside conditionals or dynamic lists (Charter 5.1 & 6.2).
+    pub fn with_scope<R>(&mut self, key: impl AsRef<str>, f: impl FnOnce(&mut Cx) -> R) -> R {
+        let mut child_cx = Cx {
+            hooks: self.hooks.scope_mut(key.as_ref()),
+            index: 0,
+            viewport: self.viewport,
+            shared: self.shared,
+        };
+        f(&mut child_cx)
+    }
+
     /// Viewport size in dp `(width, height)`.
     pub fn viewport(&self) -> (f32, f32) {
         self.viewport
@@ -314,6 +344,45 @@ impl Cx<'_> {
     /// is collapsed (for example a leading spacer before the detail title).
     pub fn sidebar_collapsed(&self) -> bool {
         self.shared.sidebar_collapsed.get()
+    }
+
+    /// Reads the live `(scroll_offset_y, viewport_height)` of a keyed `scroll_view` and subscribes
+    /// this view to automatic rebuilds whenever that scroll container's vertical offset changes.
+    /// Used by [`crate::geometry::virtual_scroll_list`] and [`crate::geometry::virtual_scroll_grid`].
+    pub fn scroll_viewport(&self, key: &str) -> (f32, f32) {
+        self.shared
+            .virtual_scroll_keys
+            .borrow_mut()
+            .insert(key.to_string());
+        self.shared
+            .scroll_metrics
+            .borrow()
+            .get(key)
+            .copied()
+            .unwrap_or((0.0, self.viewport.1))
+    }
+
+    /// Registers virtualized row window metadata so the runtime only rebuilds when the visible
+    /// `[start, end)` row range changes rather than on every sub-row scroll tick.
+    pub(crate) fn register_virtual_window(
+        &self,
+        key: &str,
+        row_count: usize,
+        row_height: f32,
+        spacing: f32,
+        overscan: usize,
+        last_range: (usize, usize),
+    ) {
+        self.shared.virtual_scroll_windows.borrow_mut().insert(
+            key.to_string(),
+            VirtualScrollWindowMeta {
+                row_count,
+                row_height,
+                spacing,
+                overscan,
+                last_range,
+            },
+        );
     }
 }
 
@@ -502,6 +571,8 @@ pub(crate) struct NodeState {
     /// entering `.transition(..)` node is hittable on its very first frame.
     pub eff_target_opacity: f32,
     pub eff_enabled: bool,
+    /// Inherited `Environment::reduce_motion` flag (global OR ancestor `.reduce_motion(true)`).
+    pub eff_reduce_motion: bool,
     pub scroll: SpringValue,
     pub scroll_max: f32,
     /// Horizontal scroll offset / maximum of a `scroll_view(..).horizontal(true)` node.
@@ -603,6 +674,7 @@ impl NodeState {
             eff_opacity: 1.0,
             eff_target_opacity: 1.0,
             eff_enabled: true,
+            eff_reduce_motion: false,
             scroll: SpringValue::new(0.0),
             scroll_max: 0.0,
             scroll_x: SpringValue::new(0.0),
@@ -940,6 +1012,14 @@ pub struct Runtime {
     pub(crate) external_menu: bool,
     pub(crate) external_picker: bool,
     pub(crate) external_tooltip: bool,
+    /// Root inheritable environment (distinct from `ThemeConfig`, Charter 6.5 & 9.1).
+    pub(crate) environment: crate::environment::Environment,
+    /// Tracks active identity-bound `CancellationToken`s for `.task(..)` lifecycle hooks.
+    pub(crate) lifecycle: crate::lifecycle::LifecycleRegistry,
+    /// Completion callbacks from committed `Transaction`s, invoked when animations settle.
+    pub(crate) pending_completions: Vec<Rc<dyn Fn()>>,
+    /// Screen-space origin (px) of the host window's client area, synced from Win32 `ClientToScreen`.
+    pub(crate) window_origin_px: (f32, f32),
 }
 
 /// Exact visual key of a single `SidebarItem` for cross-frame `pool.page` caching.
@@ -1040,8 +1120,13 @@ pub use shell::WindowAction;
 impl Runtime {
     /// Mounts `A`, calling `App::new` with the provided options (args, viewport, dark).
     pub fn mount<A: App>(opts: RuntimeOptions) -> Self {
-        let mut app_cx = AppCx::new(opts.args, opts.viewport, opts.dark);
+        let mut app_cx = AppCx::new(opts.args.clone(), opts.viewport, opts.dark);
         let app = A::new(&mut app_cx);
+        Self::mount_instance(app, opts)
+    }
+
+    /// Mounts an already-constructed `App` instance (useful for tests & embedded hosts).
+    pub fn mount_instance<A: App>(app: A, opts: RuntimeOptions) -> Self {
         let dirty = Rc::new(Cell::new(true));
         let wake_host: WakeHost = Rc::new(RefCell::new(None));
         let waker: Rc<dyn Fn()> = {
@@ -1058,6 +1143,9 @@ impl Runtime {
             dark: Cell::new(opts.dark),
             commands: RefCell::new(Vec::new()),
             sidebar_collapsed: Cell::new(false),
+            scroll_metrics: RefCell::new(HashMap::new()),
+            virtual_scroll_keys: RefCell::new(HashSet::new()),
+            virtual_scroll_windows: RefCell::new(HashMap::new()),
         });
         let toast_max_visible = opts.max_visible_toasts.max(1);
         Self {
@@ -1127,6 +1215,10 @@ impl Runtime {
             external_menu: false,
             external_picker: false,
             external_tooltip: false,
+            environment: crate::environment::Environment::from_theme(&opts.theme, opts.dark),
+            lifecycle: crate::lifecycle::LifecycleRegistry::default(),
+            pending_completions: Vec::new(),
+            window_origin_px: (0.0, 0.0),
         }
     }
 
@@ -1234,9 +1326,14 @@ impl Runtime {
             };
             track(waker.clone(), || app.body(&mut cx))
         };
-        // SwiftUI 27 `.preferred_color_scheme(Some(dark))`: declaratively sync window dark mode
-        // from the root element without imperative `cx.set_dark(...)` side effects in `App::body`.
-        if let Some(want_dark) = element.props.preferred_dark {
+        // Declarative three-state `.preferred_color_scheme(ColorMode)` synced from the root element.
+        if let Some(mode) = element.props.preferred_color_mode {
+            let want_dark = match mode {
+                glass_core::ColorMode::Light => false,
+                glass_core::ColorMode::Dark => true,
+                glass_core::ColorMode::System => self.environment.color.system_dark,
+            };
+            self.environment.color.color_scheme = mode;
             if self.dark != want_dark {
                 self.dark = want_dark;
                 self.shared.dark.set(want_dark);
@@ -1351,13 +1448,35 @@ impl Runtime {
         self.menu_hover = None;
         self.menu_pressed = None;
 
+        let mut appeared: Vec<(
+            u32,
+            Option<crate::element::Action>,
+            Option<crate::lifecycle::TaskAction>,
+        )> = Vec::new();
         for node in &nodes {
             let id = node.id;
+            if !self.states.contains_key(&id) {
+                if node.el.props.on_appear.is_some() || node.el.props.task.is_some() {
+                    appeared.push((
+                        id,
+                        node.el.props.on_appear.clone(),
+                        node.el.props.task.clone(),
+                    ));
+                }
+            }
             self.states
                 .entry(id)
                 .or_insert_with(|| NodeState::new(node, first_build));
         }
         let used: HashSet<u32> = nodes.iter().map(|n| n.id).collect();
+        let mut disappeared: Vec<(u32, Option<crate::element::Action>)> = Vec::new();
+        if !first_build && !self.nodes.is_empty() {
+            for old in &self.nodes {
+                if !used.contains(&old.id) {
+                    disappeared.push((old.id, old.el.props.on_disappear.clone()));
+                }
+            }
+        }
         // ---- exit transitions: removed `.transition(..)` subtrees become ghosts -------
         if !first_build && !self.nodes.is_empty() {
             let old_nodes = std::mem::take(&mut self.nodes);
@@ -1551,6 +1670,65 @@ impl Runtime {
         // Apply side effects requested from `Cx` during `body` (set_dark / request_focus /
         // toast) now that the new tree, keys and states are in place.
         self.drain_commands();
+
+        // Lifecycle & identity-bound task reconciliation (Charter 6.6).
+        for (id, on_disappear) in disappeared {
+            self.lifecycle.cancel_for(id);
+            if let Some(cb) = on_disappear {
+                cb();
+            }
+        }
+        for (id, on_appear, task) in appeared {
+            if let Some(cb) = on_appear {
+                cb();
+            }
+            if let Some(t) = task {
+                self.lifecycle.spawn_for(id, &t);
+            }
+        }
+
+        // Process pending update transactions & global reduce_motion (Charter 6.7 & Chapter 11).
+        let txs = crate::transaction::drain_pending_transactions();
+        let disable_all = self.environment.reduce_motion
+            || txs.iter().any(|t| t.disables_animations);
+        let tx_anim = txs.iter().rev().find_map(|t| t.animation);
+        if disable_all {
+            for st in self.states.values_mut() {
+                st.anim.opacity.snap(st.anim.opacity.target);
+                st.anim.off_x.snap(st.anim.off_x.target);
+                st.anim.off_y.snap(st.anim.off_y.target);
+                st.anim.scale.snap(st.anim.scale.target);
+            }
+            for sp in self.overlay_anims.values_mut() {
+                sp.snap(sp.target);
+            }
+        } else {
+            for st in self.states.values_mut() {
+                if st.eff_reduce_motion {
+                    st.anim.opacity.snap(st.anim.opacity.target);
+                    st.anim.off_x.snap(st.anim.off_x.target);
+                    st.anim.off_y.snap(st.anim.off_y.target);
+                    st.anim.scale.snap(st.anim.scale.target);
+                } else if let Some(spec) = tx_anim {
+                    let has_delta = (st.anim.opacity.value - st.anim.opacity.target).abs() > 1e-4
+                        || (st.anim.off_x.value - st.anim.off_x.target).abs() > 1e-4
+                        || (st.anim.off_y.value - st.anim.off_y.target).abs() > 1e-4
+                        || (st.anim.scale.value - st.anim.scale.target).abs() > 1e-4;
+                    if has_delta {
+                        st.anim.spec = Some(spec);
+                    }
+                }
+            }
+        }
+        for tx in txs {
+            if let Some(cb) = tx.on_complete {
+                if disable_all {
+                    cb();
+                } else {
+                    self.pending_completions.push(cb);
+                }
+            }
+        }
     }
 
     /// Full frame: page backdrop -> blit -> glass phase (panels, cards, controls) -> present.

@@ -4,7 +4,10 @@
 //! - macOS SwiftUI 27: `Button(...).buttonStyle(.glass)` / `.buttonStyle(.glassProminent)`
 //! - Android miuix-glass: `GlassIconButton` / `GlassFloatingActionButton`
 
-use glass_core::{ColorF, GlassSurfaceRole, LiquidGlass, Rect};
+use glass_core::{
+    resolve_component_style, ColorEnvironment, ColorF, ComponentInteractionState,
+    ComponentSemantic, ContrastPreference, GlassSurfaceRole, LiquidGlass, Rect, StatusRole,
+};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
@@ -57,15 +60,12 @@ pub struct ButtonOptions<'a> {
     pub style: GlassButtonStyle,
     pub press_scale: f32,
     pub hovered: bool,
+    pub focused: bool,
     pub enabled: bool,
     pub opacity: f32,
     /// Opacity multiplier applied to a disabled button that is still drawn (default `0.42`).
-    /// Ignored when `hide_when_disabled` is `true`. The effective alpha is
-    /// `opacity * disabled_opacity`, clamped by `GlassButton::draw_alpha`.
+    /// The effective alpha is `opacity * disabled_opacity`, clamped inside `GlassButton::draw_with`.
     pub disabled_opacity: f32,
-    /// When `true`, disabled buttons are skipped entirely (the legacy behavior). When `false`
-    /// (default), disabled buttons are still painted, weakened by `opacity * disabled_opacity`.
-    pub hide_when_disabled: bool,
 }
 
 impl<'a> ButtonOptions<'a> {
@@ -78,10 +78,10 @@ impl<'a> ButtonOptions<'a> {
             style: GlassButtonStyle::Glass,
             press_scale: 1.0,
             hovered: false,
+            focused: false,
             enabled: true,
             opacity: 1.0,
             disabled_opacity: 0.42,
-            hide_when_disabled: false,
         }
     }
     pub const fn icon(mut self, icon: Icon) -> Self {
@@ -121,6 +121,10 @@ impl<'a> ButtonOptions<'a> {
         self.hovered = hovered;
         self
     }
+    pub const fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
     pub const fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
@@ -132,12 +136,6 @@ impl<'a> ButtonOptions<'a> {
     /// Sets the opacity multiplier used while the button is disabled (default `0.42`).
     pub const fn disabled_opacity(mut self, disabled_opacity: f32) -> Self {
         self.disabled_opacity = disabled_opacity;
-        self
-    }
-    /// When `true`, skips drawing disabled buttons (legacy behavior); default `false` paints
-    /// them dimmed by `opacity * disabled_opacity`.
-    pub const fn hide_when_disabled(mut self, hide_when_disabled: bool) -> Self {
-        self.hide_when_disabled = hide_when_disabled;
         self
     }
 }
@@ -239,9 +237,8 @@ impl GlassButton {
     /// Options-builder entry point returning a uniform `Response`.
     ///
     /// - Enabled: painted at `options.opacity`; the response reports hover/press state.
-    /// - Disabled and `hide_when_disabled == false` (default): still painted, weakened by
-    ///   `options.opacity * options.disabled_opacity` without hover/press feedback.
-    /// - Disabled and `hide_when_disabled == true`: skipped entirely (the legacy behavior).
+    /// - Disabled: still painted, weakened by `options.opacity * options.disabled_opacity`
+    ///   without hover/press feedback.
     ///
     /// Disabled buttons always report `hovered = false` and `pressed = false`, so hosts never
     /// treat a disabled button as interactive regardless of the hovered/press_scale options.
@@ -252,7 +249,7 @@ impl GlassButton {
         options: ButtonOptions<'_>,
     ) -> Response {
         if options.enabled {
-            Self::draw_alpha_full(
+            Self::paint(
                 engine,
                 ctx,
                 rect,
@@ -263,12 +260,13 @@ impl GlassButton {
                 options.style,
                 options.press_scale,
                 options.hovered,
+                options.focused,
                 options.opacity,
             );
-        } else if !options.hide_when_disabled {
+        } else {
             // Draw the disabled button as a weakened, non-interactive pill: ignore hover and
             // press-state visuals so it never looks clickable.
-            Self::draw_alpha_full(
+            Self::paint(
                 engine,
                 ctx,
                 rect,
@@ -278,6 +276,7 @@ impl GlassButton {
                 options.content_align,
                 options.style,
                 1.0,
+                false,
                 false,
                 options.opacity * options.disabled_opacity,
             );
@@ -372,59 +371,7 @@ impl GlassButton {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(
-        engine: &GlassEngine,
-        ctx: &GlassContext,
-        rect: Rect,
-        label: &str,
-        icon: Option<Icon>,
-        style: GlassButtonStyle,
-        press_scale: f32,
-        hovered: bool,
-    ) {
-        Self::draw_alpha(
-            engine,
-            ctx,
-            rect,
-            label,
-            icon,
-            style,
-            press_scale,
-            hovered,
-            1.0,
-        );
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn draw_alpha(
-        engine: &GlassEngine,
-        ctx: &GlassContext,
-        rect: Rect,
-        label: &str,
-        icon: Option<Icon>,
-        style: GlassButtonStyle,
-        press_scale: f32,
-        hovered: bool,
-        opacity: f32,
-    ) {
-        Self::draw_alpha_full(
-            engine,
-            ctx,
-            rect,
-            label,
-            icon,
-            None,
-            ButtonContentAlign::Center,
-            style,
-            press_scale,
-            hovered,
-            opacity,
-        );
-    }
-
-    /// Full renderer behind [`Self::draw_alpha`] and [`Self::draw_with`].
-    #[allow(clippy::too_many_arguments)]
-    fn draw_alpha_full(
+    fn paint(
         engine: &GlassEngine,
         ctx: &GlassContext,
         rect: Rect,
@@ -435,6 +382,7 @@ impl GlassButton {
         style: GlassButtonStyle,
         press_scale: f32,
         hovered: bool,
+        focused: bool,
         opacity: f32,
     ) {
         let op = opacity.clamp(0.0, 1.0);
@@ -444,6 +392,27 @@ impl GlassButton {
         let press_t = press_intensity(press_scale);
         let r = scale_about_center(rect, press_scale);
         let rad = ctx.corner_radius(GlassSurfaceRole::Chrome, r);
+
+        let mut env = ColorEnvironment::from_theme(ctx.theme, ctx.is_dark);
+        env.tint_override = Some(ctx.accent);
+        env.contrast = ctx.contrast;
+        let semantic = match style {
+            GlassButtonStyle::Glass => ComponentSemantic::Secondary,
+            GlassButtonStyle::Prominent => ComponentSemantic::Prominent,
+            GlassButtonStyle::Bordered => ComponentSemantic::Bordered,
+            GlassButtonStyle::Destructive => ComponentSemantic::Destructive,
+        };
+        let state = if focused {
+            ComponentInteractionState::Focused
+        } else if press_t > 0.01 {
+            ComponentInteractionState::Pressed
+        } else if hovered {
+            ComponentInteractionState::Hovered
+        } else {
+            ComponentInteractionState::Normal
+        };
+        let resolved = resolve_component_style(semantic, state, &env);
+        let high_contrast = ctx.contrast == ContrastPreference::Increased;
 
         match style {
             GlassButtonStyle::Glass => {
@@ -513,6 +482,7 @@ impl GlassButton {
                     );
                     engine.end_d2d();
                 }
+                let fg = resolved.foreground.with_alpha(resolved.foreground.a * op);
                 draw_button_content(
                     engine,
                     r,
@@ -520,13 +490,15 @@ impl GlassButton {
                     icon,
                     trailing_icon,
                     content_align,
-                    ColorF::WHITE.with_alpha(op),
+                    fg,
                     true,
                 );
             }
             GlassButtonStyle::Bordered => {
                 engine.begin_d2d(None, None);
-                let base_bg = if hovered {
+                let base_bg = if high_contrast {
+                    resolved.background
+                } else if hovered {
                     if ctx.is_dark {
                         ColorF::rgba(1.0, 1.0, 1.0, 0.12)
                     } else {
@@ -537,10 +509,14 @@ impl GlassButton {
                 };
                 let bg = base_bg.with_alpha((base_bg.a + 0.10 * press_t).min(1.0));
                 fill_rrect(engine, r, rad, bg.with_alpha(bg.a * op));
-                let bd = ctx.card_border();
-                stroke_rrect(engine, r, rad, bd.with_alpha(bd.a * op), 1.0);
+                let (bd, bd_w) = if high_contrast {
+                    (resolved.border.unwrap_or_else(|| ctx.card_border()), 1.25)
+                } else {
+                    (ctx.card_border(), 1.0)
+                };
+                stroke_rrect(engine, r, rad, bd.with_alpha(bd.a * op), bd_w);
                 engine.end_d2d();
-                let fg = ctx.txt_primary();
+                let fg = resolved.foreground;
                 draw_button_content(
                     engine,
                     r,
@@ -553,7 +529,7 @@ impl GlassButton {
                 );
             }
             GlassButtonStyle::Destructive => {
-                let red = ColorF::from_hex(0xEF4444);
+                let red = env.status(StatusRole::Danger);
                 let alpha = ((if hovered { 0.24 } else { 0.16 }) + 0.16 * press_t).min(1.0);
                 let d_glass = LiquidGlass::regular().with_tint(red.with_alpha(alpha));
                 engine.draw_glass_dp_alpha(
@@ -585,6 +561,22 @@ impl GlassButton {
                 );
             }
         }
+        // High-contrast border (non-Bordered styles already handled inside Bordered) and focus ring
+        // are rendered directly at the scaled geometry `r` instead of double-drawing upstream.
+        let need_hc_stroke = high_contrast && !matches!(style, GlassButtonStyle::Bordered);
+        let focus_ring = resolved.focus_ring;
+        if need_hc_stroke || focus_ring.is_some() {
+            engine.begin_d2d(None, None);
+            if need_hc_stroke {
+                if let Some(hc_border) = resolved.border {
+                    stroke_rrect(engine, r, rad, hc_border.with_alpha(hc_border.a * op), 1.25);
+                }
+            }
+            if let Some(ring) = focus_ring {
+                stroke_rrect(engine, r, rad, ring.with_alpha(ring.a * op), 1.5);
+            }
+            engine.end_d2d();
+        }
     }
 }
 
@@ -599,7 +591,6 @@ mod tests {
         assert!(defaults.enabled);
         assert_eq!(defaults.opacity, 1.0);
         assert_eq!(defaults.disabled_opacity, 0.42);
-        assert!(!defaults.hide_when_disabled);
         assert_eq!(defaults.icon, None);
         assert_eq!(defaults.style, GlassButtonStyle::Glass);
         assert_eq!(defaults.press_scale, 1.0);
@@ -609,22 +600,18 @@ mod tests {
             .enabled(false)
             .opacity(0.8)
             .disabled_opacity(0.25)
-            .hide_when_disabled(true)
             .hovered(true);
         assert!(!custom.enabled);
         assert_eq!(custom.opacity, 0.8);
         assert_eq!(custom.disabled_opacity, 0.25);
-        assert!(custom.hide_when_disabled);
         assert!(custom.hovered);
         // Effective disabled alpha is the product of the two opacity knobs.
         assert!((custom.opacity * custom.disabled_opacity - 0.2).abs() < 1e-6);
 
         // Builders are const-usable and preserve the other defaults.
-        const CONST_DISABLED: ButtonOptions<'static> = ButtonOptions::new("x")
-            .disabled_opacity(0.3)
-            .hide_when_disabled(false);
+        const CONST_DISABLED: ButtonOptions<'static> =
+            ButtonOptions::new("x").disabled_opacity(0.3);
         assert_eq!(CONST_DISABLED.disabled_opacity, 0.3);
-        assert!(!CONST_DISABLED.hide_when_disabled);
         assert!(CONST_DISABLED.enabled);
         // Layout additions default to the historical centered, no-accessory button.
         assert_eq!(defaults.trailing_icon, None);
@@ -878,41 +865,7 @@ impl GlassIconButton {
             .pressed(options.enabled && press_intensity(options.press_scale) > 0.05)
     }
 
-    /// Circular liquid glass icon button (`Button { Image(...) }.buttonStyle(.glass)`).
-    /// Supports per-element GPU auto-contrast when `accent_override` is `None`.
-    ///
-    /// Kept for backward compatibility; it is equivalent to `draw_with` with
-    /// `IconButtonOptions::new(icon)` and optional fields left at their defaults (`radius:
-    /// None` = role corner radius, `icon_size: None` = `icon_button_icon_size_dp()`), so the output is
-    /// pixel-identical to previous releases.
-    #[allow(clippy::too_many_arguments)]
-    pub fn draw(
-        engine: &GlassEngine,
-        ctx: &GlassContext,
-        rect: Rect,
-        icon: Icon,
-        accent_override: Option<ColorF>,
-        prominent: bool,
-        press_scale: f32,
-        hovered: bool,
-        draw_surface: bool,
-    ) {
-        Self::draw_full(
-            engine,
-            ctx,
-            rect,
-            icon,
-            accent_override,
-            prominent,
-            press_scale,
-            hovered,
-            draw_surface,
-            None,
-            None,
-        );
-    }
-
-    /// Shared renderer behind [`Self::draw`] and [`Self::draw_with`].
+    /// Shared renderer behind [`Self::draw_with`].
     #[allow(clippy::too_many_arguments)]
     fn draw_full(
         engine: &GlassEngine,

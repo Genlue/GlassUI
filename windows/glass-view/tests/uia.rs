@@ -86,12 +86,21 @@ fn spawn_probe_window() -> (HWND, mpsc::Receiver<()>) {
         uia::set_children(
             hwnd,
             vec![UiaChild {
+                node_id: 0,
                 name: "OK Button".to_string(),
                 control_type: UIA_ButtonControlTypeId.0,
                 rect: (140.0, 110.0, 80.0, 30.0),
                 focusable: true,
                 enabled: true,
                 focused: false,
+                parent_idx: None,
+                children: Vec::new(),
+                help_text: None,
+                value: None,
+                is_modal: false,
+                can_invoke: true,
+                toggle_state: None,
+                range_value: None,
             }],
         );
         let _ = htx.send(hwnd.0 as isize);

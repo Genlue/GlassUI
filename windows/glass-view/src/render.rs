@@ -287,6 +287,7 @@ fn paint_backdrop_node(
         ElementKind::Stack(_)
         | ElementKind::Grid { .. }
         | ElementKind::Wrap
+        | ElementKind::CustomLayout(_)
         | ElementKind::ListRow { .. }
         | ElementKind::Group
         | ElementKind::Scroll => {
@@ -317,9 +318,12 @@ fn paint_backdrop_node(
 pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: bool) {
     rt.use_engine_measure(engine);
     rt.sync();
-    let theme = *rt.theme();
+    let mut theme = *rt.theme();
+    if rt.environment.color.transparency == glass_core::TransparencyPreference::Reduced {
+        theme.reduce_transparency = true;
+    }
     let dark = rt.dark();
-    let accent = theme.accent_color();
+    let accent = rt.environment.color.effective_tint();
     let bg = theme.window_bg(dark);
 
     // 1) Backbuffer base fill (unclipped) + window-shell sidebar state.
@@ -517,11 +521,12 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
 
     // 3) Glass stage: Chrome role blur + all declarative panels / cards / controls.
     {
-        let ctx = if opaque_cover_start.is_some() {
+        let mut ctx = if opaque_cover_start.is_some() {
             GlassContext::from_engine_unblurred(engine, &theme, dark, accent)
         } else {
             GlassContext::from_engine(engine, &theme, dark, accent)
         };
+        ctx.contrast = rt.environment.color.contrast;
         {
             let viewport = rt.viewport();
             let nodes = &rt.nodes;
@@ -533,13 +538,14 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
             let menu_hover = rt.menu_hover;
             let menu_cursor = rt.menu_cursor;
             let alert_focus = rt.alert_focus;
+            let root_env = &rt.environment;
             if !nodes.is_empty() {
                 if opaque_cover_start.is_none() {
-                    render_node(nodes, states, focus, engine, &ctx, 0, None);
+                    render_node(nodes, states, focus, engine, &ctx, root_env, 0, None);
                     // Exiting `.transition(..)` ghosts: painted above the main tree, below the
                     // overlay layer, from their own snapshot arena (never hit-tested).
                     for g in ghosts.iter_mut() {
-                        render_node(&g.nodes, &mut g.states, None, engine, &ctx, 0, None);
+                        render_node(&g.nodes, &mut g.states, None, engine, &ctx, root_env, 0, None);
                     }
                 }
                 render_overlays(
@@ -548,6 +554,7 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
                     focus,
                     engine,
                     &ctx,
+                    root_env,
                     overlays,
                     overlay_rects,
                     &rt.overlay_anims,
@@ -1629,6 +1636,7 @@ fn render_overlays(
     focus: Option<u32>,
     engine: &GlassEngine,
     ctx: &GlassContext,
+    env: &crate::environment::Environment,
     overlays: &[OverlayRoot],
     rects: &[Rect],
     overlay_anims: &HashMap<(u32, u8), glass_core::SpringValue>,
@@ -1729,15 +1737,16 @@ fn render_overlays(
                     None,
                     fade,
                 );
-                let live_ctx =
+                let mut live_ctx =
                     GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
+                live_ctx.contrast = ctx.contrast;
                 if let Some(root) = ov.root {
                     let mut saved = Vec::new();
                     if anim_t < 0.999 {
                         let slide_y = (1.0 - anim_t) * 28.0;
                         apply_overlay_anim(nodes, states, root, anim_t, slide_y, &mut saved);
                     }
-                    render_node(nodes, states, focus, engine, &live_ctx, root, None);
+                    render_node(nodes, states, focus, engine, &live_ctx, env, root, None);
                     if !saved.is_empty() {
                         restore_overlay_anim(states, saved);
                     }
@@ -1788,16 +1797,18 @@ fn render_overlays(
                                 );
                             }
                         }
-                        render_node(nodes, states, focus, engine, ctx, root_children[0], None);
-                        let live_ctx =
+                        render_node(nodes, states, focus, engine, ctx, env, root_children[0], None);
+                        let mut live_ctx =
                             GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
+                        live_ctx.contrast = ctx.contrast;
                         for &c in &root_children[1..] {
-                            render_node(nodes, states, focus, engine, &live_ctx, c, None);
+                            render_node(nodes, states, focus, engine, &live_ctx, env, c, None);
                         }
                     } else {
-                        let live_ctx =
+                        let mut live_ctx =
                             GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
-                        render_node(nodes, states, focus, engine, &live_ctx, root, None);
+                        live_ctx.contrast = ctx.contrast;
+                        render_node(nodes, states, focus, engine, &live_ctx, env, root, None);
                     }
                     if !saved.is_empty() {
                         restore_overlay_anim(states, saved);
@@ -1806,8 +1817,9 @@ fn render_overlays(
             }
             OverlayKind::Menu { items, .. } => {
                 if !external_menu {
-                    let live_ctx =
+                    let mut live_ctx =
                         GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
+                    live_ctx.contrast = ctx.contrast;
                     let r = animated_overlay_rect(rect, t, 6.0);
                     render_menu(engine, &live_ctx, r, items, oi, menu_hover, menu_cursor, t);
                 }
@@ -1822,8 +1834,9 @@ fn render_overlays(
                     None,
                     t,
                 );
-                let live_ctx =
+                let mut live_ctx =
                     GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
+                live_ctx.contrast = ctx.contrast;
                 let r = animated_overlay_rect(rect, t, 6.0);
                 render_alert(engine, &live_ctx, r, options, alert_focus, measure, t);
             }
@@ -1837,21 +1850,23 @@ fn render_overlays(
                     None,
                     t,
                 );
-                let live_ctx =
+                let mut live_ctx =
                     GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
+                live_ctx.contrast = ctx.contrast;
                 let r = animated_overlay_rect(rect, t, 18.0);
                 render_action_sheet(engine, &live_ctx, r, options, alert_focus, measure, t);
             }
             OverlayKind::Popover { .. } => {
                 if let Some(root) = ov.root {
-                    let live_ctx =
+                    let mut live_ctx =
                         GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
-                    render_node(nodes, states, focus, engine, &live_ctx, root, None);
+                    live_ctx.contrast = ctx.contrast;
+                    render_node(nodes, states, focus, engine, &live_ctx, env, root, None);
                 }
             }
             OverlayKind::Overlay { .. } => {
                 if let Some(root) = ov.root {
-                    render_node(nodes, states, focus, engine, ctx, root, None);
+                    render_node(nodes, states, focus, engine, ctx, env, root, None);
                 }
             }
         }
@@ -2610,6 +2625,7 @@ fn render_node(
     focus: Option<u32>,
     engine: &GlassEngine,
     ctx: &GlassContext,
+    env: &crate::environment::Environment,
     idx: usize,
     clip: Option<Rect>,
 ) {
@@ -2640,7 +2656,7 @@ fn render_node(
     // clipped away by an ancestor's smaller one.
     let paint = paint_clip_for(clip, visual);
     with_children_clip(engine, paint, || {
-        render_node_body(nodes, states, focus, engine, ctx, idx, clip)
+        render_node_body(nodes, states, focus, engine, ctx, env, idx, clip)
     });
 }
 
@@ -2651,6 +2667,7 @@ fn render_node(
 fn is_pure_raw_subtree(nodes: &[Node], idx: usize, parent_dark: bool) -> bool {
     let node = &nodes[idx];
     if node.el.props.dark.is_some_and(|d| d != parent_dark)
+        || node.el.props.environment.is_some()
         || node.el.props.clip
         || node.el.props.scroll_edge_blur
     {
@@ -2686,6 +2703,7 @@ fn render_node_body(
     focus: Option<u32>,
     engine: &GlassEngine,
     ctx: &GlassContext,
+    env: &crate::environment::Environment,
     idx: usize,
     clip: Option<Rect>,
 ) {
@@ -2706,23 +2724,90 @@ fn render_node_body(
     let props = &node.el.props;
     let children = &node.children;
 
-    // `.dark(bool)`: subtree-local appearance override. The nearest ancestor's value wins;
-    // the local context re-resolves the glass material / overlay glass / tint from the theme
-    // for that `is_dark`, so panels, buttons, fields, text and shadows inside the subtree are
-    // all painted with the local appearance.
+    // `.dark(bool)` & `.environment(..)`: subtree-local appearance/tint/accessibility override.
+    // The nearest ancestor's value wins; the local context re-resolves glass material, overlay
+    // glass, tint, and reduced-transparency from the theme for this subtree.
     let dark_ctx;
-    let ctx = match props.dark {
+    let dark_env_owned;
+    let (ctx, env) = match props.dark {
         Some(d) if d != ctx.is_dark => {
             dark_ctx = resolve_dark_ctx(ctx, d);
-            &dark_ctx
+            dark_env_owned = env.clone().with_dark(d);
+            (&dark_ctx, &dark_env_owned)
         }
-        _ => ctx,
+        _ => (ctx, env),
+    };
+    let env_theme_owned: glass_core::ThemeConfig;
+    let env_ctx_owned;
+    let env_owned;
+    let (ctx, env) = if let Some(ref modifier) = props.environment {
+        let mut local_env = env.clone();
+        modifier(&mut local_env);
+        let eff_dark = local_env.color.is_dark();
+        let eff_accent = local_env.color.effective_tint();
+        let eff_reduce =
+            local_env.color.transparency == glass_core::TransparencyPreference::Reduced;
+        env_theme_owned = glass_core::ThemeConfig {
+            reduce_transparency: ctx.theme.reduce_transparency || eff_reduce,
+            ..*ctx.theme
+        };
+        let app = resolve_appearance(&env_theme_owned, eff_dark, eff_accent);
+        let mut c = *ctx;
+        c.theme = &env_theme_owned;
+        c.is_dark = app.is_dark;
+        c.accent = eff_accent;
+        c.contrast = local_env.color.contrast;
+        c.glass = app.glass;
+        c.overlay_glass = app.overlay_glass;
+        c.tint = app.tint;
+        env_ctx_owned = c;
+        env_owned = local_env;
+        (&env_ctx_owned, &env_owned)
+    } else {
+        (ctx, env)
     };
 
     // `.background(color, radius)` / `.background_stroke(color, width)`: painted under the
     // node's own content, inside the enclosing clip, before any glass pass.
     if let Some(bg) = &props.background {
         draw_solid_block(engine, visual, Some(bg.color), bg.radius, bg.stroke, alpha);
+    }
+
+    // `.standard_material(material, radius)`: Charter 10.1.A standard backdrop material,
+    // strictly separated from Liquid Glass specular/refraction optics.
+    if let Some((mat, mat_radius)) = props.standard_material {
+        let mut mat_env = env.color;
+        if ctx.theme.reduce_transparency {
+            mat_env.transparency = glass_core::TransparencyPreference::Reduced;
+        }
+        let resolved_mat = mat.resolve(&mat_env);
+        if !resolved_mat.is_reduced_transparency_fallback
+            && resolved_mat.blur_dp > 0.1
+            && engine.active_d2d_layer().is_none()
+            && visual.w > 1.0
+            && visual.h > 1.0
+            && engine.blur_backbuffer_region_to_role(
+                visual,
+                0.0,
+                resolved_mat.blur_dp * engine.dpi_scale,
+                resolved_mat.saturation,
+            )
+        {
+            engine.blit_region_to_backbuffer(&engine.pool.role_tmp, visual);
+        }
+        let border = if mat_env.contrast == glass_core::ContrastPreference::Increased {
+            Some((mat_env.border(glass_core::BorderRole::StrongBorder), 1.25))
+        } else {
+            Some((mat_env.border(glass_core::BorderRole::SubtleBorder), 0.75))
+        };
+        draw_solid_block(
+            engine,
+            visual,
+            Some(resolved_mat.tint_color),
+            mat_radius,
+            border,
+            alpha,
+        );
     }
 
     // `.scroll_edge_blur()`: composite the scroll-edge frost band (progressive blur of what is
@@ -2794,6 +2879,7 @@ fn render_node_body(
         ElementKind::Stack(_)
         | ElementKind::Grid { .. }
         | ElementKind::Wrap
+        | ElementKind::CustomLayout(_)
         | ElementKind::Group => {
             // `.clip(true)` on a stack clips its subtree to the stack's visual rect (an
             // explicit clip stays strict). Plain stacks never clip: children keep the
@@ -2808,7 +2894,7 @@ fn render_node_body(
                 // Direct2D session so headers/cards/sections flush once instead of N times.
                 if engine.active_d2d_layer().is_some() || children.len() < 2 {
                     for &c in children {
-                        render_node(nodes, states, focus, engine, ctx, c, child_clip);
+                        render_node(nodes, states, focus, engine, ctx, env, c, child_clip);
                     }
                     return;
                 }
@@ -2826,7 +2912,7 @@ fn render_node_body(
                 while i < children.len() {
                     let (raw0, clip0) = child_clip_bleed(states, children[i]);
                     if !raw0 {
-                        render_node(nodes, states, focus, engine, ctx, children[i], child_clip);
+                        render_node(nodes, states, focus, engine, ctx, env, children[i], child_clip);
                         i += 1;
                         continue;
                     }
@@ -2844,12 +2930,12 @@ fn render_node_body(
                         with_children_clip(engine, clip0, || {
                             d2d_session(engine, |_| {
                                 for &c in run {
-                                    render_node(nodes, states, focus, engine, ctx, c, child_clip);
+                                    render_node(nodes, states, focus, engine, ctx, env, c, child_clip);
                                 }
                             });
                         });
                     } else {
-                        render_node(nodes, states, focus, engine, ctx, children[i], child_clip);
+                        render_node(nodes, states, focus, engine, ctx, env, children[i], child_clip);
                     }
                     i = j;
                 }
@@ -2906,13 +2992,13 @@ fn render_node_body(
             if batch_raw {
                 d2d_session(engine, |_| {
                     for &c in children {
-                        render_node(nodes, states, focus, engine, ctx, c, child_clip);
+                        render_node(nodes, states, focus, engine, ctx, env, c, child_clip);
                     }
                 });
             } else {
                 with_detached_clip(engine, || {
                     for &c in children {
-                        render_node(nodes, states, focus, engine, ctx, c, child_clip);
+                        render_node(nodes, states, focus, engine, ctx, env, c, child_clip);
                     }
                 });
             }
@@ -2960,7 +3046,7 @@ fn render_node_body(
                         d2d_session(engine, |e| {
                             vertical_fade_mask(e, visual, fade, fade, || {
                                 for &c in children {
-                                    render_node(nodes, states, focus, e, ctx, c, viewport);
+                                    render_node(nodes, states, focus, e, ctx, env, c, viewport);
                                 }
                             });
                         });
@@ -2969,7 +3055,7 @@ fn render_node_body(
             } else {
                 with_detached_clip(engine, || {
                     for &c in children {
-                        render_node(nodes, states, focus, engine, ctx, c, viewport);
+                        render_node(nodes, states, focus, engine, ctx, env, c, viewport);
                     }
                 });
             }
@@ -3050,6 +3136,7 @@ fn render_node_body(
                 .style(spec.style)
                 .press_scale(press_scale)
                 .hovered(hovered)
+                .focused(focused)
                 .enabled(enabled)
                 .opacity(alpha)
                 .content_align(if spec.leading {
@@ -3773,6 +3860,17 @@ fn render_node_body(
             );
         }
         ElementKind::Panel(spec) => {
+            if let Some(eff) = spec.effect {
+                if eff.variant == glass_core::LiquidGlassVariant::Identity {
+                    let st_mut = &mut *states;
+                    with_detached_clip(engine, || {
+                        for &c in children {
+                            render_node(nodes, st_mut, focus, engine, ctx, env, c, clip);
+                        }
+                    });
+                    return;
+                }
+            }
             let mut opts = GlassPanelOptions::default()
                 .role(spec.role)
                 .show_shadow(spec.shadow)
@@ -3783,6 +3881,9 @@ fn render_node_body(
             }
             if let Some(t) = spec.tint {
                 opts = opts.tint(t);
+            } else if let Some(eff) = spec.effect {
+                let resolved = eff.resolve_surface(spec.role, ctx.theme, &env.color);
+                opts = opts.tint(resolved.tint_color);
             }
             let st_mut = &mut *states;
             // The panel surface + shadow and its content are painted inside the panel's own
@@ -3793,7 +3894,7 @@ fn render_node_body(
             GlassPanel::draw(engine, ctx, visual, opts, |engine, pctx, _| {
                 with_detached_clip(engine, || {
                     for &c in children {
-                        render_node(nodes, st_mut, focus, engine, pctx, c, clip);
+                        render_node(nodes, st_mut, focus, engine, pctx, env, c, clip);
                     }
                 });
             });
@@ -3811,7 +3912,7 @@ fn render_node_body(
                 |engine, cctx, _| {
                     with_detached_clip(engine, || {
                         for &c in children {
-                            render_node(nodes, st_mut, focus, engine, cctx, c, clip);
+                            render_node(nodes, st_mut, focus, engine, cctx, env, c, clip);
                         }
                     });
                 },
@@ -3824,7 +3925,7 @@ fn render_node_body(
                 let st_mut = &mut *states;
                 with_detached_clip(engine, || {
                     for &c in children {
-                        render_node(nodes, st_mut, focus, engine, ctx, c, clip);
+                        render_node(nodes, st_mut, focus, engine, ctx, env, c, clip);
                     }
                 });
             }

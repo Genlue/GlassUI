@@ -27,6 +27,7 @@ impl Runtime {
             &scrolls,
             &hscrolls,
             self.shell_split_for_layout(),
+            &self.environment,
         );
         self.overlay_rects = out.overlay_rects.clone();
         for i in 0..self.nodes.len() {
@@ -155,15 +156,61 @@ impl Runtime {
         // One pass per arena segment: the main tree (root 0) and every overlay subtree. An
         // overlay root starts with fresh offset / opacity / enabled state, so overlay
         // content is never shifted or faded by its anchor's ancestors.
-        compute_arena_visuals(&self.nodes, &mut self.states, Some(0));
+        compute_arena_visuals(&self.nodes, &mut self.states, Some(0), &self.environment);
         for ov in &self.overlays {
             if let Some(root) = ov.root {
-                compute_arena_visuals(&self.nodes, &mut self.states, Some(root));
+                compute_arena_visuals(&self.nodes, &mut self.states, Some(root), &self.environment);
             }
         }
         // Exiting ghosts animate their own snapshot arena.
         for g in &mut self.ghosts {
-            compute_arena_visuals(&g.nodes, &mut g.states, Some(0));
+            compute_arena_visuals(&g.nodes, &mut g.states, Some(0), &self.environment);
+        }
+        // Publish live `(scroll_offset_y, viewport_height)` for keyed `scroll_view`s so
+        // `virtual_scroll_list` / `virtual_scroll_grid` automatically re-slice on scroll.
+        let mut metrics = self.shared.scroll_metrics.borrow_mut();
+        let vkeys = self.shared.virtual_scroll_keys.borrow();
+        let vwindows = self.shared.virtual_scroll_windows.borrow();
+        let mut virtual_moved = false;
+        for node in &self.nodes {
+            if !matches!(node.el.kind, ElementKind::Scroll) {
+                continue;
+            }
+            let Some(ref key) = node.el.key else {
+                continue;
+            };
+            let Some(st) = self.states.get(&node.id) else {
+                continue;
+            };
+            let cur = (st.scroll.value, st.visual.h.max(1.0));
+            let prev = metrics.insert(key.clone(), cur);
+            if vkeys.contains(key) {
+                if let Some(meta) = vwindows.get(key) {
+                    let next = crate::geometry::VirtualWindow::compute(
+                        meta.row_count,
+                        meta.row_height,
+                        meta.spacing,
+                        cur.0,
+                        cur.1,
+                        meta.overscan,
+                    );
+                    if (next.start, next.end) != meta.last_range {
+                        virtual_moved = true;
+                    }
+                } else if let Some((old_off, old_h)) = prev {
+                    if (old_off - cur.0).abs() > 0.5 || (old_h - cur.1).abs() > 0.5 {
+                        virtual_moved = true;
+                    }
+                } else if cur.0.abs() > 0.5 || (cur.1 - self.viewport.1).abs() > 0.5 {
+                    virtual_moved = true;
+                }
+            }
+        }
+        drop(vwindows);
+        drop(vkeys);
+        drop(metrics);
+        if virtual_moved {
+            self.dirty.set(true);
         }
     }
 
@@ -179,47 +226,103 @@ impl Runtime {
         }
         (root, hi)
     }
+
+    /// Queries the multi-coordinate-space [`crate::geometry::GeometrySnapshot`] for a keyed node.
+    pub fn geometry_of_key(&self, key: &str) -> Option<crate::geometry::GeometrySnapshot> {
+        let id = *self.keys.get(key)?.first()?;
+        let idx = self.nodes.iter().position(|n| n.id == id)?;
+        let st = self.states.get(&id)?;
+        let parent_rect = self.nodes[idx]
+            .parent
+            .and_then(|pidx| self.nodes.get(pidx))
+            .and_then(|pnode| self.states.get(&pnode.id))
+            .map(|pst| pst.rect)
+            .unwrap_or_else(|| Rect::new(0.0, 0.0, self.viewport.0, self.viewport.1));
+        Some(crate::geometry::GeometrySnapshot {
+            window_rect: st.visual,
+            parent_rect,
+            visible_clip: st.clip,
+            dpi_scale: self.input.dpi_scale.max(0.01),
+            window_origin_px: self.window_origin_px,
+        })
+    }
 }
 
 /// Computes `visual` rects, effective opacity / enabled flags and animated clips for the
 /// subtree rooted at `root` inside one arena (`nodes` + `states`). Shared by the live arena
 /// (main tree and overlay subtrees) and by exiting ghosts (their own snapshot arena).
-pub(super) fn compute_arena_visuals(nodes: &[Node], states: &mut HashMap<u32, NodeState>, root: Option<usize>) {
+pub(super) fn compute_arena_visuals(
+    nodes: &[Node],
+    states: &mut HashMap<u32, NodeState>,
+    root: Option<usize>,
+    root_env: &crate::environment::Environment,
+) {
     let Some(root) = root else {
         return;
     };
     if root >= nodes.len() {
         return;
     }
-    let mut stack: Vec<(usize, f32, f32, f32, bool, f32)> = vec![(root, 0.0, 0.0, 1.0, true, 1.0)];
-    while let Some((idx, pdx, pdy, pop, pen, ptop)) = stack.pop() {
-        let node = &nodes[idx];
-        let enabled = node.el.props.enabled;
-        let id = node.id;
-        let children = &node.children;
-        let Some(st) = states.get_mut(&id) else {
-            continue;
-        };
-        let dx = pdx + st.anim.off_x.value;
-        let dy = pdy + st.anim.off_y.value;
-        let sc = st.anim.scale.value.max(0.001);
-        let r = st.rect;
-        let cx = r.x + r.w * 0.5;
-        let cy = r.y + r.h * 0.5;
-        let vw = r.w * sc;
-        let vh = r.h * sc;
-        let visual = Rect::new(cx - vw * 0.5 + dx, cy - vh * 0.5 + dy, vw, vh);
-        let op = (pop * st.anim.opacity.value.clamp(0.0, 1.0)).clamp(0.0, 1.0);
-        // Target visibility ignores in-flight transition / animation values.
-        let top = (ptop * st.anim.opacity.target.clamp(0.0, 1.0)).clamp(0.0, 1.0);
-        let en = pen && enabled;
-        st.visual = visual;
-        st.eff_opacity = op;
-        st.eff_target_opacity = top;
-        st.eff_enabled = en;
-        st.vclip = st.clip.map(|c| Rect::new(c.x + dx, c.y + dy, c.w, c.h));
-        for &c in children.iter().rev() {
-            stack.push((c, dx, dy, op, en, top));
-        }
+    compute_node_visuals(nodes, states, root, 0.0, 0.0, 1.0, true, 1.0, root_env);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_node_visuals(
+    nodes: &[Node],
+    states: &mut HashMap<u32, NodeState>,
+    idx: usize,
+    pdx: f32,
+    pdy: f32,
+    pop: f32,
+    pen: bool,
+    ptop: f32,
+    env: &crate::environment::Environment,
+) {
+    let node = &nodes[idx];
+    let enabled = node.el.props.enabled;
+    let id = node.id;
+    let children = &node.children;
+    // Zero-allocation fast path: borrow ancestor `Environment` directly unless this node
+    // explicitly declares an `.environment(..)` modifier.
+    let owned_env: crate::environment::Environment;
+    let eff_env = if let Some(ref modifier) = node.el.props.environment {
+        let mut next = env.clone();
+        modifier(&mut next);
+        owned_env = next;
+        &owned_env
+    } else {
+        env
+    };
+    let eff_rm = eff_env.reduce_motion;
+    let Some(st) = states.get_mut(&id) else {
+        return;
+    };
+    if eff_rm {
+        st.anim.opacity.snap(st.anim.opacity.target);
+        st.anim.off_x.snap(st.anim.off_x.target);
+        st.anim.off_y.snap(st.anim.off_y.target);
+        st.anim.scale.snap(st.anim.scale.target);
+    }
+    let dx = pdx + st.anim.off_x.value;
+    let dy = pdy + st.anim.off_y.value;
+    let sc = st.anim.scale.value.max(0.001);
+    let r = st.rect;
+    let cx = r.x + r.w * 0.5;
+    let cy = r.y + r.h * 0.5;
+    let vw = r.w * sc;
+    let vh = r.h * sc;
+    let visual = Rect::new(cx - vw * 0.5 + dx, cy - vh * 0.5 + dy, vw, vh);
+    let op = (pop * st.anim.opacity.value.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    // Target visibility ignores in-flight transition / animation values.
+    let top = (ptop * st.anim.opacity.target.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    let en = pen && enabled;
+    st.visual = visual;
+    st.eff_opacity = op;
+    st.eff_target_opacity = top;
+    st.eff_enabled = en;
+    st.eff_reduce_motion = eff_rm;
+    st.vclip = st.clip.map(|c| Rect::new(c.x + dx, c.y + dy, c.w, c.h));
+    for &c in children {
+        compute_node_visuals(nodes, states, c, dx, dy, op, en, top, eff_env);
     }
 }

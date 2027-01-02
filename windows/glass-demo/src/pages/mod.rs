@@ -291,7 +291,7 @@ pub fn with_overlays(root: Element, app: &DemoApp, dark: bool) -> Element {
         let open = app.action_open.clone();
         move || open.set(false)
     };
-    let action_options = ActionSheetOptions::new("分享这个演示").message("底部操作表：按钮是全宽行纵向堆叠，Cancel 独立分组置底；Esc 与点击 Cancel 都会关闭。").buttons(vec![
+    let action_options = AlertOptions::new("分享这个演示").message("底部操作表：按钮是全宽行纵向堆叠，Cancel 独立分组置底；Esc 与点击 Cancel 都会关闭。").buttons(vec![
         AlertButton::new("复制分享链接", {
             let flash = app.flash.clone();
             move || flash.set(Some(Flash::info("分享链接已复制（ActionSheet）")))

@@ -6,7 +6,7 @@
 //! sheets, alerts, toasts, tooltips). `GlassCard` is the content-panel surface of `glass-ui`;
 //! `GlassPanel` is its floating glass counterpart.
 
-use glass_core::{ColorF, Rect};
+use glass_core::{BorderRole, ColorEnvironment, ColorF, ContrastPreference, Rect};
 use glass_win::GlassEngine;
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_SEMI_BOLD,
@@ -25,67 +25,39 @@ impl GlassCard {
     pub const DEFAULT_CONTENT_PADDING: f32 = 16.0;
 
     /// Renders a clean elevated content card with hairline border & subtle top specular rim.
+    /// Automatically upgrades to `BorderRole::StrongBorder` (1.25 dp) under
+    /// `ContrastPreference::Increased`.
     pub fn draw(engine: &GlassEngine, ctx: &GlassContext, rect: Rect, radius: f32) {
+        let high_contrast = ctx.contrast == ContrastPreference::Increased;
         fill_rrect(engine, rect, radius, ctx.card_bg());
-        stroke_rrect(engine, rect, radius, ctx.card_border(), 1.0);
-        // Subtle top horizontal specular hairline (pure vertical lighting, zero left/right glow).
-        fill_rect(
-            engine,
-            Rect::new(
-                rect.x + radius,
-                rect.y + 0.5,
-                (rect.w - radius * 2.0).max(0.0),
-                1.0,
-            ),
-            if ctx.is_dark {
-                ColorF::rgba(1.0, 1.0, 1.0, 0.12)
-            } else {
-                ColorF::rgba(1.0, 1.0, 1.0, 0.85)
-            },
-        );
-    }
-
-    /// Card container with a caller-provided content closure (SwiftUI-style `GroupBox` /
-    /// `Card { content }`). The surface is painted first, then `content` receives the inner
-    /// rect inset by 16 dp. Caller content must use the same active D2D recording as this call.
-    pub fn draw_with<F>(
-        engine: &GlassEngine,
-        ctx: &GlassContext,
-        rect: Rect,
-        radius: f32,
-        content: F,
-    ) -> Rect
-    where
-        F: FnOnce(&GlassEngine, &GlassContext, Rect),
-    {
-        Self::draw(engine, ctx, rect, radius);
-        let inner = rect.inset(16.0);
-        content(engine, ctx, inner);
-        inner
-    }
-
-    /// Card container with custom inner padding.
-    pub fn draw_with_padding<F>(
-        engine: &GlassEngine,
-        ctx: &GlassContext,
-        rect: Rect,
-        radius: f32,
-        padding: f32,
-        content: F,
-    ) -> Rect
-    where
-        F: FnOnce(&GlassEngine, &GlassContext, Rect),
-    {
-        Self::draw(engine, ctx, rect, radius);
-        let inner = rect.inset(padding);
-        content(engine, ctx, inner);
-        inner
+        let (border, border_w) = if high_contrast {
+            let mut env = ColorEnvironment::from_theme(ctx.theme, ctx.is_dark);
+            env.contrast = ctx.contrast;
+            (env.border(BorderRole::StrongBorder), 1.25)
+        } else {
+            (ctx.card_border(), 1.0)
+        };
+        stroke_rrect(engine, rect, radius, border, border_w);
+        if !high_contrast {
+            // Subtle top horizontal specular hairline (pure vertical lighting, zero left/right glow).
+            fill_rect(
+                engine,
+                Rect::new(
+                    rect.x + radius,
+                    rect.y + 0.5,
+                    (rect.w - radius * 2.0).max(0.0),
+                    1.0,
+                ),
+                if ctx.is_dark {
+                    ColorF::rgba(1.0, 1.0, 1.0, 0.12)
+                } else {
+                    ColorF::rgba(1.0, 1.0, 1.0, 0.85)
+                },
+            );
+        }
     }
 
     /// Inner content rect for a card: `rect.inset(padding)` (pure; no GPU needed).
-    ///
-    /// Shared by [`Self::draw_with`], [`Self::draw_with_padding`],
-    /// [`Self::draw_composable`] and [`Self::draw_composable_default`].
     #[inline]
     pub fn content_rect(rect: Rect, padding: f32) -> Rect {
         rect.inset(padding)
@@ -309,10 +281,6 @@ mod tests {
                 let _ = inner;
             },
         );
-        // Legacy raw-only entries keep their original signatures.
-        let _: Rect = GlassCard::draw_with(engine, ctx, Rect::default(), 16.0, |_, _, _| {});
-        let _: Rect =
-            GlassCard::draw_with_padding(engine, ctx, Rect::default(), 16.0, 12.0, |_, _, _| {});
     }
 
     #[test]

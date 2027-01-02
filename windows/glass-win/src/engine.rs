@@ -39,7 +39,8 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_USAGE_DYNAMIC, D3D11_USAGE_STAGING, D3D11_VIEWPORT,
 };
 use windows::Win32::Graphics::Dxgi::{
-    IDXGIDevice, IDXGIFactory2, IDXGISurface, IDXGISwapChain1, DXGI_PRESENT, DXGI_SCALING_STRETCH,
+    IDXGIDevice, IDXGIFactory2, IDXGISurface, IDXGISwapChain1, DXGI_ERROR_DEVICE_REMOVED,
+    DXGI_ERROR_DEVICE_RESET, DXGI_PRESENT, DXGI_SCALING_STRETCH,
     DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_DISCARD,
     DXGI_USAGE_RENDER_TARGET_OUTPUT,
 };
@@ -448,6 +449,9 @@ pub struct GlassEngine {
     /// session opened on the backbuffer (via `PushAxisAlignedClip`). Offscreen targets
     /// (`pool.page`, `pool.mask`, ...) are never clipped by it.
     clip: Cell<Option<Rect>>,
+    /// Set to `true` if `swapchain.Present` returns `DXGI_ERROR_DEVICE_REMOVED` or
+    /// `DXGI_ERROR_DEVICE_RESET`, signalling the host to recreate `GlassEngine`.
+    device_lost: Cell<bool>,
     /// Saved clips for nested [`GlassEngine::push_clip`] / [`GlassEngine::pop_clip`] pairs.
     clip_stack: RefCell<Vec<Option<Rect>>>,
     /// `true` while the active outermost Direct2D session pushed the clip onto `d2d_dc`.
@@ -844,6 +848,7 @@ impl GlassEngine {
             frame_time_s: Cell::new(0.0),
             d2d_phase: D2dPhaseState::default(),
             clip: Cell::new(None),
+            device_lost: Cell::new(false),
             clip_stack: RefCell::new(Vec::new()),
             d2d_clip_pushed: Cell::new(false),
             top_pyr_from_combined: Cell::new(false),
@@ -2401,7 +2406,7 @@ impl GlassEngine {
 
         let ae = self.apple_edge;
         let liq = self.smooth_liquid;
-        let edge_alpha = if glass.stroke_enabled && ae.enabled {
+        let edge_alpha = if glass.has_edge() && ae.enabled {
             highlight_alpha
         } else {
             0.0
@@ -2511,7 +2516,7 @@ impl GlassEngine {
             }
         }
 
-        if glass.stroke_enabled && !ae.enabled {
+        if glass.has_edge() && !ae.enabled {
             let bloom_region = expanded_dp(union_bounds, k_pad + LiquidGlassTokens::STROKE_WIDTH_DP);
             if self.bind_fullscreen_scissored(
                 rtv,
@@ -2611,7 +2616,7 @@ impl GlassEngine {
         let tint = tint_override.unwrap_or_else(|| glass.resolve_tint(is_dark));
         let ae = self.apple_edge;
         let liq = self.smooth_liquid;
-        let edge_alpha = if glass.stroke_enabled && ae.enabled {
+        let edge_alpha = if glass.has_edge() && ae.enabled {
             highlight_alpha
         } else {
             0.0
@@ -2685,7 +2690,7 @@ impl GlassEngine {
             self.unbind_srvs();
         }
 
-        if glass.stroke_enabled && !ae.enabled {
+        if glass.has_edge() && !ae.enabled {
             let stroke_cb = BloomStrokeCB::build(
                 r_px.to_array(),
                 [rad; 4],
@@ -2839,11 +2844,20 @@ impl GlassEngine {
     /// the frame just presented is no longer readable through `backbuffer_tex` from this point
     /// on. Capture a frame with [`Self::capture_png`] *before* calling `present`, or let
     /// [`Self::capture_after_present`] stage the frame and present it in one call.
+    /// Whether `swapchain.Present` reported `DXGI_ERROR_DEVICE_REMOVED` / `DXGI_ERROR_DEVICE_RESET`.
+    pub fn is_device_lost(&self) -> bool {
+        self.device_lost.get()
+    }
+
     pub fn present(&mut self, vsync: bool) {
-        unsafe {
-            let _ = self
-                .swapchain
-                .Present(if vsync { 1 } else { 0 }, DXGI_PRESENT(0));
+        let hr = unsafe {
+            self.swapchain
+                .Present(if vsync { 1 } else { 0 }, DXGI_PRESENT(0))
+        };
+        if hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET {
+            self.device_lost.set(true);
+            eprintln!("GlassEngine: DXGI device lost during Present ({hr:?})");
+            return;
         }
         self.rebind_backbuffer();
     }

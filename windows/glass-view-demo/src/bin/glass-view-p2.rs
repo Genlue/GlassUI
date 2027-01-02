@@ -62,7 +62,7 @@ impl App for P2ShowcaseApp {
             "GlassUI Windows P2 验收台",
             vec![badge("P2 全量")],
             vec![
-                icon_button(Icon::Ellipsis)
+                icon_button(Icon::More)
                     .key("more-menu")
                     .on_click(move || open_btn.set(!menu_open))
                     .menu_aligned(menu_open, Align::End, &menu_items, move || dismiss.set(false)),

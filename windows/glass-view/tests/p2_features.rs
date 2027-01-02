@@ -473,7 +473,11 @@ impl App for ParityCompositesApp {
         ])
         .spacing(8.0)
         .padding(10.0)
-        .preferred_color_scheme(Some(self.dark_pref.get()))
+        .preferred_color_scheme(if self.dark_pref.get() {
+            ColorMode::Dark
+        } else {
+            ColorMode::Light
+        })
         .full_screen_cover_cx(
             self.cover_open.get(),
             move |acx| {

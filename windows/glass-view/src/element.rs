@@ -323,10 +323,6 @@ impl MenuItem {
         self.shortcut = Some(label.into());
         self
     }
-    /// Right-aligned grey hint text (alias of [`MenuItem::shortcut`]).
-    pub fn hint(self, label: impl Into<String>) -> Self {
-        self.shortcut(label)
-    }
     /// Greyed-out, unselectable row (skipped by ↑ / ↓, clicks ignored, menu stays open).
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -412,10 +408,6 @@ pub(crate) enum OverlayKind {
     },
 }
 
-/// Options of an `.action_sheet(..)`: same fields as [`AlertOptions`] (title, optional
-/// message, button list). Alias kept for readability in action-sheet call sites.
-pub type ActionSheetOptions = AlertOptions;
-
 /// An overlay attached to a node by one of the overlay modifiers.
 #[derive(Clone)]
 pub(crate) struct Overlay {
@@ -491,6 +483,7 @@ pub(crate) struct PanelSpec {
     pub radius: Option<f32>,
     pub shadow: bool,
     pub tint: Option<ColorF>,
+    pub effect: Option<glass_core::LiquidGlassEffect>,
 }
 
 /// Solid rectangle (`rectangle()`): flat fill, optional rounded corners, optional inner stroke.
@@ -596,6 +589,8 @@ pub(crate) enum ElementKind {
     },
     /// Horizontal flow container that wraps children onto new lines (`wrap(children)`).
     Wrap,
+    /// User-defined layout conforming to `CustomLayout` (`custom_layout(layout, children)`).
+    CustomLayout(Rc<dyn crate::geometry::CustomLayout>),
     /// Selectable / hoverable list row container (`list_row(selected, content)`).
     ListRow {
         selected: bool,
@@ -786,10 +781,9 @@ pub(crate) struct Props {
     /// `.dark(bool)`: flips the light/dark appearance of this subtree (text, fills and
     /// controls' light/dark branches); does not re-resolve glass material tints.
     pub dark: Option<bool>,
-    /// `.preferred_color_scheme(Option<bool>)`: SwiftUI 27-style declarative window appearance
-    /// preference (`Some(true)` = dark, `Some(false)` = light, `None` = keep current/system).
-    /// Applied by the runtime on the root element without imperative `cx.set_dark` inside `body`.
-    pub preferred_dark: Option<bool>,
+    /// `.preferred_color_scheme(mode)`: declarative three-state window appearance preference
+    /// (`Light` / `Dark` / `System`). Applied by `Runtime::rebuild` on the root element.
+    pub preferred_color_mode: Option<glass_core::ColorMode>,
     /// `.tooltip(text)`: floating label shown after hovering this node for ~500 ms.
     pub tooltip: Option<String>,
     /// `.scroll_edge_blur()`: paints the window's scroll-edge frost band (5-level top
@@ -804,6 +798,19 @@ pub(crate) struct Props {
     /// `.on_commit(f)` on `slider` / `slider_range`: invoked once when pointer drag finishes
     /// (mirrors SwiftUI `Slider(..., onEditingChanged:)` for debounced persistence / seeking).
     pub on_commit: Option<Action>,
+    /// `.environment(|env| ..)`: subtree-scoped environment override (Charter 6.5).
+    pub environment: Option<crate::environment::EnvironmentModifier>,
+    /// `.on_appear(f)`: invoked once when this node identity first mounts (Charter 6.6).
+    pub on_appear: Option<Action>,
+    /// `.on_disappear(f)`: invoked when this node identity unmounts or changes (Charter 6.6).
+    pub on_disappear: Option<Action>,
+    /// `.task(|token| ..)`: identity-bound task automatically cancelled on unmount (Charter 6.6).
+    pub task: Option<crate::lifecycle::TaskAction>,
+    /// Declarative accessibility semantics overrides (Charter Chapter 12).
+    pub semantics: Option<crate::semantics::SemanticOverride>,
+    /// `.standard_material(material, radius)`: Charter 10.1.A standard backdrop material,
+    /// strictly separated from Liquid Glass optics.
+    pub standard_material: Option<(glass_core::StandardMaterial, f32)>,
 }
 
 impl Default for Props {
@@ -847,12 +854,18 @@ impl Default for Props {
             on_submit_cx: None,
             focused: None,
             dark: None,
-            preferred_dark: None,
+            preferred_color_mode: None,
             tooltip: None,
             scroll_edge_blur: false,
             scroll_to: None,
             scroll_edge_fade: 0.0,
             on_commit: None,
+            environment: None,
+            on_appear: None,
+            on_disappear: None,
+            task: None,
+            semantics: None,
+            standard_material: None,
         }
     }
 }
@@ -1145,7 +1158,7 @@ impl Element {
 
     /// Bottom action sheet (`presented == false` attaches nothing): full-viewport dim scrim
     /// and a glass panel centered horizontally near the bottom of the window. `options` is
-    /// an [`AlertOptions`] / [`ActionSheetOptions`]: title, optional message and buttons.
+    /// an [`AlertOptions`]: title, optional message and buttons.
     ///
     /// - Buttons are full-width rows stacked vertically; non-Cancel buttons in declared
     ///   order first, then the Cancel group separated by a larger gap at the bottom.
@@ -1156,7 +1169,7 @@ impl Element {
     pub fn action_sheet(
         mut self,
         presented: bool,
-        options: ActionSheetOptions,
+        options: AlertOptions,
         on_dismiss: impl Fn() + 'static,
     ) -> Self {
         if !presented {
@@ -1177,7 +1190,7 @@ impl Element {
     pub fn action_sheet_cx(
         mut self,
         presented: bool,
-        options: ActionSheetOptions,
+        options: AlertOptions,
         on_dismiss: impl Fn(&mut ActionCx) + 'static,
     ) -> Self {
         if !presented {
@@ -1225,12 +1238,9 @@ impl Element {
         self
     }
 
-    /// SwiftUI 27 `.preferredColorScheme(_:)` declarative window appearance preference:
-    /// `Some(true)` switches the window to dark mode, `Some(false)` to light mode, `None` leaves
-    /// the current/system appearance unchanged. Attach on the root element of `App::body` so
-    /// `body` stays a pure function without imperative `cx.set_dark(...)` side effects.
-    pub fn preferred_color_scheme(mut self, dark: Option<bool>) -> Self {
-        self.props.preferred_dark = dark;
+    /// Declarative three-state window appearance preference (`Light` / `Dark` / `System`).
+    pub fn preferred_color_scheme(mut self, mode: glass_core::ColorMode) -> Self {
+        self.props.preferred_color_mode = Some(mode);
         self
     }
 
@@ -1238,6 +1248,151 @@ impl Element {
     /// (runtime-timed; drawn in the top-level overlay layer below the node, non-interactive).
     pub fn tooltip(mut self, text: impl Into<String>) -> Self {
         self.props.tooltip = Some(text.into());
+        self
+    }
+
+    /// Scoped environment override for this node and its descendants (Charter 6.5).
+    /// Chained calls compose in outer-to-inner order and never mutate siblings or global state.
+    pub fn environment(mut self, f: impl Fn(&mut crate::environment::Environment) + 'static) -> Self {
+        let next: crate::environment::EnvironmentModifier = Rc::new(f);
+        self.props.environment = match self.props.environment.take() {
+            Some(prev) => Some(Rc::new(move |env| {
+                prev(env);
+                next(env);
+            })),
+            None => Some(next),
+        };
+        self
+    }
+
+    /// Local subtree tint override (Charter 9.3). Consumed only by tint-aware control styles;
+    /// destructive controls always retain danger semantics.
+    pub fn environment_tint(self, color: ColorF) -> Self {
+        self.environment(move |env| {
+            env.color.tint_override = Some(color);
+        })
+    }
+
+    /// Local subtree reduced-motion preference override (Charter 11).
+    pub fn reduce_motion(self, reduce: bool) -> Self {
+        self.environment(move |env| {
+            env.reduce_motion = reduce;
+        })
+    }
+
+    /// Local subtree accessibility contrast preference override (Charter 9.5).
+    pub fn contrast(self, contrast: glass_core::ContrastPreference) -> Self {
+        self.environment(move |env| {
+            env.color.contrast = contrast;
+        })
+    }
+
+    /// Local subtree reduced-transparency preference override (Charter 10.7).
+    pub fn reduce_transparency(self, reduce: bool) -> Self {
+        self.environment(move |env| {
+            env.color.transparency = if reduce {
+                glass_core::TransparencyPreference::Reduced
+            } else {
+                glass_core::TransparencyPreference::Normal
+            };
+        })
+    }
+
+    /// Local subtree reading & layout direction override (Charter 6.5).
+    pub fn layout_direction(self, dir: crate::environment::LayoutDirection) -> Self {
+        self.environment(move |env| {
+            env.layout_direction = dir;
+        })
+    }
+
+    /// Applies a Charter 10.1.A [`glass_core::StandardMaterial`] backdrop surface (strictly
+    /// separated from Liquid Glass refraction/specular optics) with automatic
+    /// `ReduceTransparency` fallback.
+    pub fn standard_material(mut self, material: glass_core::StandardMaterial, radius: f32) -> Self {
+        self.props.standard_material = Some((material, radius.max(0.0)));
+        self
+    }
+
+    /// Lifecycle hook invoked once when this node's stable identity first mounts (Charter 6.6).
+    pub fn on_appear(mut self, f: impl Fn() + 'static) -> Self {
+        self.props.on_appear = Some(Rc::new(f));
+        self
+    }
+
+    /// Lifecycle hook invoked when this node's stable identity unmounts or is replaced (Charter 6.6).
+    pub fn on_disappear(mut self, f: impl Fn() + 'static) -> Self {
+        self.props.on_disappear = Some(Rc::new(f));
+        self
+    }
+
+    /// Sets an explicit accessible label for screen readers & UI Automation (Charter 12.1).
+    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+        self.props
+            .semantics
+            .get_or_insert_with(Default::default)
+            .label = Some(label.into());
+        self
+    }
+
+    /// Sets an accessible hint describing the result of interacting with this element.
+    pub fn accessibility_hint(mut self, hint: impl Into<String>) -> Self {
+        self.props
+            .semantics
+            .get_or_insert_with(Default::default)
+            .hint = Some(hint.into());
+        self
+    }
+
+    /// Sets an explicit accessible value string (e.g. formatted slider percentage).
+    pub fn accessibility_value(mut self, value: impl Into<String>) -> Self {
+        self.props
+            .semantics
+            .get_or_insert_with(Default::default)
+            .value = Some(value.into());
+        self
+    }
+
+    /// Overrides the inferred [`crate::semantics::SemanticRole`] for this element.
+    pub fn accessibility_role(mut self, role: crate::semantics::SemanticRole) -> Self {
+        self.props
+            .semantics
+            .get_or_insert_with(Default::default)
+            .role = Some(role);
+        self
+    }
+
+    /// Hides this element and its entire subtree from the semantic / accessibility tree.
+    pub fn accessibility_hidden(mut self, hidden: bool) -> Self {
+        self.props
+            .semantics
+            .get_or_insert_with(Default::default)
+            .hidden = hidden;
+        self
+    }
+
+    /// Merges descendant text labels into this semantic node and omits separate child semantic nodes.
+    pub fn accessibility_merge_descendants(mut self, merge: bool) -> Self {
+        self.props
+            .semantics
+            .get_or_insert_with(Default::default)
+            .merge_descendants = merge;
+        self
+    }
+
+    /// Registers a named custom accessibility action on this element.
+    pub fn accessibility_action(mut self, name: impl Into<String>) -> Self {
+        self.props
+            .semantics
+            .get_or_insert_with(Default::default)
+            .custom_actions
+            .push(name.into());
+        self
+    }
+
+    /// Identity-bound task started on mount and automatically cancelled when this node unmounts
+    /// or its identity changes (Charter 6.6).
+    pub fn task(mut self, f: impl Fn(crate::lifecycle::CancellationToken) + 'static) -> Self {
+        self.props.task = Some(Rc::new(f));
         self
     }
 
@@ -1793,6 +1948,15 @@ impl Element {
         self
     }
 
+    /// Configures a Charter 10.1.B [`glass_core::LiquidGlassEffect`] (`Regular` / `Clear` /
+    /// `Identity` + `.interactive()` / `.tint()`) on a `glass_panel(..)`.
+    pub fn liquid_glass_effect(mut self, effect: glass_core::LiquidGlassEffect) -> Self {
+        if let ElementKind::Panel(p) = &mut self.kind {
+            p.effect = Some(effect);
+        }
+        self
+    }
+
     /// Placeholder for text / search fields and `text_editor`.
     pub fn placeholder(mut self, text: impl Into<String>) -> Self {
         match &mut self.kind {
@@ -2311,6 +2475,7 @@ pub fn glass_panel(child: Element) -> Element {
         radius: None,
         shadow: true,
         tint: None,
+        effect: None,
     }));
     e.children.push(child);
     e
@@ -2386,6 +2551,18 @@ pub fn grid(columns: usize, children: Vec<Element>) -> Element {
 /// `.main_align(..)` aligns each line horizontally (`Start` / `Center` / `End`).
 pub fn wrap(children: Vec<Element>) -> Element {
     let mut e = Element::new(ElementKind::Wrap);
+    e.children = children;
+    e
+}
+
+/// Container driven by a user-supplied [`crate::geometry::CustomLayout`] implementation.
+/// Participates in the runtime's unified measurement cache, placement, hit-testing, and
+/// coordinate-space geometry pipeline.
+pub fn custom_layout(
+    layout: impl crate::geometry::CustomLayout + 'static,
+    children: Vec<Element>,
+) -> Element {
+    let mut e = Element::new(ElementKind::CustomLayout(Rc::new(layout)));
     e.children = children;
     e
 }
