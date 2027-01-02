@@ -5,6 +5,7 @@ package top.yukonga.glassui.kmp.glass
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -222,9 +224,10 @@ fun GlassSheet(
     val isDark = isGlassDarkTheme()
     val ink = glassOnChromeInk(isDark)
     val scrimColor = LiquidGlassTokens.modalScrim(isDark)
+    val density = LocalDensity.current
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var isDragging by remember { mutableStateOf(false) }
     var currentDetent by remember(detent, visible) { mutableStateOf(detent) }
-    val animOffsetY by animateFloatAsState(dragOffsetY, GlassMotion.sheetEnter(), label = "sheetDragY")
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
@@ -236,6 +239,42 @@ fun GlassSheet(
         val minTopScrim = 72.dp
         val largeHeight = minOf(maxOf(availableHeight - minTopScrim, 280.dp), 620.dp)
         val mediumHeight = minOf(maxOf(availableHeight * 0.5f, 280.dp), 360.dp)
+
+        // Live finger-tracking height & downward dismiss offset:
+        // - Dragging up from Medium smoothly stretches the sheet toward Large (with rubber-band above Large).
+        // - Dragging down from Large smoothly shrinks toward Medium, then slides down to dismiss.
+        // - Releasing smoothly settles to the nearest detent with GlassMotion.sheetEnter().
+        val dragDeltaDp = with(density) { dragOffsetY.toDp() }
+        val baseHeightDp = when (currentDetent) {
+            GlassSheetDetent.Large -> largeHeight
+            GlassSheetDetent.Medium -> mediumHeight
+            GlassSheetDetent.Auto -> mediumHeight
+        }
+        val rawHeightDp = baseHeightDp - dragDeltaDp
+        val targetHeightDp = when {
+            rawHeightDp > largeHeight -> largeHeight + (rawHeightDp - largeHeight) * 0.22f
+            rawHeightDp < mediumHeight -> mediumHeight
+            else -> rawHeightDp
+        }.coerceAtMost(largeHeight + 28.dp)
+        val animHeightDp by animateDpAsState(
+            targetValue = targetHeightDp,
+            animationSpec = GlassMotion.sheetEnter(),
+            label = "sheetDetentHeight",
+        )
+        val effectiveHeightDp = if (isDragging) targetHeightDp else animHeightDp
+
+        val targetDownOffsetPx = if (currentDetent == GlassSheetDetent.Auto) {
+            dragOffsetY.coerceAtLeast(0f)
+        } else {
+            with(density) { (mediumHeight - rawHeightDp).toPx() }.coerceAtLeast(0f)
+        }
+        val animDownOffsetPx by animateFloatAsState(
+            targetValue = targetDownOffsetPx,
+            animationSpec = GlassMotion.sheetEnter(),
+            label = "sheetDragY",
+        )
+        val effectiveDownOffsetPx = if (isDragging) targetDownOffsetPx else animDownOffsetPx
+
         AnimatedVisibility(
             visibleState = visibleState,
             enter = fadeIn(GlassMotion.contentFadeIn()),
@@ -264,11 +303,14 @@ fun GlassSheet(
             val shape = remember(cornerRadius) {
                 LiquidSquircleShape(CornerSize(cornerRadius), LiquidGlassTokens.CornerSmoothing)
             }
-            val heightMod = when (currentDetent) {
-                GlassSheetDetent.Medium -> Modifier.height(mediumHeight)
-                GlassSheetDetent.Large -> Modifier.height(largeHeight)
-                GlassSheetDetent.Auto -> Modifier
+            val heightMod = if (currentDetent == GlassSheetDetent.Auto) {
+                Modifier
+            } else {
+                Modifier.height(effectiveHeightDp)
             }
+            val maxUpDragPx = with(density) { (largeHeight - mediumHeight + 128.dp).toPx() }
+            val detentThresholdPx = with(density) { 56.dp.toPx() }
+            val dismissThresholdPx = with(density) { 110.dp.toPx() }
             GlassLayeredSurface(
                 backdrop = backdrop,
                 shape = shape,
@@ -278,22 +320,36 @@ fun GlassSheet(
                     .fillMaxWidth()
                     .then(heightMod)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .offset { IntOffset(0, animOffsetY.roundToInt().coerceAtLeast(0)) },
+                    .offset { IntOffset(0, effectiveDownOffsetPx.roundToInt().coerceAtLeast(0)) },
                 contentModifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(onDismissRequest, currentDetent) {
+                    .pointerInput(onDismissRequest, currentDetent, showDetentToggle, maxUpDragPx) {
                         detectVerticalDragGestures(
+                            onDragStart = { isDragging = true },
                             onDragEnd = {
-                                when {
-                                    dragOffsetY > 150f -> onDismissRequest()
-                                    dragOffsetY < -80f && currentDetent == GlassSheetDetent.Medium -> currentDetent = GlassSheetDetent.Large
-                                    dragOffsetY > 70f && currentDetent == GlassSheetDetent.Large -> currentDetent = GlassSheetDetent.Medium
+                                val endDeltaDp = with(density) { dragOffsetY.toDp() }
+                                val endRawHeight = baseHeightDp - endDeltaDp
+                                val endDownPx = if (currentDetent == GlassSheetDetent.Auto) {
+                                    dragOffsetY.coerceAtLeast(0f)
+                                } else {
+                                    with(density) { (mediumHeight - endRawHeight).toPx() }.coerceAtLeast(0f)
                                 }
+                                when {
+                                    endDownPx > dismissThresholdPx -> onDismissRequest()
+                                    showDetentToggle && dragOffsetY < -detentThresholdPx && currentDetent == GlassSheetDetent.Medium ->
+                                        currentDetent = GlassSheetDetent.Large
+                                    showDetentToggle && dragOffsetY > detentThresholdPx && currentDetent == GlassSheetDetent.Large ->
+                                        currentDetent = GlassSheetDetent.Medium
+                                }
+                                isDragging = false
                                 dragOffsetY = 0f
                             },
-                            onDragCancel = { dragOffsetY = 0f },
+                            onDragCancel = {
+                                isDragging = false
+                                dragOffsetY = 0f
+                            },
                             onVerticalDrag = { _, delta ->
-                                dragOffsetY = (dragOffsetY + delta).coerceAtLeast(-110f)
+                                dragOffsetY = (dragOffsetY + delta).coerceAtLeast(-maxUpDragPx)
                             },
                         )
                     }
