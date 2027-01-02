@@ -16,7 +16,7 @@
 //! prints keyed node rects for computing `--click` coordinates.
 
 use std::sync::atomic::{AtomicIsize, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use glass_core::{GlassSurfaceRole, Rect};
 use glass_ui::{
@@ -401,6 +401,9 @@ struct Host {
     last_popup_cursor: Option<usize>,
     /// `--shot` mode: never spawn the capture worker, never execute window actions.
     shot_mode: bool,
+    /// UIA sync throttling state so 60fps animations never rebuild the Win32 UIA tree every frame.
+    last_uia_sync: Instant,
+    last_uia_fp: (u64, Option<u32>, usize),
 }
 
 static HOST: AtomicIsize = AtomicIsize::new(0);
@@ -532,6 +535,8 @@ pub fn run<A: App>(options: AppOptions) -> Result<()> {
         closing_popup: None,
         last_popup_cursor: None,
         shot_mode,
+        last_uia_sync: Instant::now() - Duration::from_secs(1),
+        last_uia_fp: (0, None, 0),
     });
     install_host(&mut host_box);
 
@@ -753,12 +758,32 @@ fn sync_ime(h: &mut Host) {
 fn render_now(h: &mut Host) {
     h.runtime.render(&mut h.engine, true);
     sync_ime(h);
-    sync_uia(h);
+    sync_uia_throttled(h, false);
 }
 
 fn render_without_present(h: &mut Host) {
     h.runtime.render_without_present(&mut h.engine);
     sync_ime(h);
+    sync_uia_throttled(h, true);
+}
+
+/// Throttles Win32 UIA fragment updates during continuous 60fps animations so `render_now`
+/// never stalls the UI thread with 60 full UIA tree rebuilds per second. Focus changes and
+/// forced syncs (`--shot`) flush immediately; structural rebuilds coalesce to <= 4 Hz.
+fn sync_uia_throttled(h: &mut Host, force: bool) {
+    let fp = h.runtime.uia_fingerprint();
+    let focus_changed = fp.1 != h.last_uia_fp.1;
+    let structure_changed = fp != h.last_uia_fp;
+    if !force && !focus_changed {
+        if !structure_changed {
+            return;
+        }
+        if h.last_uia_sync.elapsed() < Duration::from_millis(250) {
+            return;
+        }
+    }
+    h.last_uia_sync = Instant::now();
+    h.last_uia_fp = fp;
     sync_uia(h);
 }
 
@@ -1220,6 +1245,16 @@ fn sync_sidebar_liquid(h: &mut Host) {
     let hwnd = h.hwnd;
     let dark = h.runtime.dark();
     let popup_hwnd = h.smooth_popup.as_ref().map(|p| p.hwnd().0 as isize);
+    // Pause OS live-liquid desktop capture when an opaque full-screen cover hides the sidebar.
+    if h.runtime.has_opaque_fullscreen_cover() {
+        let Host {
+            engine,
+            sidebar_liquid,
+            ..
+        } = h;
+        sidebar_liquid.sync_window(engine, hwnd, Rect::default(), false, dark, Vec::new());
+        return;
+    }
     let Some(rect) = h.runtime.sidebar_rect() else {
         let Host {
             engine,

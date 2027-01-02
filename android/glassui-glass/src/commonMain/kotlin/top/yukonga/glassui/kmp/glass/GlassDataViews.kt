@@ -27,16 +27,22 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
@@ -614,24 +620,57 @@ fun GlassImageFrame(
     )
 }
 
-/** Adaptive multi-column grid container (mirrors SwiftUI `LazyVGrid`). */
+/**
+ * Adaptive multi-column virtualized grid container (mirrors SwiftUI `LazyVGrid`).
+ *
+ * When measured with a bounded height (e.g. `Modifier.fillMaxSize()` or fixed height), backs onto
+ * Compose's `LazyVerticalGrid` for true viewport virtualization. When nested inside an unbounded
+ * outer scroll container (such as a `LazyColumn` item), falls back cleanly to a non-scrollable
+ * chunked grid without throwing infinite-height constraint exceptions.
+ */
 @Composable
 fun <T> GlassVirtualGrid(
     items: List<T>,
     columns: Int = 2,
     spacing: Dp = 10.dp,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    key: ((item: T) -> Any)? = null,
     itemContent: @Composable (T) -> Unit,
 ) {
     val cols = columns.coerceAtLeast(1)
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
-        items.chunked(cols).forEach { rowItems ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
-                rowItems.forEach { item ->
-                    Box(Modifier.weight(1f)) { itemContent(item) }
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (constraints.hasBoundedHeight) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(cols),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = contentPadding,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                items(items = items, key = key) { item ->
+                    itemContent(item)
                 }
-                repeat(cols - rowItems.size) {
-                    Spacer(Modifier.weight(1f))
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                items.chunked(cols).forEach { rowItems ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                    ) {
+                        rowItems.forEach { item ->
+                            Box(Modifier.weight(1f)) { itemContent(item) }
+                        }
+                        repeat(cols - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }

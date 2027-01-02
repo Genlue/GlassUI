@@ -163,6 +163,40 @@ impl Runtime {
                     st.widget = WidgetState::IconButton(PressFeedback::new());
                 }
             }
+            ElementKind::AmbientMesh(spec) => {
+                let Some(st) = self.states.get_mut(&id) else {
+                    return;
+                };
+                match &mut st.widget {
+                    WidgetState::AmbientMesh { speed, flowing, .. } => {
+                        *speed = spec.speed;
+                        *flowing = spec.flowing;
+                    }
+                    _ => {
+                        st.widget = WidgetState::AmbientMesh {
+                            phase: 0.0,
+                            speed: spec.speed,
+                            flowing: spec.flowing,
+                        };
+                    }
+                }
+            }
+            ElementKind::Image(spec) => {
+                let Some(st) = self.states.get_mut(&id) else {
+                    return;
+                };
+                match &mut st.widget {
+                    WidgetState::ImageSpin { speed_deg, .. } => {
+                        *speed_deg = spec.spin_deg_per_sec;
+                    }
+                    _ => {
+                        st.widget = WidgetState::ImageSpin {
+                            angle_deg: 0.0,
+                            speed_deg: spec.spin_deg_per_sec,
+                        };
+                    }
+                }
+            }
             _ => {
                 if let Some(st) = self.states.get_mut(&id) {
                     if !matches!(st.widget, WidgetState::None) {
@@ -324,6 +358,17 @@ impl Runtime {
             }
             self.toasts.retain(|t| t.age < t.duration);
             self.fill_toast_slots();
+            active = true;
+        }
+        // Advance continuous GPU clock (`ambient_mesh` / spinning `.spin(..)` images) at 60fps
+        // with ZERO `App::body()` rebuilds; completely idle when no such node is mounted.
+        let has_continuous_fx = self.nodes.iter().any(|n| match &n.el.kind {
+            ElementKind::AmbientMesh(m) => m.flowing && m.speed > 0.001,
+            ElementKind::Image(img) => img.spin_deg_per_sec.abs() > 0.01,
+            _ => false,
+        });
+        if has_continuous_fx {
+            self.anim_clock_s = (self.anim_clock_s + dt.clamp(0.0, 0.1)) % 3600.0;
             active = true;
         }
         if self.layout_dirty {

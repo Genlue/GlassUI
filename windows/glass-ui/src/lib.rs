@@ -95,8 +95,8 @@ pub use primitives::{
     concentric_radius, d2d_session, draw_icon, draw_text, fill_rect, fill_rrect,
     make_linear_gradient, make_radial_gradient, press_intensity, press_veil, raw_brush,
     raw_draw_text, raw_fill_rect, raw_fill_rrect, raw_then_controls, rounded_clip,
-    rounded_clip_radius, scale_about_center, stroke_rrect, GlassContext, Icon, IconPath,
-    IconPathCommand,
+    rounded_clip_radius, scale_about_center, stroke_rrect, vertical_fade_mask, GlassContext, Icon,
+    IconPath, IconPathCommand,
 };
 pub use response::Response;
 pub use scroll_view::{GlassScrollView, ScrollViewState, SCROLL_DECELERATION, SCROLL_MAX_VELOCITY};

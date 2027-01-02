@@ -1060,6 +1060,101 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
 "#;
 
 
+pub const AMBIENT_MESH_PS: &str = r#"
+cbuffer AmbientMeshCB : register(b0) {
+    float4 rect;   // x, y, w, h (px)
+    float4 params; // phase_rad, mode (0=fluid,1=aurora,2=vortex,3=pulse,4=prism), intensity, opacity
+    float4 c0;     // primary rgb, pad
+    float4 c1;     // secondary rgb, pad
+    float4 c2;     // tertiary rgb, pad
+    float4 c3;     // base rgb, vignette
+};
+
+float ignDither(float2 p) {
+    float3 magic = float3(0.06711056, 0.00583715, 52.9829189);
+    return frac(magic.z * frac(dot(p, magic.xy))) - 0.5;
+}
+
+float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
+    float2 local = (pos.xy - rect.xy) / max(rect.zw, float2(1.0, 1.0));
+    if (local.x < 0.0 || local.x > 1.0 || local.y < 0.0 || local.y > 1.0) discard;
+
+    float phase = params.x;
+    float mode = params.y;
+    float inten = clamp(params.z, 0.15, 2.0);
+    float op = clamp(params.w, 0.0, 1.0);
+    if (op <= 0.002) discard;
+
+    float aspect = rect.z / max(rect.w, 1.0);
+    float2 p = local;
+    float3 col = c3.rgb;
+
+    if (mode < 0.5) {
+        // 0: Fluid — Apple Music-style orbiting 4-blob organic liquid mesh
+        float2 o0 = float2(0.26 + 0.16 * sin(phase * 0.65), 0.34 + 0.14 * cos(phase * 0.52));
+        float2 o1 = float2(0.74 + 0.15 * cos(phase * 0.58 + 1.1), 0.62 + 0.16 * sin(phase * 0.71 + 0.4));
+        float2 o2 = float2(0.54 + 0.18 * sin(phase * 0.44 + 2.4), 0.24 + 0.15 * cos(phase * 0.63 + 1.7));
+        float2 o3 = float2(0.30 + 0.14 * cos(phase * 0.51 + 3.8), 0.78 + 0.12 * sin(phase * 0.48 + 2.1));
+
+        float2 sc = float2(aspect * 0.78, 1.0);
+        float w0 = exp(-dot((p - o0) * sc, (p - o0) * sc) * 3.1);
+        float w1 = exp(-dot((p - o1) * sc, (p - o1) * sc) * 2.8);
+        float w2 = exp(-dot((p - o2) * sc, (p - o2) * sc) * 3.4);
+        float w3 = exp(-dot((p - o3) * sc, (p - o3) * sc) * 3.0);
+
+        float3 blend = c0.rgb * w0 + c1.rgb * w1 + c2.rgb * w2 + lerp(c0.rgb, c2.rgb, 0.5) * w3;
+        float wSum = w0 + w1 + w2 + w3 + 0.42;
+        col = lerp(c3.rgb, blend / wSum, clamp(0.72 * inten, 0.15, 0.92));
+        col += (c0.rgb * w0 * 0.18 + c1.rgb * w1 * 0.14) * inten;
+    } else if (mode < 1.5) {
+        // 1: Aurora — flowing northern lights ribbons
+        float wave1 = 0.30 + 0.12 * sin(p.x * 3.6 + phase * 0.9) + 0.06 * cos(p.x * 6.2 - phase * 0.6);
+        float wave2 = 0.62 + 0.14 * cos(p.x * 2.9 - phase * 0.75 + 1.3);
+        float b1 = exp(-pow((p.y - wave1) * 3.4, 2.0));
+        float b2 = exp(-pow((p.y - wave2) * 2.9, 2.0));
+        float shimmer = 0.80 + 0.20 * sin(p.x * 8.0 + phase * 1.4);
+        float3 r1 = lerp(c0.rgb, c2.rgb, saturate(p.x + 0.15 * sin(phase * 0.5)));
+        float3 r2 = lerp(c1.rgb, c0.rgb, saturate(1.0 - p.x));
+        col = c3.rgb + (r1 * b1 * 0.68 * shimmer + r2 * b2 * 0.52) * inten;
+    } else if (mode < 2.5) {
+        // 2: Vortex — smooth rotating conic swirl centered behind album art
+        float2 ctr = float2(0.35, 0.48);
+        float2 d = (p - ctr) * float2(aspect, 1.0);
+        float r = length(d);
+        float ang = atan2(d.y, d.x) + phase * 0.55 - r * 2.2;
+        float s1 = 0.5 + 0.5 * sin(ang * 2.0);
+        float s2 = 0.5 + 0.5 * cos(ang * 3.0 - phase * 0.35);
+        float falloff = exp(-r * 1.25);
+        float3 swirl = lerp(c0.rgb, c1.rgb, s1) * 0.65 + c2.rgb * s2 * 0.35;
+        col = lerp(c3.rgb, swirl, clamp(falloff * 0.78 * inten, 0.0, 0.88));
+    } else if (mode < 3.5) {
+        // 3: Pulse — warm breathing radial spotlight behind cover
+        float beat = 0.5 + 0.5 * sin(phase * 1.65);
+        float2 ctr = float2(0.32 + 0.03 * sin(phase * 0.5), 0.48 + 0.02 * cos(phase * 0.4));
+        float2 d = (p - ctr) * float2(aspect * 0.85, 1.0);
+        float r = length(d);
+        float halo = exp(-r * r * (2.6 - 0.75 * beat));
+        float ring = exp(-pow((r - (0.34 + 0.10 * beat)) * 6.0, 2.0)) * 0.35;
+        col = c3.rgb + (c0.rgb * halo * (0.58 + 0.24 * beat) + c1.rgb * ring + c2.rgb * (1.0 - p.y) * 0.12) * inten;
+    } else {
+        // 4: Prism — drifting spectral caustic bands
+        float drift = 0.18 * sin(phase * 0.6);
+        float diag = p.x * 0.72 + p.y * 0.52 + drift;
+        float b0 = exp(-pow((diag - 0.32) * 3.6, 2.0));
+        float b1 = exp(-pow((diag - 0.64) * 3.4, 2.0));
+        float b2 = exp(-pow((diag - 0.94) * 3.6, 2.0));
+        col = c3.rgb + (c0.rgb * b0 * 0.60 + c1.rgb * b1 * 0.54 + c2.rgb * b2 * 0.52) * inten;
+    }
+
+    // Subtle cinema vignette & smooth vertical readability gradient
+    float2 vc = p - float2(0.45, 0.46);
+    float vig = 1.0 - clamp(dot(vc, vc) * c3.w, 0.0, 0.55);
+    float vGrad = lerp(1.0, 0.74, smoothstep(0.55, 1.0, p.y));
+    col = saturate(col * vig * vGrad + ignDither(pos.xy) * (1.5 / 255.0));
+    return float4(col * op, op);
+}
+"#;
+
 #[cfg(test)]
 mod shared_hlsl_tests {
     use super::{NATIVE_GLASS_FIELD_HLSL, SMOOTH_OPTICS_HELPERS};

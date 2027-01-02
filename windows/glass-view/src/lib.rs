@@ -35,7 +35,8 @@ pub use shell::{
 };
 
 pub use element::{
-    area_chart, badge, bar_chart, button, card, checkbox, color_picker, date_picker, disclosure,
+    ambient_mesh, area_chart, badge, bar_chart, button, card, checkbox, color_picker, date_picker,
+    disclosure,
     divider, donut_chart, for_each, gauge, glass_panel, gregorian_days_in_month,
     gregorian_first_day_weekday, grid, heatmap_chart, hstack, icon, icon_button, if_else,
     image_bgra, list_row, optional, picker, progress, progress_ring, radio_group, rectangle, scatter_chart,

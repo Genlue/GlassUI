@@ -1209,6 +1209,7 @@ impl<'a> Layout<'a> {
                 }
             }
             ElementKind::Image(img) => (img.width as f32, img.height as f32),
+            ElementKind::AmbientMesh(_) => (0.0, 0.0),
             ElementKind::Group => {
                 let n = node.children.len();
                 let spacing = p.spacing.unwrap_or(8.0);

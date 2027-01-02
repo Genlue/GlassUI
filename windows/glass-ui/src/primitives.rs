@@ -87,6 +87,71 @@ impl<'a> GlassContext<'a> {
         }
     }
 
+    /// Builds a `GlassContext` without running any blur pass (used when an opaque
+    /// `FullScreenCover` occludes the base page and will capture its own layered backdrop).
+    pub fn from_engine_unblurred(
+        engine: &'a GlassEngine,
+        theme: &'a ThemeConfig,
+        is_dark: bool,
+        accent: ColorF,
+    ) -> Self {
+        let res = theme.resolve_role(GlassSurfaceRole::Chrome, is_dark);
+        Self {
+            theme,
+            is_dark,
+            accent,
+            appears_active: theme.appears_active,
+            glass: theme.glass_for_role(GlassSurfaceRole::Chrome, is_dark),
+            overlay_glass: theme.glass_for_role(GlassSurfaceRole::Popover, is_dark),
+            tint: res.tint_color,
+            backdrop: &engine.pool.blur_b,
+            crisp_backdrop: &engine.pool.page,
+            overlay_backdrop: &engine.pool.role_tmp,
+        }
+    }
+
+    /// Snapshots the current backbuffer into `pool.combined`, runs a fast half-resolution
+    /// `Chrome`-role blur into `pool.pyr_18` (~8× less GPU work than full-res, without trampling
+    /// `pool.blur_b`'s page cache), and returns a `GlassContext` sampling the live backbuffer layer.
+    pub fn from_backbuffer(
+        engine: &'a GlassEngine,
+        theme: &'a ThemeConfig,
+        is_dark: bool,
+        accent: ColorF,
+    ) -> Self {
+        assert!(
+            engine.active_d2d_layer().is_none(),
+            "GlassContext::from_backbuffer() cannot run while a {:?} Direct2D recording is active",
+            engine.active_d2d_layer().unwrap()
+        );
+        let res = theme.resolve_role(GlassSurfaceRole::Chrome, is_dark);
+        let has_snapshot = engine.snapshot_backbuffer_to_combined();
+        if !has_snapshot {
+            return Self::from_engine_unblurred(engine, theme, is_dark, accent);
+        }
+        // Half-resolution separable blur (`w/2 × h/2`, half radius) preserves identical visual
+        // smoothness for Chrome frost while keeping 60fps animated covers lightweight on iGPUs.
+        engine.blur_pass(
+            &engine.pool.combined,
+            &engine.pool.pyr_tmp_a,
+            &engine.pool.pyr_18,
+            res.blur_dp * engine.dpi_scale * 0.5,
+            res.saturation.min(1.25),
+        );
+        Self {
+            theme,
+            is_dark,
+            accent,
+            appears_active: theme.appears_active,
+            glass: theme.glass_for_role(GlassSurfaceRole::Chrome, is_dark),
+            overlay_glass: theme.glass_for_role(GlassSurfaceRole::Popover, is_dark),
+            tint: res.tint_color,
+            backdrop: &engine.pool.pyr_18,
+            crisp_backdrop: &engine.pool.combined,
+            overlay_backdrop: &engine.pool.pyr_32,
+        }
+    }
+
     /// Returns this context resolved for another surface role (material, tint and corner
     /// radius inputs), without rerunning a blur. Useful for chrome (`Chrome`),
     /// `GlassInspector` (`Inspector`) or a custom solid-overlay slot.
@@ -123,13 +188,26 @@ impl<'a> GlassContext<'a> {
             engine.active_d2d_layer().unwrap()
         );
         let res = self.theme.resolve_role(role, self.is_dark);
-        engine.blur_pass(
-            &engine.pool.page,
-            &engine.pool.blur_a,
-            &engine.pool.role_tmp,
-            res.blur_dp * engine.dpi_scale,
-            res.saturation.min(1.25),
-        );
+        let is_live_combined = std::ptr::eq(self.crisp_backdrop, &engine.pool.combined);
+        let target: &GpuTarget = if is_live_combined {
+            engine.blur_pass(
+                self.crisp_backdrop,
+                &engine.pool.pyr_tmp_b,
+                &engine.pool.pyr_32,
+                res.blur_dp * engine.dpi_scale * 0.5,
+                res.saturation.min(1.25),
+            );
+            &engine.pool.pyr_32
+        } else {
+            engine.blur_pass(
+                self.crisp_backdrop,
+                &engine.pool.blur_a,
+                &engine.pool.role_tmp,
+                res.blur_dp * engine.dpi_scale,
+                res.saturation.min(1.25),
+            );
+            &engine.pool.role_tmp
+        };
         GlassContext {
             theme: self.theme,
             is_dark: self.is_dark,
@@ -138,9 +216,9 @@ impl<'a> GlassContext<'a> {
             glass: self.theme.glass_for_role(role, self.is_dark),
             overlay_glass: self.theme.glass_for_role(role, self.is_dark),
             tint: res.tint_color,
-            backdrop: &engine.pool.role_tmp,
-            crisp_backdrop: &engine.pool.role_tmp,
-            overlay_backdrop: &engine.pool.role_tmp,
+            backdrop: target,
+            crisp_backdrop: if is_live_combined { self.crisp_backdrop } else { target },
+            overlay_backdrop: target,
         }
     }
 
@@ -531,6 +609,59 @@ pub fn rounded_clip<R>(engine: &GlassEngine, rect: Rect, radius: f32, f: impl Fn
     // is the geometry resource released.
     let _geometry: Option<ID2D1Geometry> = unsafe { ManuallyDrop::take(&mut params.geometricMask) };
     let _clip = RoundedClipLayer {
+        engine,
+        layer: Some(layer),
+    };
+    f()
+}
+
+/// Applies a smooth vertical alpha feather mask (`top_dp` fade-in, `bottom_dp` fade-out) to all
+/// Direct2D drawing executed inside `f`, mirroring SwiftUI `.mask(LinearGradient(...))`.
+/// Requires an active Direct2D session.
+pub fn vertical_fade_mask<R>(
+    engine: &GlassEngine,
+    rect: Rect,
+    top_dp: f32,
+    bottom_dp: f32,
+    f: impl FnOnce() -> R,
+) -> R {
+    if rect.w <= 1.0 || rect.h <= 2.0 || (top_dp <= 0.5 && bottom_dp <= 0.5) {
+        return f();
+    }
+    let h = rect.h;
+    let t0 = (top_dp.max(0.0) / h).clamp(0.0, 0.45);
+    let t1 = (1.0 - (bottom_dp.max(0.0) / h)).clamp(0.55, 1.0);
+    let stops = [
+        (0.0, ColorF::rgba(1.0, 1.0, 1.0, if t0 > 0.001 { 0.0 } else { 1.0 })),
+        (t0, ColorF::WHITE),
+        (t1, ColorF::WHITE),
+        (1.0, ColorF::rgba(1.0, 1.0, 1.0, if t1 < 0.999 { 0.0 } else { 1.0 })),
+    ];
+    let Some(grad) = make_linear_gradient(engine, (rect.x, rect.y), (rect.x, rect.bottom()), &stops)
+    else {
+        return f();
+    };
+    let Ok(brush) = grad.cast::<windows::Win32::Graphics::Direct2D::ID2D1Brush>() else {
+        return f();
+    };
+    let Ok(layer) = engine.acquire_layer() else {
+        return f();
+    };
+    let mut params = D2D1_LAYER_PARAMETERS1 {
+        contentBounds: d2d_rect(rect),
+        geometricMask: ManuallyDrop::new(None),
+        maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+        maskTransform: Matrix3x2::identity(),
+        opacity: 1.0,
+        opacityBrush: ManuallyDrop::new(Some(brush)),
+        layerOptions: D2D1_LAYER_OPTIONS1_NONE,
+    };
+    unsafe {
+        engine.d2d_dc.PushLayer(&params, Some(&layer));
+    }
+    let _brush: Option<windows::Win32::Graphics::Direct2D::ID2D1Brush> =
+        unsafe { ManuallyDrop::take(&mut params.opacityBrush) };
+    let _guard = RoundedClipLayer {
         engine,
         layer: Some(layer),
     };

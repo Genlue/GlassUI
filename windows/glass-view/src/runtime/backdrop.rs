@@ -49,6 +49,7 @@ fn primitive_kind(kind: &ElementKind) -> Option<&'static str> {
         ElementKind::Divider(_) => "divider",
         ElementKind::Badge(_) => "badge",
         ElementKind::Image(_) => "image",
+        ElementKind::AmbientMesh(_) => "ambient_mesh",
         // Everything else (panel / card / button / fields / widgets / window_shell) is a
         // glass node and is ignored by the backdrop painter.
         _ => return None,

@@ -38,6 +38,18 @@ impl Runtime {
                 st.rect = rect;
                 st.clip = clip;
                 st.scroll_max = scroll_max;
+                if let Some(req_y) = self.nodes[i].el.props.scroll_to {
+                    let changed = st
+                        .scroll_to_req
+                        .map(|prev| (prev - req_y).abs() > 0.5)
+                        .unwrap_or(true);
+                    if changed {
+                        st.scroll_to_req = Some(req_y);
+                        st.scroll.target = req_y.clamp(0.0, scroll_max);
+                    }
+                } else {
+                    st.scroll_to_req = None;
+                }
                 st.scroll.target = st.scroll.target.clamp(0.0, scroll_max);
                 if st.scroll.value > scroll_max {
                     st.scroll.value = scroll_max;

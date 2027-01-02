@@ -351,6 +351,17 @@ fn expanded_dp(r: Rect, pad: f32) -> Rect {
     Rect::new(r.x - pad, r.y - pad, r.w + pad * 2.0, r.h + pad * 2.0)
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct AmbientMeshCB {
+    rect: [f32; 4],
+    params: [f32; 4],
+    c0: [f32; 4],
+    c1: [f32; 4],
+    c2: [f32; 4],
+    c3: [f32; 4],
+}
+
 /// Core hardware-accelerated Liquid Glass engine backed by D3D11 + Direct2D + DirectWrite.
 pub struct GlassEngine {
     pub d3d_device: ID3D11Device,
@@ -395,6 +406,7 @@ pub struct GlassEngine {
     ps_glass_union: ID3D11PixelShader,
     ps_bloom_union: ID3D11PixelShader,
     ps_shadow_union: ID3D11PixelShader,
+    ps_ambient_mesh: ID3D11PixelShader,
 
     sampler_linear: ID3D11SamplerState,
     rasterizer: ID3D11RasterizerState,
@@ -412,6 +424,7 @@ pub struct GlassEngine {
     cb_auto_contrast: ID3D11Buffer,
     cb_top_pyramid: ID3D11Buffer,
     cb_union: ID3D11Buffer,
+    cb_ambient_mesh: ID3D11Buffer,
 
     pub width: u32,
     pub height: u32,
@@ -425,6 +438,8 @@ pub struct GlassEngine {
     pub sidebar_frost_dp: f32,
     /// When `true` (default), all in-app glass uses Smooth-U's `meniscusDeflect` + `aberrateSample`.
     pub use_smooth_optics: bool,
+    /// Monotonic frame clock (seconds) set by `glass-view` for continuous 60fps GPU shaders & spin.
+    frame_time_s: Cell<f32>,
     /// Tracks the currently recording Direct2D target so components cannot silently
     /// steal an in-progress page recording.
     d2d_phase: D2dPhaseState,
@@ -592,6 +607,7 @@ impl GlassEngine {
         let ps_bloom_union_blob = compile_shader(&bloom_union_src, "main", "ps_5_0")?;
         let shadow_union_src = shaders::shadow_union_ps();
         let ps_shadow_union_blob = compile_shader(&shadow_union_src, "main", "ps_5_0")?;
+        let ps_ambient_mesh_blob = compile_shader(shaders::AMBIENT_MESH_PS, "main", "ps_5_0")?;
 
         let blob_slice = |b: &ID3DBlob| unsafe {
             std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize())
@@ -749,6 +765,14 @@ impl GlassEngine {
             D3D11_BLEND_INV_SRC_ALPHA,
         )?;
 
+        let mut ps_ambient_mesh = None;
+        unsafe {
+            d3d_device.CreatePixelShader(
+                blob_slice(&ps_ambient_mesh_blob),
+                None,
+                Some(&mut ps_ambient_mesh),
+            )?
+        };
         let cb_blur = create_cb::<BlurCB>(&d3d_device)?;
         let cb_lens = create_cb::<GlassLensCB>(&d3d_device)?;
         let cb_stroke = create_cb::<BloomStrokeCB>(&d3d_device)?;
@@ -756,6 +780,7 @@ impl GlassEngine {
         let cb_auto_contrast = create_cb::<AutoContrastCB>(&d3d_device)?;
         let cb_top_pyramid = create_cb::<TopPyramidCB>(&d3d_device)?;
         let cb_union = create_cb::<GlassUnionCB>(&d3d_device)?;
+        let cb_ambient_mesh = create_cb::<AmbientMeshCB>(&d3d_device)?;
 
         let pool = BackdropPool::create(&d3d_device, &d2d_dc, width, height, dpi)?;
 
@@ -793,6 +818,7 @@ impl GlassEngine {
             ps_glass_union: ps_glass_union.unwrap(),
             ps_bloom_union: ps_bloom_union.unwrap(),
             ps_shadow_union: ps_shadow_union.unwrap(),
+            ps_ambient_mesh: ps_ambient_mesh.unwrap(),
             sampler_linear: sampler_linear.unwrap(),
             rasterizer: rasterizer.unwrap(),
             rasterizer_scissor: rasterizer_scissor.unwrap(),
@@ -806,6 +832,7 @@ impl GlassEngine {
             cb_auto_contrast,
             cb_top_pyramid,
             cb_union,
+            cb_ambient_mesh,
             width,
             height,
             dpi,
@@ -814,6 +841,7 @@ impl GlassEngine {
             smooth_liquid: crate::smooth_liquid::Liquid::default(),
             sidebar_frost_dp: LiquidGlassTokens::SIDEBAR_LOCKED_FROST_DP,
             use_smooth_optics: true,
+            frame_time_s: Cell::new(0.0),
             d2d_phase: D2dPhaseState::default(),
             clip: Cell::new(None),
             clip_stack: RefCell::new(Vec::new()),
@@ -1405,6 +1433,30 @@ impl GlassEngine {
         } else if dst_is_role {
             self.role_tmp_cache.set(if src_is_page { Some(key) } else { None });
         }
+    }
+
+    /// Copies the current swap-chain backbuffer into `pool.combined` (pure GPU `CopyResource`)
+    /// so layered overlays (`FullScreenCover`, `Sheet`, `Alert`, `Popover`) can sample and blur
+    /// the real composited pixels directly beneath them instead of the base `pool.page`.
+    /// Returns `false` when there is no backbuffer (headless tests).
+    #[track_caller]
+    pub fn snapshot_backbuffer_to_combined(&self) -> bool {
+        assert!(
+            self.active_d2d_layer().is_none(),
+            "{}",
+            blur_phase_error(self.active_d2d_layer()).unwrap_or_default()
+        );
+        let Some(bb) = self.backbuffer_tex.as_ref() else {
+            return false;
+        };
+        self.unbind_srvs();
+        unsafe {
+            self.d2d_dc.SetTarget(None);
+            self.d3d_ctx.OMSetRenderTargets(None, None);
+            self.d3d_ctx
+                .CopyResource(&self.pool.combined.texture, bb);
+        }
+        true
     }
 
     /// Copies only `region_dp` (+ exact refraction & separable Gaussian tap halo) from the
@@ -2661,6 +2713,65 @@ impl GlassEngine {
                         .PSSetConstantBuffers(0, Some(&[Some(self.cb_stroke.clone())]));
                     self.d3d_ctx.Draw(3, 0);
                 }
+            }
+        }
+        self.apply_rasterizer_for_target(rtv);
+    }
+
+    /// Sets the current frame animation clock in seconds (driven by `glass-view`'s `Runtime::tick`).
+    #[inline]
+    pub fn set_frame_time(&self, secs: f32) {
+        self.frame_time_s.set(if secs.is_finite() { secs } else { 0.0 });
+    }
+
+    /// Returns the current frame animation clock in seconds.
+    #[inline]
+    pub fn frame_time(&self) -> f32 {
+        self.frame_time_s.get()
+    }
+
+    /// Draws a 60fps GPU-animated fluid ambient mesh backdrop (`0=fluid, 1=aurora, 2=vortex,
+    /// 3=pulse, 4=prism`) with IGN dithering and zero CPU per-frame cost.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_ambient_mesh_dp(
+        &self,
+        rect_dp: Rect,
+        phase_rad: f32,
+        mode: u32,
+        intensity: f32,
+        opacity: f32,
+        colors: [ColorF; 4],
+    ) {
+        let op = opacity.clamp(0.0, 1.0);
+        if rect_dp.w <= 0.5 || rect_dp.h <= 0.5 || op <= 0.002 {
+            return;
+        }
+        let Some(rtv) = self.backbuffer_rtv.as_ref() else {
+            return;
+        };
+        let r_px = rect_dp.scale(self.dpi_scale);
+        let cb = AmbientMeshCB {
+            rect: r_px.to_array(),
+            params: [phase_rad, mode as f32, intensity, op],
+            c0: [colors[0].r, colors[0].g, colors[0].b, 0.0],
+            c1: [colors[1].r, colors[1].g, colors[1].b, 0.0],
+            c2: [colors[2].r, colors[2].g, colors[2].b, 0.0],
+            c3: [colors[3].r, colors[3].g, colors[3].b, 0.42],
+        };
+        upload_cb(&self.d3d_ctx, &self.cb_ambient_mesh, &cb);
+        self.unbind_srvs();
+        if self.bind_fullscreen_scissored(
+            rtv,
+            self.width,
+            self.height,
+            &self.blend_premul,
+            rect_dp,
+        ) {
+            unsafe {
+                self.d3d_ctx.PSSetShader(&self.ps_ambient_mesh, None);
+                self.d3d_ctx
+                    .PSSetConstantBuffers(0, Some(&[Some(self.cb_ambient_mesh.clone())]));
+                self.d3d_ctx.Draw(3, 0);
             }
         }
         self.apply_rasterizer_for_target(rtv);

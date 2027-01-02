@@ -22,16 +22,10 @@ impl Runtime {
         self.states.get(&id).map(|s| (s.scroll_x.value, s.scroll_x_max))
     }
 
-    /// Topmost scroll container under `(x, y)`, skipping scroll areas blocked by an overlay.
-    pub(super) fn scroll_at(&self, x: f32, y: f32) -> Option<u32> {
-        // A blocking overlay (popover / menu / sheet / alert) swallows the wheel.
-        match self.resolve_hit(x, y) {
-            HitTarget::Blocked { .. }
-            | HitTarget::Menu { .. }
-            | HitTarget::AlertButton { .. } => return None,
-            _ => {}
-        }
-        for i in (0..self.main_len).rev() {
+    /// Finds the topmost `Scroll` node inside a specific subtree `(lo..hi)` under `(x, y)`.
+    fn scroll_in_range(&self, lo: usize, hi: usize, x: f32, y: f32) -> Option<u32> {
+        let all = self.nodes.len();
+        for i in (lo..hi.min(all)).rev() {
             let node = &self.nodes[i];
             if !matches!(node.el.kind, ElementKind::Scroll) {
                 continue;
@@ -39,6 +33,9 @@ impl Runtime {
             let Some(st) = self.states.get(&node.id) else {
                 continue;
             };
+            if !st.eff_enabled || st.eff_target_opacity < 0.02 {
+                continue;
+            }
             if let Some(clip) = st.vclip {
                 if !rect_contains(clip, x, y) {
                     continue;
@@ -51,9 +48,10 @@ impl Runtime {
         None
     }
 
-    /// Scrollbar thumb under `(x, y)` (topmost scroll node first), as a drag to start.
-    pub(super) fn scrollbar_at(&self, x: f32, y: f32) -> Option<ScrollDrag> {
-        for i in (0..self.main_len).rev() {
+    /// Finds the topmost draggable scrollbar thumb inside a specific subtree `(lo..hi)`.
+    fn scrollbar_in_range(&self, lo: usize, hi: usize, x: f32, y: f32) -> Option<ScrollDrag> {
+        let all = self.nodes.len();
+        for i in (lo..hi.min(all)).rev() {
             let node = &self.nodes[i];
             if !matches!(node.el.kind, ElementKind::Scroll) {
                 continue;
@@ -107,6 +105,90 @@ impl Runtime {
             }
         }
         None
+    }
+
+    /// True when any modal overlay (`Sheet`, `FullScreenCover`, `Alert`, `ActionSheet`, `Popover`,
+    /// `Menu`) or an open `Picker` blocks wheel input from reaching the main tree / shell sidebar.
+    pub(super) fn has_blocking_overlay(&self) -> bool {
+        if self.open_picker_id().is_some() {
+            return true;
+        }
+        self.overlays.iter().any(|ov| {
+            !matches!(ov.kind, OverlayKind::Overlay { .. })
+        })
+    }
+
+    /// Topmost scroll container under `(x, y)`, searching active overlays topmost → bottom before
+    /// falling back to the main tree (blocking overlays swallow wheels meant for content behind them).
+    pub(super) fn scroll_at(&self, x: f32, y: f32) -> Option<u32> {
+        if self.open_picker_id().is_some() {
+            return None;
+        }
+        for oi in (0..self.overlays.len()).rev() {
+            let ov = &self.overlays[oi];
+            let rect = self.overlay_rects.get(oi).copied().unwrap_or_default();
+            match &ov.kind {
+                OverlayKind::Menu { .. }
+                | OverlayKind::Alert { .. }
+                | OverlayKind::ActionSheet { .. } => return None,
+                OverlayKind::Popover { .. }
+                | OverlayKind::Sheet { .. }
+                | OverlayKind::FullScreenCover { .. } => {
+                    if rect_contains(rect, x, y) {
+                        if let Some(root) = ov.root {
+                            let (lo, hi) = self.subtree_range(root);
+                            return self.scroll_in_range(lo, hi, x, y);
+                        }
+                    }
+                    return None;
+                }
+                OverlayKind::Overlay { .. } => {
+                    if let Some(root) = ov.root {
+                        let (lo, hi) = self.subtree_range(root);
+                        if let Some(id) = self.scroll_in_range(lo, hi, x, y) {
+                            return Some(id);
+                        }
+                    }
+                }
+            }
+        }
+        self.scroll_in_range(0, self.main_len, x, y)
+    }
+
+    /// Scrollbar thumb under `(x, y)` (topmost overlay first, then main tree), as a drag to start.
+    pub(super) fn scrollbar_at(&self, x: f32, y: f32) -> Option<ScrollDrag> {
+        if self.open_picker_id().is_some() {
+            return None;
+        }
+        for oi in (0..self.overlays.len()).rev() {
+            let ov = &self.overlays[oi];
+            let rect = self.overlay_rects.get(oi).copied().unwrap_or_default();
+            match &ov.kind {
+                OverlayKind::Menu { .. }
+                | OverlayKind::Alert { .. }
+                | OverlayKind::ActionSheet { .. } => return None,
+                OverlayKind::Popover { .. }
+                | OverlayKind::Sheet { .. }
+                | OverlayKind::FullScreenCover { .. } => {
+                    if rect_contains(rect, x, y) {
+                        if let Some(root) = ov.root {
+                            let (lo, hi) = self.subtree_range(root);
+                            return self.scrollbar_in_range(lo, hi, x, y);
+                        }
+                    }
+                    return None;
+                }
+                OverlayKind::Overlay { .. } => {
+                    if let Some(root) = ov.root {
+                        let (lo, hi) = self.subtree_range(root);
+                        if let Some(drag) = self.scrollbar_in_range(lo, hi, x, y) {
+                            return Some(drag);
+                        }
+                    }
+                }
+            }
+        }
+        self.scrollbar_in_range(0, self.main_len, x, y)
     }
 
     /// Updates the dragged scroll node's offset from the pointer position (thumb follows the
@@ -164,8 +246,8 @@ impl Runtime {
     /// never scrolls.
     pub fn wheel_xy(&mut self, x: f32, y: f32, dx: f32, dy: f32) {
         self.sync_internal();
-        // Docked shell sidebar: the wheel scrolls its navigation list (and is swallowed).
-        if self.shell_index().is_some() && self.shell_wheel(x, y, dy) {
+        // Docked shell sidebar: only scroll its navigation list when no blocking overlay sits on top.
+        if !self.has_blocking_overlay() && self.shell_index().is_some() && self.shell_wheel(x, y, dy) {
             return;
         }
         let Some(id) = self.scroll_at(x, y) else {

@@ -31,12 +31,12 @@ use std::collections::HashMap;
 use glass_core::{ColorF, GlassSurfaceRole, MaskTarget, Rect};
 use glass_ui::{
     d2d_session, draw_icon, fill_rect, fill_rrect, measure_text_weighted, raw_brush,
-    raw_draw_text, raw_fill_rect, raw_fill_rrect, rounded_clip, stroke_rrect, ButtonContentAlign,
-    ButtonOptions, FontWeight, GlassAreaChart, GlassBarChart, GlassButton, GlassCard,
-    GlassCheckbox, GlassContext, GlassDonutChart, GlassGauge, GlassIconButton, GlassPanel,
-    GlassPanelOptions, GlassPicker, GlassProgressView, GlassRadioGroup, GlassSearchField,
-    GlassSecureField, GlassSparkline, GlassStepper, GlassTextField, GlassToast, Icon,
-    IconButtonOptions, SearchFieldFrame, SidebarSurface, SidebarToggleCapsule, Text,
+    raw_draw_text, raw_fill_rect, raw_fill_rrect, rounded_clip, stroke_rrect, vertical_fade_mask,
+    ButtonContentAlign, ButtonOptions, FontWeight, GlassAreaChart, GlassBarChart, GlassButton,
+    GlassCard, GlassCheckbox, GlassContext, GlassDonutChart, GlassGauge, GlassIconButton,
+    GlassPanel, GlassPanelOptions, GlassPicker, GlassProgressView, GlassRadioGroup,
+    GlassSearchField, GlassSecureField, GlassSparkline, GlassStepper, GlassTextField, GlassToast,
+    Icon, IconButtonOptions, SearchFieldFrame, SidebarSurface, SidebarToggleCapsule, Text,
     TextInputState, TrafficLights,
 };
 use windows::Win32::Graphics::Direct2D::{ID2D1DeviceContext, ID2D1Factory1};
@@ -218,7 +218,7 @@ fn paint_raw_leaf(
             paint_badge_pill(engine, visual, &spec.text, fill, alpha);
         }
         ElementKind::Image(spec) => {
-            paint_image_bgra(engine, spec, visual, alpha);
+            paint_image_bgra(engine, spec, visual, alpha, spec.rotation_deg);
         }
         _ => return false,
     }
@@ -325,181 +325,187 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
     // 1) Backbuffer base fill (unclipped) + window-shell sidebar state.
     engine.clear_clips();
 
-    // A `window_shell` docks a full-height, high-concentration sidebar to the left edge.
-    // It is painted into the page layer with `GlassSidebar`: the opaque macOS sidebar
-    // surface (`#ECEEF2` / `#15161A`), or a high-concentration veil over the OS live-liquid
-    // lens when the host has `SidebarLiquid` ready (interactive windows only; `--shot` and
-    // headless hosts always use the opaque surface).
-    let shell_paint = rt.shell_paint();
-    let sidebar_visible = shell_paint
-        .as_ref()
-        .map(|p| p.split > 0.5 && p.shell_rect.h > 0.5)
-        .unwrap_or(false);
-    let use_live = engine.sidebar_liquid_ready && sidebar_visible;
-    let transparent = [0.0f32, 0.0, 0.0, 0.0];
-    let opaque = [bg.r, bg.g, bg.b, 1.0];
-    let page_matches_bb =
-        engine.pool.page.width == engine.width && engine.pool.page.height == engine.height;
-    if !page_matches_bb {
-        engine.clear_backbuffer(if use_live { transparent } else { opaque });
-    }
+    // Occlusion culling: if a settled opaque `FullScreenCover` covers 100% of the viewport,
+    // skip rebuilding `pool.page` and painting the hidden main tree & ghosts completely.
+    let opaque_cover_start = rt.opaque_fullscreen_cover_index();
 
-    // 2) Page layer: solid window background + optional app-declared backdrop + sidebar.
-    //    Skipped completely when nothing that affects `pool.page` changed since last frame,
-    //    keeping `engine.page_gen` stable so `blur_b` / `role_tmp` full-res blurs stay cached.
-    let (vw, vh) = rt.viewport();
-    let sidebar_tint = if use_live {
-        let res = theme.resolve_role(GlassSurfaceRole::Sidebar, dark);
-        res.tint_color.with_alpha(res.tint_alpha.clamp(0.0, 1.0))
-    } else {
-        ColorF::rgba(0.0, 0.0, 0.0, 0.0)
-    };
-    let bits4 = |c: ColorF| [c.r.to_bits(), c.g.to_bits(), c.b.to_bits(), c.a.to_bits()];
-    let fbits = |v: f32| if v == 0.0 { 0.0f32.to_bits() } else { v.to_bits() };
-    let engine_page_gen = engine.page_gen();
-    let cache_hit = rt.page_cache.as_ref().is_some_and(|k| {
-        if k.engine_page_gen != engine_page_gen
-            || k.engine_size != (engine.width, engine.height)
-            || k.dpi_bits != fbits(engine.dpi_scale)
-            || k.viewport_bits != (fbits(vw), fbits(vh))
-            || k.ui_scale_bits != fbits(glass_core::ui_scale())
-            || k.dark != dark
-            || k.use_live != use_live
-            || k.appears_active != theme.appears_active
-            || k.bg_bits != bits4(bg)
-            || k.accent_bits != bits4(accent)
-            || k.sidebar_tint_bits != bits4(sidebar_tint)
-            || k.backdrop_gen != rt.backdrop_gen
-            || k.theme_gen != rt.theme_gen
-        {
-            return false;
+    if opaque_cover_start.is_none() {
+        // A `window_shell` docks a full-height, high-concentration sidebar to the left edge.
+        // It is painted into the page layer with `GlassSidebar`: the opaque macOS sidebar
+        // surface (`#ECEEF2` / `#15161A`), or a high-concentration veil over the OS live-liquid
+        // lens when the host has `SidebarLiquid` ready (interactive windows only; `--shot` and
+        // headless hosts always use the opaque surface).
+        let shell_paint = rt.shell_paint();
+        let sidebar_visible = shell_paint
+            .as_ref()
+            .map(|p| p.split > 0.5 && p.shell_rect.h > 0.5)
+            .unwrap_or(false);
+        let use_live = engine.sidebar_liquid_ready && sidebar_visible;
+        let transparent = [0.0f32, 0.0, 0.0, 0.0];
+        let opaque = [bg.r, bg.g, bg.b, 1.0];
+        let page_matches_bb =
+            engine.pool.page.width == engine.width && engine.pool.page.height == engine.height;
+        if !page_matches_bb {
+            engine.clear_backbuffer(if use_live { transparent } else { opaque });
         }
-        match (&k.shell, &shell_paint, sidebar_visible) {
-            (None, None, _) | (None, Some(_), false) => true,
-            (Some(cs), Some(p), true) => {
-                cs.shell_rect_bits
-                    == [
+
+        // 2) Page layer: solid window background + optional app-declared backdrop + sidebar.
+        //    Skipped completely when nothing that affects `pool.page` changed since last frame,
+        //    keeping `engine.page_gen` stable so `blur_b` / `role_tmp` full-res blurs stay cached.
+        let (vw, vh) = rt.viewport();
+        let sidebar_tint = if use_live {
+            let res = theme.resolve_role(GlassSurfaceRole::Sidebar, dark);
+            res.tint_color.with_alpha(res.tint_alpha.clamp(0.0, 1.0))
+        } else {
+            ColorF::rgba(0.0, 0.0, 0.0, 0.0)
+        };
+        let bits4 = |c: ColorF| [c.r.to_bits(), c.g.to_bits(), c.b.to_bits(), c.a.to_bits()];
+        let fbits = |v: f32| if v == 0.0 { 0.0f32.to_bits() } else { v.to_bits() };
+        let engine_page_gen = engine.page_gen();
+        let cache_hit = rt.page_cache.as_ref().is_some_and(|k| {
+            if k.engine_page_gen != engine_page_gen
+                || k.engine_size != (engine.width, engine.height)
+                || k.dpi_bits != fbits(engine.dpi_scale)
+                || k.viewport_bits != (fbits(vw), fbits(vh))
+                || k.ui_scale_bits != fbits(glass_core::ui_scale())
+                || k.dark != dark
+                || k.use_live != use_live
+                || k.appears_active != theme.appears_active
+                || k.bg_bits != bits4(bg)
+                || k.accent_bits != bits4(accent)
+                || k.sidebar_tint_bits != bits4(sidebar_tint)
+                || k.backdrop_gen != rt.backdrop_gen
+                || k.theme_gen != rt.theme_gen
+            {
+                return false;
+            }
+            match (&k.shell, &shell_paint, sidebar_visible) {
+                (None, None, _) | (None, Some(_), false) => true,
+                (Some(cs), Some(p), true) => {
+                    cs.shell_rect_bits
+                        == [
+                            fbits(p.shell_rect.x),
+                            fbits(p.shell_rect.y),
+                            fbits(p.shell_rect.w),
+                            fbits(p.shell_rect.h),
+                        ]
+                        && cs.split_bits == fbits(p.split)
+                        && cs.scroll_bits == fbits(p.scroll)
+                        && cs.hovered_item == p.hovered_item
+                        && cs.pill_bits == [fbits(p.pill.0), fbits(p.pill.1)]
+                        && cs.pill_ready == p.pill_ready
+                        && cs.width_bits == fbits(p.spec.width)
+                        && cs.brand == p.spec.brand
+                        && cs.section_title == p.spec.section_title
+                        && cs.active == p.spec.active
+                        && cs.footer == p.spec.footer
+                        && cs.items.len() == p.spec.items.len()
+                        && cs.items.iter().zip(p.spec.items.iter()).all(|(a, b)| {
+                            a.icon == b.icon
+                                && a.label == b.label
+                                && a.tag == b.tag
+                                && a.badge == b.badge
+                        })
+                }
+                _ => false,
+            }
+        });
+
+        if !cache_hit {
+            engine.begin_d2d(
+                Some(&engine.pool.page),
+                Some(if use_live { transparent } else { opaque }),
+            );
+            if use_live {
+                // Only the detail column gets an opaque background; the sidebar area stays
+                // transparent so the live-liquid lens behind the window shows through the veil.
+                if let Some(p) = &shell_paint {
+                    let detail = crate::shell::shell_detail_rect(p.shell_rect, p.split);
+                    fill_rect(engine, detail, bg);
+                    // Backdrop content stays inside the detail column for the same reason.
+                    rounded_clip(engine, detail, 0.0, || render_backdrop_page(rt, engine));
+                }
+            } else {
+                fill_rect(engine, Rect::new(0.0, 0.0, vw.max(0.0), vh.max(0.0)), bg);
+                render_backdrop_page(rt, engine);
+            }
+            if let Some(p) = &shell_paint {
+                if sidebar_visible {
+                    let panel = Rect::new(p.shell_rect.x, p.shell_rect.y, p.split, p.shell_rect.h);
+                    let surface = if use_live {
+                        SidebarSurface::Veil(sidebar_tint)
+                    } else {
+                        SidebarSurface::Solid
+                    };
+                    crate::shell::draw_shell_sidebar_page(
+                        engine,
+                        &theme,
+                        dark,
+                        accent,
+                        &p.spec,
+                        panel,
+                        p.hovered_item,
+                        if p.pill_ready { p.pill } else { (0.0, 0.0) },
+                        p.scroll,
+                        surface,
+                        &*rt.measure,
+                    );
+                }
+            }
+            engine.end_d2d();
+
+            let cached_shell = if sidebar_visible {
+                shell_paint.as_ref().map(|p| crate::runtime::CachedShellPaint {
+                    shell_rect_bits: [
                         fbits(p.shell_rect.x),
                         fbits(p.shell_rect.y),
                         fbits(p.shell_rect.w),
                         fbits(p.shell_rect.h),
-                    ]
-                    && cs.split_bits == fbits(p.split)
-                    && cs.scroll_bits == fbits(p.scroll)
-                    && cs.hovered_item == p.hovered_item
-                    && cs.pill_bits == [fbits(p.pill.0), fbits(p.pill.1)]
-                    && cs.pill_ready == p.pill_ready
-                    && cs.width_bits == fbits(p.spec.width)
-                    && cs.brand == p.spec.brand
-                    && cs.section_title == p.spec.section_title
-                    && cs.active == p.spec.active
-                    && cs.footer == p.spec.footer
-                    && cs.items.len() == p.spec.items.len()
-                    && cs.items.iter().zip(p.spec.items.iter()).all(|(a, b)| {
-                        a.icon == b.icon
-                            && a.label == b.label
-                            && a.tag == b.tag
-                            && a.badge == b.badge
-                    })
-            }
-            _ => false,
+                    ],
+                    split_bits: fbits(p.split),
+                    scroll_bits: fbits(p.scroll),
+                    hovered_item: p.hovered_item,
+                    pill_bits: [fbits(p.pill.0), fbits(p.pill.1)],
+                    pill_ready: p.pill_ready,
+                    width_bits: fbits(p.spec.width),
+                    brand: p.spec.brand.clone(),
+                    section_title: p.spec.section_title.clone(),
+                    active: p.spec.active,
+                    footer: p.spec.footer.clone(),
+                    items: p
+                        .spec
+                        .items
+                        .iter()
+                        .map(|it| crate::runtime::CachedSidebarItem {
+                            icon: it.icon,
+                            label: it.label.clone(),
+                            tag: it.tag.clone(),
+                            badge: it.badge.clone(),
+                        })
+                        .collect(),
+                })
+            } else {
+                None
+            };
+            rt.page_cache = Some(crate::runtime::PageCacheKey {
+                engine_page_gen: engine.page_gen(),
+                engine_size: (engine.width, engine.height),
+                dpi_bits: fbits(engine.dpi_scale),
+                viewport_bits: (fbits(vw), fbits(vh)),
+                ui_scale_bits: fbits(glass_core::ui_scale()),
+                dark,
+                use_live,
+                appears_active: theme.appears_active,
+                bg_bits: bits4(bg),
+                accent_bits: bits4(accent),
+                sidebar_tint_bits: bits4(sidebar_tint),
+                backdrop_gen: rt.backdrop_gen,
+                theme_gen: rt.theme_gen,
+                shell: cached_shell,
+            });
         }
-    });
-
-    if !cache_hit {
-        engine.begin_d2d(
-            Some(&engine.pool.page),
-            Some(if use_live { transparent } else { opaque }),
-        );
-        if use_live {
-            // Only the detail column gets an opaque background; the sidebar area stays
-            // transparent so the live-liquid lens behind the window shows through the veil.
-            if let Some(p) = &shell_paint {
-                let detail = crate::shell::shell_detail_rect(p.shell_rect, p.split);
-                fill_rect(engine, detail, bg);
-                // Backdrop content stays inside the detail column for the same reason.
-                rounded_clip(engine, detail, 0.0, || render_backdrop_page(rt, engine));
-            }
-        } else {
-            fill_rect(engine, Rect::new(0.0, 0.0, vw.max(0.0), vh.max(0.0)), bg);
-            render_backdrop_page(rt, engine);
-        }
-        if let Some(p) = &shell_paint {
-            if sidebar_visible {
-                let panel = Rect::new(p.shell_rect.x, p.shell_rect.y, p.split, p.shell_rect.h);
-                let surface = if use_live {
-                    SidebarSurface::Veil(sidebar_tint)
-                } else {
-                    SidebarSurface::Solid
-                };
-                crate::shell::draw_shell_sidebar_page(
-                    engine,
-                    &theme,
-                    dark,
-                    accent,
-                    &p.spec,
-                    panel,
-                    p.hovered_item,
-                    if p.pill_ready { p.pill } else { (0.0, 0.0) },
-                    p.scroll,
-                    surface,
-                    &*rt.measure,
-                );
-            }
-        }
-        engine.end_d2d();
-
-        let cached_shell = if sidebar_visible {
-            shell_paint.as_ref().map(|p| crate::runtime::CachedShellPaint {
-                shell_rect_bits: [
-                    fbits(p.shell_rect.x),
-                    fbits(p.shell_rect.y),
-                    fbits(p.shell_rect.w),
-                    fbits(p.shell_rect.h),
-                ],
-                split_bits: fbits(p.split),
-                scroll_bits: fbits(p.scroll),
-                hovered_item: p.hovered_item,
-                pill_bits: [fbits(p.pill.0), fbits(p.pill.1)],
-                pill_ready: p.pill_ready,
-                width_bits: fbits(p.spec.width),
-                brand: p.spec.brand.clone(),
-                section_title: p.spec.section_title.clone(),
-                active: p.spec.active,
-                footer: p.spec.footer.clone(),
-                items: p
-                    .spec
-                    .items
-                    .iter()
-                    .map(|it| crate::runtime::CachedSidebarItem {
-                        icon: it.icon,
-                        label: it.label.clone(),
-                        tag: it.tag.clone(),
-                        badge: it.badge.clone(),
-                    })
-                    .collect(),
-            })
-        } else {
-            None
-        };
-        rt.page_cache = Some(crate::runtime::PageCacheKey {
-            engine_page_gen: engine.page_gen(),
-            engine_size: (engine.width, engine.height),
-            dpi_bits: fbits(engine.dpi_scale),
-            viewport_bits: (fbits(vw), fbits(vh)),
-            ui_scale_bits: fbits(glass_core::ui_scale()),
-            dark,
-            use_live,
-            appears_active: theme.appears_active,
-            bg_bits: bits4(bg),
-            accent_bits: bits4(accent),
-            sidebar_tint_bits: bits4(sidebar_tint),
-            backdrop_gen: rt.backdrop_gen,
-            theme_gen: rt.theme_gen,
-            shell: cached_shell,
-        });
+        engine.blit_to_backbuffer(&engine.pool.page, false);
     }
-    engine.blit_to_backbuffer(&engine.pool.page, false);
 
     // 2b) `.scroll_edge_blur()` frost pyramids are built lazily at composite time: the top-bar
     //     band blurs a backbuffer snapshot (the scrolling content beneath the bar), and the
@@ -508,7 +514,11 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
 
     // 3) Glass stage: Chrome role blur + all declarative panels / cards / controls.
     {
-        let ctx = GlassContext::from_engine(engine, &theme, dark, accent);
+        let ctx = if opaque_cover_start.is_some() {
+            GlassContext::from_engine_unblurred(engine, &theme, dark, accent)
+        } else {
+            GlassContext::from_engine(engine, &theme, dark, accent)
+        };
         {
             let viewport = rt.viewport();
             let nodes = &rt.nodes;
@@ -521,11 +531,13 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
             let menu_cursor = rt.menu_cursor;
             let alert_focus = rt.alert_focus;
             if !nodes.is_empty() {
-                render_node(nodes, states, focus, engine, &ctx, 0, None);
-                // Exiting `.transition(..)` ghosts: painted above the main tree, below the
-                // overlay layer, from their own snapshot arena (never hit-tested).
-                for g in ghosts.iter_mut() {
-                    render_node(&g.nodes, &mut g.states, None, engine, &ctx, 0, None);
+                if opaque_cover_start.is_none() {
+                    render_node(nodes, states, focus, engine, &ctx, 0, None);
+                    // Exiting `.transition(..)` ghosts: painted above the main tree, below the
+                    // overlay layer, from their own snapshot arena (never hit-tested).
+                    for g in ghosts.iter_mut() {
+                        render_node(&g.nodes, &mut g.states, None, engine, &ctx, 0, None);
+                    }
                 }
                 render_overlays(
                     nodes,
@@ -543,6 +555,7 @@ pub(crate) fn render_frame(rt: &mut Runtime, engine: &mut GlassEngine, present: 
                     alert_focus,
                     rt.external_menu,
                     &*rt.measure,
+                    opaque_cover_start.unwrap_or(0),
                 );
             }
         }
@@ -1623,72 +1636,77 @@ fn render_overlays(
     alert_focus: Option<usize>,
     external_menu: bool,
     measure: &dyn crate::layout::TextMeasure,
+    start_index: usize,
 ) {
     // Exiting runtime-drawn overlays fade/scale out underneath any newly opened live overlay.
-    for eo in exiting_overlays {
-        let t = eo.progress.value.clamp(0.0, 1.0);
-        if t <= 0.01 {
-            continue;
-        }
-        let local_ctx;
-        let ctx: &GlassContext = match eo.dark {
-            Some(d) if d != ctx.is_dark => {
-                local_ctx = resolve_dark_ctx(ctx, d);
-                &local_ctx
+    if start_index == 0 {
+        for eo in exiting_overlays {
+            let t = eo.progress.value.clamp(0.0, 1.0);
+            if t <= 0.01 {
+                continue;
             }
-            _ => ctx,
-        };
-        match &eo.kind {
-            OverlayKind::Menu { items, .. } if !external_menu => {
-                let r = animated_overlay_rect(eo.rect, t, 6.0);
-                render_menu(engine, ctx, r, items, usize::MAX, None, None, t);
+            let local_ctx;
+            let ctx: &GlassContext = match eo.dark {
+                Some(d) if d != ctx.is_dark => {
+                    local_ctx = resolve_dark_ctx(ctx, d);
+                    &local_ctx
+                }
+                _ => ctx,
+            };
+            match &eo.kind {
+                OverlayKind::Menu { items, .. } if !external_menu => {
+                    let r = animated_overlay_rect(eo.rect, t, 6.0);
+                    render_menu(engine, ctx, r, items, usize::MAX, None, None, t);
+                }
+                OverlayKind::Menu { .. } => {}
+                OverlayKind::Alert { options, .. } => {
+                    let scrim = sheet_scrim_color(ctx.is_dark);
+                    draw_solid_block(
+                        engine,
+                        Rect::new(0.0, 0.0, viewport.0.max(0.0), viewport.1.max(0.0)),
+                        Some(scrim),
+                        0.0,
+                        None,
+                        t,
+                    );
+                    let r = animated_overlay_rect(eo.rect, t, 6.0);
+                    render_alert(engine, ctx, r, options, None, measure, t);
+                }
+                OverlayKind::ActionSheet { options, .. } => {
+                    let scrim = sheet_scrim_color(ctx.is_dark);
+                    draw_solid_block(
+                        engine,
+                        Rect::new(0.0, 0.0, viewport.0.max(0.0), viewport.1.max(0.0)),
+                        Some(scrim),
+                        0.0,
+                        None,
+                        t,
+                    );
+                    let r = animated_overlay_rect(eo.rect, t, 18.0);
+                    render_action_sheet(engine, ctx, r, options, None, measure, t);
+                }
+                _ => {}
             }
-            OverlayKind::Menu { .. } => {}
-            OverlayKind::Alert { options, .. } => {
-                let scrim = sheet_scrim_color(ctx.is_dark);
-                draw_solid_block(
-                    engine,
-                    Rect::new(0.0, 0.0, viewport.0.max(0.0), viewport.1.max(0.0)),
-                    Some(scrim),
-                    0.0,
-                    None,
-                    t,
-                );
-                let r = animated_overlay_rect(eo.rect, t, 6.0);
-                render_alert(engine, ctx, r, options, None, measure, t);
-            }
-            OverlayKind::ActionSheet { options, .. } => {
-                let scrim = sheet_scrim_color(ctx.is_dark);
-                draw_solid_block(
-                    engine,
-                    Rect::new(0.0, 0.0, viewport.0.max(0.0), viewport.1.max(0.0)),
-                    Some(scrim),
-                    0.0,
-                    None,
-                    t,
-                );
-                let r = animated_overlay_rect(eo.rect, t, 18.0);
-                render_action_sheet(engine, ctx, r, options, None, measure, t);
-            }
-            _ => {}
         }
     }
 
-    for (oi, ov) in overlays.iter().enumerate() {
+    for (oi, ov) in overlays.iter().enumerate().skip(start_index) {
         let rect = rects.get(oi).copied().unwrap_or_default();
         let t = runtime_overlay_tag(&ov.kind)
             .and_then(|tag| nodes.get(ov.anchor).map(|n| (n.id, tag)))
             .and_then(|k| overlay_anims.get(&k))
             .map(|s| s.value.clamp(0.0, 1.0))
             .unwrap_or(1.0);
-        // An overlay attached to a `.dark(bool)` node resolves its own materials locally.
+        // An overlay attached to a `.dark(bool)` node (or carrying `.dark(bool)` on its own root)
+        // resolves its own materials locally.
+        let root_dark = ov.root.and_then(|r| nodes.get(r)).and_then(|n| n.el.props.dark);
+        let eff_dark = root_dark.or(ov.dark).unwrap_or(ctx.is_dark);
         let local_ctx;
-        let ctx: &GlassContext = match ov.dark {
-            Some(d) if d != ctx.is_dark => {
-                local_ctx = resolve_dark_ctx(ctx, d);
-                &local_ctx
-            }
-            _ => ctx,
+        let ctx: &GlassContext = if eff_dark != ctx.is_dark {
+            local_ctx = resolve_dark_ctx(ctx, eff_dark);
+            &local_ctx
+        } else {
+            ctx
         };
         match &ov.kind {
             OverlayKind::Sheet { .. } => {
@@ -1708,13 +1726,15 @@ fn render_overlays(
                     None,
                     fade,
                 );
+                let live_ctx =
+                    GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
                 if let Some(root) = ov.root {
                     let mut saved = Vec::new();
                     if anim_t < 0.999 {
                         let slide_y = (1.0 - anim_t) * 28.0;
                         apply_overlay_anim(nodes, states, root, anim_t, slide_y, &mut saved);
                     }
-                    render_node(nodes, states, focus, engine, ctx, root, None);
+                    render_node(nodes, states, focus, engine, &live_ctx, root, None);
                     if !saved.is_empty() {
                         restore_overlay_anim(states, saved);
                     }
@@ -1743,7 +1763,39 @@ fn render_overlays(
                         let slide_y = (1.0 - anim_t) * (viewport.1 * 0.14).clamp(48.0, 120.0);
                         apply_overlay_anim(nodes, states, root, anim_t, slide_y, &mut saved);
                     }
-                    render_node(nodes, states, focus, engine, ctx, root, None);
+                    // Layered backdrop capture for `FullScreenCover`:
+                    // When the cover root is a `zstack([bg_layer, foreground...])`, paint the
+                    // background layer first, snapshot + blur the backbuffer once, and hand the
+                    // refreshed `GlassContext` to every foreground glass button / panel / slider.
+                    if matches!(
+                        nodes[root].el.kind,
+                        ElementKind::Stack(crate::element::StackDir::Z)
+                    ) && nodes[root].children.len() >= 2
+                    {
+                        let root_children = &nodes[root].children;
+                        if let Some(bg_prop) = &nodes[root].el.props.background {
+                            if let Some(st) = states.get(&nodes[root].id) {
+                                draw_solid_block(
+                                    engine,
+                                    st.visual,
+                                    Some(bg_prop.color),
+                                    bg_prop.radius,
+                                    bg_prop.stroke,
+                                    st.eff_opacity,
+                                );
+                            }
+                        }
+                        render_node(nodes, states, focus, engine, ctx, root_children[0], None);
+                        let live_ctx =
+                            GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
+                        for &c in &root_children[1..] {
+                            render_node(nodes, states, focus, engine, &live_ctx, c, None);
+                        }
+                    } else {
+                        let live_ctx =
+                            GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
+                        render_node(nodes, states, focus, engine, &live_ctx, root, None);
+                    }
                     if !saved.is_empty() {
                         restore_overlay_anim(states, saved);
                     }
@@ -1751,8 +1803,10 @@ fn render_overlays(
             }
             OverlayKind::Menu { items, .. } => {
                 if !external_menu {
+                    let live_ctx =
+                        GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
                     let r = animated_overlay_rect(rect, t, 6.0);
-                    render_menu(engine, ctx, r, items, oi, menu_hover, menu_cursor, t);
+                    render_menu(engine, &live_ctx, r, items, oi, menu_hover, menu_cursor, t);
                 }
             }
             OverlayKind::Alert { options, .. } => {
@@ -1765,8 +1819,10 @@ fn render_overlays(
                     None,
                     t,
                 );
+                let live_ctx =
+                    GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
                 let r = animated_overlay_rect(rect, t, 6.0);
-                render_alert(engine, ctx, r, options, alert_focus, measure, t);
+                render_alert(engine, &live_ctx, r, options, alert_focus, measure, t);
             }
             OverlayKind::ActionSheet { options, .. } => {
                 let scrim = sheet_scrim_color(ctx.is_dark);
@@ -1778,10 +1834,19 @@ fn render_overlays(
                     None,
                     t,
                 );
+                let live_ctx =
+                    GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
                 let r = animated_overlay_rect(rect, t, 18.0);
-                render_action_sheet(engine, ctx, r, options, alert_focus, measure, t);
+                render_action_sheet(engine, &live_ctx, r, options, alert_focus, measure, t);
             }
-            OverlayKind::Popover { .. } | OverlayKind::Overlay { .. } => {
+            OverlayKind::Popover { .. } => {
+                if let Some(root) = ov.root {
+                    let live_ctx =
+                        GlassContext::from_backbuffer(engine, ctx.theme, ctx.is_dark, ctx.accent);
+                    render_node(nodes, states, focus, engine, &live_ctx, root, None);
+                }
+            }
+            OverlayKind::Overlay { .. } => {
                 if let Some(root) = ov.root {
                     render_node(nodes, states, focus, engine, ctx, root, None);
                 }
@@ -2588,19 +2653,19 @@ fn is_pure_raw_subtree(nodes: &[Node], idx: usize, parent_dark: bool) -> bool {
     {
         return false;
     }
-    let ok = matches!(
-        node.el.kind,
+    let ok = match &node.el.kind {
         ElementKind::Stack(_)
-            | ElementKind::Group
-            | ElementKind::Spacer
-            | ElementKind::Text(_)
-            | ElementKind::Icon(_)
-            | ElementKind::Shape(_)
-            | ElementKind::Divider(_)
-            | ElementKind::Badge(_)
-            | ElementKind::Image(_)
-            | ElementKind::ListRow { .. }
-    );
+        | ElementKind::Group
+        | ElementKind::Spacer
+        | ElementKind::Text(_)
+        | ElementKind::Icon(_)
+        | ElementKind::Shape(_)
+        | ElementKind::Divider(_)
+        | ElementKind::Badge(_)
+        | ElementKind::ListRow { .. } => true,
+        ElementKind::Image(spec) => spec.spin_deg_per_sec.abs() <= 1e-3,
+        _ => false,
+    };
     if !ok {
         return false;
     }
@@ -2880,11 +2945,31 @@ fn render_node_body(
             // (`paint_clip_for`): a child fully inside the viewport keeps its press swell /
             // shadow, a child that is crossing the edge is cut exactly at the viewport.
             let viewport = intersect_clip(clip, Some(visual));
-            with_detached_clip(engine, || {
-                for &c in children {
-                    render_node(nodes, states, focus, engine, ctx, c, viewport);
-                }
-            });
+            let fade = props.scroll_edge_fade;
+            let use_fade_mask = fade > 0.5
+                && engine.active_d2d_layer().is_none()
+                && children
+                    .iter()
+                    .all(|&c| is_pure_raw_subtree(nodes, c, ctx.is_dark));
+            if use_fade_mask {
+                with_detached_clip(engine, || {
+                    with_children_clip(engine, viewport, || {
+                        d2d_session(engine, |e| {
+                            vertical_fade_mask(e, visual, fade, fade, || {
+                                for &c in children {
+                                    render_node(nodes, states, focus, e, ctx, c, viewport);
+                                }
+                            });
+                        });
+                    });
+                });
+            } else {
+                with_detached_clip(engine, || {
+                    for &c in children {
+                        render_node(nodes, states, focus, engine, ctx, c, viewport);
+                    }
+                });
+            }
             with_children_clip(engine, Some(visual), || {
                 // Overlay thumbs: the dragged one is painted thicker / stronger for feedback.
                 let base_a = if ctx.is_dark { 0.34 } else { 0.30 };
@@ -2920,8 +3005,7 @@ fn render_node_body(
         | ElementKind::Icon(_)
         | ElementKind::Shape(_)
         | ElementKind::Divider(_)
-        | ElementKind::Badge(_)
-        | ElementKind::Image(_) => {
+        | ElementKind::Badge(_) => {
             let paint = RawPaint {
                 theme: ctx.theme,
                 dark: ctx.is_dark,
@@ -2930,6 +3014,29 @@ fn render_node_body(
             d2d_session(engine, |e| {
                 let _ = paint_raw_leaf(e, &paint, kind, visual, alpha);
             });
+        }
+        ElementKind::Image(spec) => {
+            let spin_deg = match states.get(&id).map(|s| &s.widget) {
+                Some(WidgetState::ImageSpin { angle_deg, .. }) => *angle_deg,
+                _ => 0.0,
+            };
+            d2d_session(engine, |e| {
+                paint_image_bgra(e, spec, visual, alpha, spec.rotation_deg + spin_deg);
+            });
+        }
+        ElementKind::AmbientMesh(spec) => {
+            let phase = match states.get(&id).map(|s| &s.widget) {
+                Some(WidgetState::AmbientMesh { phase, .. }) => *phase,
+                _ => 0.0,
+            };
+            engine.draw_ambient_mesh_dp(
+                visual,
+                phase,
+                spec.mode,
+                spec.intensity,
+                alpha * spec.opacity,
+                spec.colors,
+            );
         }
         ElementKind::Button(spec) => {
             let press_scale = match states.get(&id).map(|s| &s.widget) {
@@ -3794,12 +3901,13 @@ fn render_node_body(
 }
 
 /// Renders a cached premultiplied BGRA8 image inside `rect` with exact rounded corners
-/// (aspect-fill centered, never forcing square rects into circles).
+/// and optional clockwise center rotation (`rotation_deg`, aspect-fill centered).
 fn paint_image_bgra(
     engine: &GlassEngine,
     spec: &crate::element::ImageSpec,
     rect: Rect,
     alpha: f32,
+    rotation_deg: f32,
 ) {
     use std::cell::RefCell;
     use std::collections::HashMap;
@@ -3861,12 +3969,14 @@ fn paint_image_bgra(
 
     let Some(bmp) = bmp else { return };
 
-    // Aspect-fill (cover) transform centered in `rect`.
+    // Aspect-fill (cover) transform centered in `rect`, with optional smooth center rotation.
     let sw = spec.width as f32;
     let sh = spec.height as f32;
     let scale = (rect.w / sw).max(rect.h / sh);
-    let tx = rect.x + (rect.w - sw * scale) * 0.5;
-    let ty = rect.y + (rect.h - sh * scale) * 0.5;
+    let cx = rect.x + rect.w * 0.5;
+    let cy = rect.y + rect.h * 0.5;
+    let rad_ang = rotation_deg.to_radians();
+    let (sin_a, cos_a) = rad_ang.sin_cos();
 
     let bmp_props = D2D1_BITMAP_BRUSH_PROPERTIES1 {
         extendModeX: D2D1_EXTEND_MODE_CLAMP,
@@ -3875,12 +3985,19 @@ fn paint_image_bgra(
     };
     let mut brush_props = D2D1_BRUSH_PROPERTIES::default();
     brush_props.opacity = alpha.clamp(0.0, 1.0);
-    brush_props.transform.M11 = scale;
-    brush_props.transform.M12 = 0.0;
-    brush_props.transform.M21 = 0.0;
-    brush_props.transform.M22 = scale;
-    brush_props.transform.M31 = tx;
-    brush_props.transform.M32 = ty;
+    // Map bitmap center (sw/2, sh/2) -> scale -> rotate -> rect center (cx, cy).
+    let half_w = sw * 0.5;
+    let half_h = sh * 0.5;
+    let m11 = scale * cos_a;
+    let m12 = scale * sin_a;
+    let m21 = -scale * sin_a;
+    let m22 = scale * cos_a;
+    brush_props.transform.M11 = m11;
+    brush_props.transform.M12 = m12;
+    brush_props.transform.M21 = m21;
+    brush_props.transform.M22 = m22;
+    brush_props.transform.M31 = cx - (half_w * m11 + half_h * m21);
+    brush_props.transform.M32 = cy - (half_w * m12 + half_h * m22);
 
     let Ok(brush) = (unsafe { dc.CreateBitmapBrush(&bmp, Some(&bmp_props), Some(&brush_props)) })
     else {

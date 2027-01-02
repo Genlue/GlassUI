@@ -299,13 +299,26 @@ impl GlassPanel {
         let res = ctx.theme.resolve_role(role, ctx.is_dark);
         let blur_dp = blur_dp.unwrap_or(res.blur_dp);
         let saturation = saturation.unwrap_or(res.saturation.min(1.25));
-        engine.blur_pass(
-            &engine.pool.page,
-            &engine.pool.blur_a,
-            &engine.pool.role_tmp,
-            blur_dp * engine.dpi_scale,
-            saturation,
-        );
+        let is_live_combined = std::ptr::eq(ctx.crisp_backdrop, &engine.pool.combined);
+        let target: &glass_win::GpuTarget = if is_live_combined {
+            engine.blur_pass(
+                ctx.crisp_backdrop,
+                &engine.pool.pyr_tmp_b,
+                &engine.pool.pyr_32,
+                blur_dp * engine.dpi_scale * 0.5,
+                saturation,
+            );
+            &engine.pool.pyr_32
+        } else {
+            engine.blur_pass(
+                ctx.crisp_backdrop,
+                &engine.pool.blur_a,
+                &engine.pool.role_tmp,
+                blur_dp * engine.dpi_scale,
+                saturation,
+            );
+            &engine.pool.role_tmp
+        };
         let glass = ctx.theme.glass_for_role(role, ctx.is_dark);
         GlassContext {
             theme: ctx.theme,
@@ -315,9 +328,9 @@ impl GlassPanel {
             glass,
             overlay_glass: glass,
             tint: res.tint_color,
-            backdrop: &engine.pool.role_tmp,
-            crisp_backdrop: &engine.pool.role_tmp,
-            overlay_backdrop: &engine.pool.role_tmp,
+            backdrop: target,
+            crisp_backdrop: if is_live_combined { ctx.crisp_backdrop } else { target },
+            overlay_backdrop: target,
         }
     }
 

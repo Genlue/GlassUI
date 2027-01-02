@@ -532,6 +532,20 @@ pub(crate) struct ImageSpec {
     pub height: u32,
     pub pixels: std::sync::Arc<[u8]>,
     pub radius: f32,
+    pub rotation_deg: f32,
+    pub spin_deg_per_sec: f32,
+}
+
+/// Payload for [`ambient_mesh`]: 60fps GPU-animated fluid mesh backdrop (`0=fluid, 1=aurora,
+/// 2=vortex, 3=pulse, 4=prism`).
+#[derive(Debug, Clone)]
+pub(crate) struct AmbientMeshSpec {
+    pub colors: [ColorF; 4],
+    pub mode: u32,
+    pub speed: f32,
+    pub intensity: f32,
+    pub flowing: bool,
+    pub opacity: f32,
 }
 
 impl std::fmt::Debug for ImageSpec {
@@ -699,6 +713,8 @@ pub(crate) enum ElementKind {
     Badge(BadgeSpec),
     /// Cached premultiplied BGRA8 image (`image_bgra(...)`).
     Image(ImageSpec),
+    /// 60fps GPU-animated ambient fluid mesh backdrop (`ambient_mesh(...)`).
+    AmbientMesh(AmbientMeshSpec),
     Scroll,
     /// Standard window shell (`window_shell(sidebar, detail)`): docked full-height glass
     /// sidebar + window chrome on the left, the single child (detail) filling the rest.
@@ -780,6 +796,14 @@ pub(crate) struct Props {
     /// progressive blur of the page layer + `TopBlurBar` veil) across this node's width at
     /// its top edge, **under** the node's own content. Does not affect layout / hit-testing.
     pub scroll_edge_blur: bool,
+    /// `.scroll_to(y)` on `scroll_view`: smoothly springs vertical scroll offset to `y` whenever
+    /// the requested target changes (without fighting user wheel scrolling between changes).
+    pub scroll_to: Option<f32>,
+    /// `.edge_fade(dp)` on `scroll_view`: soft top & bottom alpha feathering mask height in dp.
+    pub scroll_edge_fade: f32,
+    /// `.on_commit(f)` on `slider` / `slider_range`: invoked once when pointer drag finishes
+    /// (mirrors SwiftUI `Slider(..., onEditingChanged:)` for debounced persistence / seeking).
+    pub on_commit: Option<Action>,
 }
 
 impl Default for Props {
@@ -826,6 +850,9 @@ impl Default for Props {
             preferred_dark: None,
             tooltip: None,
             scroll_edge_blur: false,
+            scroll_to: None,
+            scroll_edge_fade: 0.0,
+            on_commit: None,
         }
     }
 }
@@ -1789,6 +1816,75 @@ impl Element {
         }
         self
     }
+
+    /// Static rotation in degrees (clockwise) for `image_bgra(...)`.
+    pub fn rotation(mut self, degrees: f32) -> Self {
+        if let ElementKind::Image(img) = &mut self.kind {
+            img.rotation_deg = degrees;
+        }
+        self
+    }
+
+    /// Continuous 60fps GPU-driven rotation speed in degrees/second for `image_bgra(...)`
+    /// (zero `App::body()` rebuilds; `0.0` pauses rotation cleanly).
+    pub fn spin(mut self, deg_per_sec: f32) -> Self {
+        if let ElementKind::Image(img) = &mut self.kind {
+            img.spin_deg_per_sec = deg_per_sec;
+        }
+        self
+    }
+
+    /// Configures `ambient_mesh(...)` visual preset: `0=fluid, 1=aurora, 2=vortex, 3=pulse, 4=prism`.
+    pub fn ambient_mode(mut self, mode: u32) -> Self {
+        if let ElementKind::AmbientMesh(m) = &mut self.kind {
+            m.mode = mode.min(4);
+        }
+        self
+    }
+
+    /// Configures `ambient_mesh(...)` animation speed multiplier (radians/second).
+    pub fn ambient_speed(mut self, speed: f32) -> Self {
+        if let ElementKind::AmbientMesh(m) = &mut self.kind {
+            m.speed = speed.clamp(0.0, 6.0);
+        }
+        self
+    }
+
+    /// Configures `ambient_mesh(...)` color vibrancy / glow intensity (`0.2..=2.0`).
+    pub fn ambient_intensity(mut self, intensity: f32) -> Self {
+        if let ElementKind::AmbientMesh(m) = &mut self.kind {
+            m.intensity = intensity.clamp(0.15, 2.0);
+        }
+        self
+    }
+
+    /// Enables or pauses continuous 60fps flow on `ambient_mesh(...)`.
+    pub fn ambient_flowing(mut self, flowing: bool) -> Self {
+        if let ElementKind::AmbientMesh(m) = &mut self.kind {
+            m.flowing = flowing;
+        }
+        self
+    }
+
+    /// Smoothly scrolls a `scroll_view(...)` to vertical offset `y_dp` whenever `y_dp` changes.
+    pub fn scroll_to(mut self, y_dp: f32) -> Self {
+        self.props.scroll_to = Some(y_dp.max(0.0));
+        self
+    }
+
+    /// Adds smooth top and bottom alpha-feathered edge fade (`height_dp`) to a `scroll_view(...)`.
+    pub fn edge_fade(mut self, height_dp: f32) -> Self {
+        self.props.scroll_edge_fade = height_dp.max(0.0);
+        self
+    }
+
+    /// Invoked once when a `slider` / `slider_range` drag finishes (pointer release), mirroring
+    /// SwiftUI `Slider(..., onEditingChanged:)` so apps can persist settings or commit seeks
+    /// without spamming I/O on every 1px mouse move.
+    pub fn on_commit(mut self, f: impl Fn() + 'static) -> Self {
+        self.props.on_commit = Some(Rc::new(f));
+        self
+    }
 }
 
 // ------------------------------------------------------------ constructors
@@ -1877,6 +1973,23 @@ pub fn image_bgra(
         height,
         pixels,
         radius: 0.0,
+        rotation_deg: 0.0,
+        spin_deg_per_sec: 0.0,
+    }))
+}
+
+/// 60fps GPU-animated fluid ambient mesh backdrop driven by 4 palette colors
+/// `[primary, secondary, tertiary, deep_base]`.
+/// Supports `.ambient_mode(0..=4)`, `.ambient_speed(...)`, `.ambient_intensity(...)`,
+/// `.ambient_flowing(bool)`, and `.opacity(...)`.
+pub fn ambient_mesh(colors: [ColorF; 4]) -> Element {
+    Element::new(ElementKind::AmbientMesh(AmbientMeshSpec {
+        colors,
+        mode: 0,
+        speed: 0.55,
+        intensity: 1.0,
+        flowing: true,
+        opacity: 1.0,
     }))
 }
 

@@ -417,6 +417,17 @@ pub(crate) enum WidgetState {
         spring: SpringValue,
         params: Option<SpringParams>,
     },
+    /// Continuous 60fps GPU ambient mesh phase (advances inside `tick` with zero `App::body` rebuilds).
+    AmbientMesh {
+        phase: f32,
+        speed: f32,
+        flowing: bool,
+    },
+    /// Continuous 60fps image rotation state (e.g. spinning vinyl disc; preserves angle when paused).
+    ImageSpin {
+        angle_deg: f32,
+        speed_deg: f32,
+    },
 }
 
 impl WidgetState {
@@ -440,6 +451,29 @@ impl WidgetState {
                 Some(p) => spring.step(dt, *p),
                 None => false,
             },
+            WidgetState::AmbientMesh {
+                phase,
+                speed,
+                flowing,
+            } => {
+                if *flowing && speed.abs() > 1e-4 {
+                    *phase = (*phase + dt * *speed) % std::f32::consts::TAU;
+                    true
+                } else {
+                    false
+                }
+            }
+            WidgetState::ImageSpin {
+                angle_deg,
+                speed_deg,
+            } => {
+                if speed_deg.abs() > 1e-3 {
+                    *angle_deg = (*angle_deg + dt * *speed_deg).rem_euclid(360.0);
+                    true
+                } else {
+                    false
+                }
+            }
         }
     }
 }
@@ -480,6 +514,8 @@ pub(crate) struct NodeState {
     pub editor_scroll: f32,
     /// Last `.focused(bool)` value applied for this node (rising / falling edge detection).
     pub focus_req: Option<bool>,
+    /// Last `.scroll_to(y)` target applied for this `scroll_view` node.
+    pub scroll_to_req: Option<f32>,
     /// Runtime state of a `window_shell` node (docked sidebar width spring, pill, hover).
     pub shell: Option<ShellState>,
     /// Pointer position while this node is the hovered leaf (per-option hover feedback for
@@ -540,6 +576,15 @@ impl NodeState {
                 spring.snap(layout::unit_value(*value));
                 WidgetState::Progress { spring, params }
             }
+            ElementKind::AmbientMesh(spec) => WidgetState::AmbientMesh {
+                phase: 0.0,
+                speed: spec.speed,
+                flowing: spec.flowing,
+            },
+            ElementKind::Image(spec) => WidgetState::ImageSpin {
+                angle_deg: 0.0,
+                speed_deg: spec.spin_deg_per_sec,
+            },
             _ => WidgetState::None,
         };
         let shell = match &node.el.kind {
@@ -565,6 +610,7 @@ impl NodeState {
             editor_scroll: 0.0,
             // `None` so a first build with `.focused(true)` counts as a rising edge.
             focus_req: None,
+            scroll_to_req: None,
             shell,
             hover_pos: None,
             picker_open: false,
@@ -858,6 +904,9 @@ pub struct Runtime {
     pub(crate) alert_focus: Option<usize>,
     /// Alert button currently held down (overlay index, display button index).
     alert_pressed: Option<(usize, usize)>,
+    /// Monotonic animation clock (seconds) advanced at 60fps only when a continuous GPU shader
+    /// (`ambient_mesh`) or spinning image (`.spin(..)`) is mounted on screen.
+    pub(crate) anim_clock_s: f32,
     /// Blocking overlay scopes in presentation order (bottom → top); each entry remembers
     /// the focus node from just before that overlay opened, so closing overlays restores
     /// focus one layer at a time (a stacked sheet → alert → popover unwinds correctly).
@@ -1062,6 +1111,7 @@ impl Runtime {
             toast_max_visible,
             alert_focus: None,
             alert_pressed: None,
+            anim_clock_s: 0.0,
             overlay_stack: Vec::new(),
             last_click: None,
             window_action_log: Vec::new(),
@@ -1102,6 +1152,41 @@ impl Runtime {
     /// Rebuilds / lays out / recomputes visual transforms as needed. Cheap when clean.
     pub fn sync(&mut self) {
         self.sync_internal();
+    }
+
+    /// Lightweight structural fingerprint for UIA sync throttling `(build_count, focus, node_count)`.
+    pub fn uia_fingerprint(&self) -> (u64, Option<u32>, usize) {
+        (self.build_count as u64, self.focus, self.nodes.len())
+    }
+
+    /// Returns the index of the topmost fully opaque `FullScreenCover` (settled at `t >= 0.999`
+    /// and `eff_opacity >= 0.999`), if any. Used for occlusion culling of the base page, main tree,
+    /// and live-liquid sidebar capture.
+    pub(crate) fn opaque_fullscreen_cover_index(&self) -> Option<usize> {
+        for (oi, ov) in self.overlays.iter().enumerate().rev() {
+            if !matches!(ov.kind, OverlayKind::FullScreenCover { .. }) {
+                continue;
+            }
+            let anim_t = runtime_overlay_tag(&ov.kind)
+                .and_then(|tag| self.nodes.get(ov.anchor).map(|n| (n.id, tag)))
+                .and_then(|k| self.overlay_anims.get(&k))
+                .map(|s| s.value.clamp(0.0, 1.0))
+                .unwrap_or(1.0);
+            let root_op = ov
+                .root
+                .and_then(|r| self.states.get(&self.nodes[r].id))
+                .map(|s| s.eff_opacity)
+                .unwrap_or(1.0);
+            if anim_t >= 0.999 && root_op >= 0.999 {
+                return Some(oi);
+            }
+        }
+        None
+    }
+
+    /// True when an opaque `FullScreenCover` currently covers the entire viewport.
+    pub fn has_opaque_fullscreen_cover(&self) -> bool {
+        self.opaque_fullscreen_cover_index().is_some()
     }
 
     pub(super) fn check_ui_scale_change(&mut self) -> bool {

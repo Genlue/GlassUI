@@ -1547,3 +1547,118 @@ fn top_bar_centers_the_title_and_keeps_both_side_slots_clickable() {
         "card fills the rest below the top bar: {card_rect:?}"
     );
 }
+
+// ============================================================ v3.2.0: overlay scroll, scroll_to, ambient_mesh & image spin
+
+struct OverlayScrollApp {
+    sheet_open: State<bool>,
+    scroll_target: State<f32>,
+    spinning: State<bool>,
+}
+
+thread_local! {
+    static OV_SCROLL: RefCell<Option<(State<bool>, State<f32>, State<bool>)>> = const { RefCell::new(None) };
+}
+
+impl App for OverlayScrollApp {
+    fn new(cx: &mut AppCx) -> Self {
+        let sheet_open = cx.use_state(|| true);
+        let scroll_target = cx.use_state(|| 0.0f32);
+        let spinning = cx.use_state(|| true);
+        OV_SCROLL.with(|slot| {
+            *slot.borrow_mut() = Some((sheet_open.clone(), scroll_target.clone(), spinning.clone()));
+        });
+        Self {
+            sheet_open,
+            scroll_target,
+            spinning,
+        }
+    }
+
+    fn body(&mut self, _cx: &mut Cx) -> Element {
+        let target_y = self.scroll_target.get();
+        let spin = self.spinning.get();
+        let close = self.sheet_open.clone();
+        let px: std::sync::Arc<[u8]> = std::sync::Arc::from(vec![255u8; 4 * 4 * 4]);
+        zstack(vec![
+            ambient_mesh([
+                ColorF::rgb(0.2, 0.4, 0.9),
+                ColorF::rgb(0.8, 0.2, 0.5),
+                ColorF::rgb(0.1, 0.7, 0.8),
+                ColorF::rgb(0.05, 0.06, 0.09),
+            ])
+            .ambient_mode(1)
+            .ambient_speed(0.6)
+            .key("mesh")
+            .fill(),
+            image_bgra("spin-test", 4, 4, px)
+                .frame(64.0, 64.0)
+                .radius(32.0)
+                .spin(if spin { 18.0 } else { 0.0 })
+                .key("disc"),
+        ])
+        .fill()
+        .sheet(self.sheet_open.get(), move || close.set(false), move || {
+            let mut rows = Vec::new();
+            for i in 0..40 {
+                rows.push(text(format!("Queue row {i}")).height(28.0));
+            }
+            glass_panel(
+                scroll_view(vstack(rows).spacing(4.0))
+                    .scroll_to(target_y)
+                    .key("sheet_scroll")
+                    .height(160.0),
+            )
+            .width(360.0)
+            .padding(12.0)
+        })
+    }
+}
+
+#[test]
+fn sheet_scroll_view_accepts_wheel_and_programmatic_scroll_to() {
+    let mut rt = Runtime::new::<OverlayScrollApp>((600.0, 480.0));
+    rt.set_measure(Box::new(fake()));
+    rt.sync();
+    rt.settle_animations();
+
+    let rect = rt.rect_of_key("sheet_scroll").expect("sheet_scroll laid out");
+    let (off0, max_s) = rt.scroll_offset_of_key("sheet_scroll").unwrap();
+    assert!(max_s > 400.0, "sheet scroll content overflows: max={max_s}");
+    assert!(approx(off0, 0.0));
+
+    // Wheel inside the Sheet scrolls `sheet_scroll` directly (never swallowed by Blocked).
+    rt.wheel(rect.center_x(), rect.center_y(), -2.0);
+    for _ in 0..30 {
+        rt.tick(1.0 / 60.0);
+    }
+    let (off1, _) = rt.scroll_offset_of_key("sheet_scroll").unwrap();
+    assert!(off1 > 50.0, "wheel inside sheet must scroll the sheet's scroll_view: {off1}");
+
+    // Programmatic `.scroll_to(y)` springs smoothly to target_y.
+    let (_open, scroll_target, _spin) = OV_SCROLL.with(|s| s.borrow().clone().unwrap());
+    scroll_target.set(320.0);
+    rt.sync();
+    for _ in 0..45 {
+        rt.tick(1.0 / 60.0);
+    }
+    let (off2, _) = rt.scroll_offset_of_key("sheet_scroll").unwrap();
+    assert!(
+        (off2 - 320.0).abs() < 15.0,
+        "scroll_to(320.0) must settle near 320.0, got {off2}"
+    );
+}
+
+#[test]
+fn ambient_mesh_and_image_spin_tick_without_rebuilding_app_body() {
+    let mut rt = Runtime::new::<OverlayScrollApp>((600.0, 480.0));
+    rt.set_measure(Box::new(fake()));
+    rt.sync();
+    rt.settle_animations();
+
+    let fp0 = rt.uia_fingerprint();
+    let redraw = rt.tick(1.0 / 60.0);
+    assert!(redraw, "flowing ambient_mesh / spinning image must request redraw");
+    let fp1 = rt.uia_fingerprint();
+    assert_eq!(fp0.0, fp1.0, "continuous GPU animations must not rebuild App::body()");
+}

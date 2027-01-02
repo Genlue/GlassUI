@@ -1,8 +1,8 @@
 # GlassUI Android / KMP
 
-A 100% declarative, SwiftUI 27-aligned Liquid Glass component library for Compose Multiplatform (Android, Desktop JVM, iOS, macOS, Web).
+A 100% declarative, SwiftUI 27-aligned Liquid Glass component library primarily targeting **Android** (Compose Multiplatform architecture; Desktop JVM / Skiko target is maintained for fast local unit tests and preview).
 
-> **Optical source:** `AppleGlass-17` only (full-resolution separable AGSL Gaussian blur via `glassui-blur`'s `RuntimeShader` pipeline — zero HWUI `RenderEffect.createBlurEffect` calls — SDF rim refraction, single `agGlassFaceToneTinted` face for every glass surface, specular highlight & side darkening). Floating roles share one neutral grey tint family (`#F2F2F7` light / `#262629` dark charcoal).  
+> **Optical source:** `AppleGlass-17` only (separable AGSL Gaussian blur via `glassui-blur`'s `RuntimeShader` pipeline with adaptive downsampling for wide blur radii — zero HWUI `RenderEffect.createBlurEffect` calls — SDF rim refraction, single `agGlassFaceToneTinted` face for every glass surface, specular highlight & side darkening). Floating roles share one neutral grey tint family (`#F2F2F7` light / `#262629` dark charcoal).  
 > **Design token source:** Windows `windows/glass-core/src/tokens.rs` (synced via `python tools/sync_glass_tokens.py`).
 
 ## Design Language (SwiftUI 27)

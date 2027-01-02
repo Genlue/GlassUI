@@ -829,6 +829,12 @@ impl Runtime {
                     s.end_drag();
                 }
             }
+            let commit_cb = self
+                .node_by_id(id)
+                .and_then(|n| n.el.props.on_commit.clone());
+            if let Some(cb) = commit_cb {
+                self.run_callbacks(Some(cb), None);
+            }
         }
         self.needs_redraw = true;
     }
