@@ -454,8 +454,11 @@ impl ColorEnvironment {
             ControlFillRole::SecondaryFill => p.fill_secondary,
             ControlFillRole::SubtleFill => p.fill_subtle,
             ControlFillRole::SelectionFill => {
-                let tint = self.effective_tint();
-                tint.with_alpha(if self.is_dark() { 0.24 } else { 0.16 })
+                if self.tint_override.is_some() {
+                    self.effective_tint().with_alpha(p.fill_selection.a)
+                } else {
+                    p.fill_selection
+                }
             }
         }
     }

@@ -850,7 +850,7 @@ pub fn handle_wm_getobject(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> Option
     Some(unsafe { UiaReturnRawElementProvider(hwnd, wparam, lparam, &provider) })
 }
 
-/// Control-type ids used by the runtime mapping (`Runtime::uia_nodes`).
+/// Control-type ids used by the semantic-tree UIA bridge (`from_semantic_tree`).
 pub mod control_types {
     use super::{
         UIA_ButtonControlTypeId, UIA_CheckBoxControlTypeId, UIA_EditControlTypeId,

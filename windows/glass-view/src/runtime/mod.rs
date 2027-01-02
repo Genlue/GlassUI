@@ -1089,18 +1089,6 @@ pub const MULTI_CLICK_SLOP: f32 = 4.0;
 /// Default number of simultaneously visible toasts (`Runtime::set_toast_max_visible`).
 pub const TOAST_MAX_VISIBLE: usize = 3;
 
-/// One child fragment exposed to UIA (`Runtime::uia_nodes`): name, coarse control type
-/// (`uia::control_types::*`), logical rect and state.
-#[derive(Debug, Clone)]
-pub struct UiaNodeInfo {
-    pub name: String,
-    pub control_type: i32,
-    pub rect: Rect,
-    pub focusable: bool,
-    pub enabled: bool,
-    pub focused: bool,
-}
-
 mod config;
 mod pointer;
 mod scroll;

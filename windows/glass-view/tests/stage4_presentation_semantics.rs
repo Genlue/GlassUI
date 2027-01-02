@@ -83,7 +83,7 @@ fn semantic_tree_exposes_roles_states_actions_merge_and_hidden_rules() {
     assert!(tree.find_by_key("hidden-group").is_none());
     assert!(tree.find_by_key("hidden-child").is_none());
 
-    let uia = rt.uia_nodes();
+    let uia = glass_view::uia::from_semantic_tree(&tree, (0.0, 0.0), 1.0);
     assert!(uia.iter().any(|n| n.name == "Play Track"));
     assert!(!uia.iter().any(|n| n.name == "Hidden Action"));
 }

@@ -70,17 +70,21 @@ import top.yukonga.glassui.kmp.theme.lightColorScheme
  */
 @Composable
 fun GlassUITheme(
-    clarity: Float = DefaultGlassClarity,
+    clarity: Float? = null,
     reduceTransparency: Boolean? = null,
-    appearsActive: Boolean = true,
+    appearsActive: Boolean? = null,
     accent: Color? = null,
     accentPolicy: AccentPolicy? = null,
     isDark: Boolean = GlassTheme.colorScheme.background.luminance() < 0.5f,
-    contrastPreference: ContrastPreference = ContrastPreference.Standard,
+    contrastPreference: ContrastPreference? = null,
     content: @Composable () -> Unit,
 ) {
     val parentColors = GlassTheme.colorScheme
     val parentIsDark = parentColors.background.luminance() < 0.5f
+    val parentColorEnv = LocalColorEnvironment.current
+    val resolvedClarity = (clarity ?: LocalGlassClarity.current).coerceIn(0f, 1f)
+    val resolvedAppearsActive = appearsActive ?: parentColorEnv.windowActive
+    val resolvedContrast = contrastPreference ?: parentColorEnv.contrast
     val resolvedColors = if (accent == null && isDark == parentIsDark) {
         parentColors
     } else {
@@ -94,7 +98,6 @@ fun GlassUITheme(
             }
         }
     }
-    val parentColorEnv = LocalColorEnvironment.current
     val resolvedTransparency = when (reduceTransparency) {
         true -> TransparencyPreference.Reduced
         false -> TransparencyPreference.Normal
@@ -104,9 +107,9 @@ fun GlassUITheme(
     val colorEnvironment = remember(
         parentColorEnv,
         isDark,
-        contrastPreference,
+        resolvedContrast,
         resolvedTransparency,
-        appearsActive,
+        resolvedAppearsActive,
         accent,
         accentPolicy,
         resolvedColors.primary,
@@ -118,10 +121,10 @@ fun GlassUITheme(
         }
         parentColorEnv.copy(
             isDark = isDark,
-            contrast = contrastPreference,
+            contrast = resolvedContrast,
             transparency = resolvedTransparency,
             accentPolicy = nextPolicy,
-            windowActive = appearsActive,
+            windowActive = resolvedAppearsActive,
         )
     }
     // Always keep the same structure (GlassTheme -> CompositionLocalProvider -> content) so
@@ -130,9 +133,9 @@ fun GlassUITheme(
         colors = resolvedColors,
         content = {
             CompositionLocalProvider(
-                LocalGlassClarity provides clarity.coerceIn(0f, 1f),
+                LocalGlassClarity provides resolvedClarity,
                 LocalReduceTransparency provides resolvedReduceTransparency,
-                LocalAppearsActive provides appearsActive,
+                LocalAppearsActive provides resolvedAppearsActive,
                 LocalIsDarkTheme provides isDark,
                 LocalColorEnvironment provides colorEnvironment,
                 content = content,

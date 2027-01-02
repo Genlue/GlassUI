@@ -309,7 +309,11 @@ data class ColorEnvironment(
             ControlFillRole.PrimaryFill -> p.fillPrimary
             ControlFillRole.SecondaryFill -> p.fillSecondary
             ControlFillRole.SubtleFill -> p.fillSubtle
-            ControlFillRole.SelectionFill -> effectiveTint().copy(alpha = if (isDark) 0.24f else 0.16f)
+            ControlFillRole.SelectionFill -> if (tintOverride != null) {
+                effectiveTint().copy(alpha = p.fillSelection.alpha)
+            } else {
+                p.fillSelection
+            }
         }
     }
 

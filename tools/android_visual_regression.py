@@ -45,7 +45,7 @@ def launch(adb: str, serial: str, package: str, activity: str, spec: dict) -> No
     run([adb, *common, 'shell', 'am', 'force-stop', package])
     cmd = [adb, *common, 'shell', 'am', 'start', '-W', '-S', '-n', f'{package}/{activity}', '--es', 'shot_page', spec['page']]
     cmd += ['--ez', 'shot_dark', 'true' if spec.get('dark') else 'false']
-    cmd += ['--ef', 'shot_clarity', str(spec.get('clarity', 0.5))]
+    cmd += ['--ef', 'shot_clarity', str(spec.get('clarity', 0.35))]
     cmd += ['--ez', 'shot_reduce', 'true' if spec.get('reduce') else 'false']
     cmd += ['--ez', 'shot_inactive', 'true' if spec.get('inactive') else 'false']
     run(cmd)

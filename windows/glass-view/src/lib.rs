@@ -59,7 +59,7 @@ pub use layout::{
 };
 pub use runtime::{
     BackdropPrimitive, DragAxis, DragState, ActionCx, App, Cx, HitInfo, Runtime, RuntimeOptions,
-    ToastKind, ToastOptions, UiaNodeInfo, WindowAction, TOAST_DURATION, TOAST_FADE,
+    ToastKind, ToastOptions, WindowAction, TOAST_DURATION, TOAST_FADE,
     TOAST_MAX_DURATION, TOAST_MIN_DURATION, TOOLTIP_DELAY,
 };
 pub use environment::{Environment, LayoutDirection, PlatformCapabilities};

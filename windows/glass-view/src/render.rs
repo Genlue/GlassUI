@@ -3879,11 +3879,19 @@ fn render_node_body(
             if let Some(r) = spec.radius {
                 opts = opts.radius(r);
             }
-            if let Some(t) = spec.tint {
-                opts = opts.tint(t);
-            } else if let Some(eff) = spec.effect {
+            if let Some(eff) = spec.effect {
                 let resolved = eff.resolve_surface(spec.role, ctx.theme, &env.color);
-                opts = opts.tint(resolved.tint_color);
+                let mut g = ctx.theme.glass_for_role(spec.role, env.color.is_dark());
+                g.blur_radius_dp = resolved.blur_dp;
+                g.saturation = resolved.saturation;
+                g.refraction_height_dp = resolved.refraction_height_dp;
+                g.refraction_amount_dp = resolved.refraction_amount_dp;
+                g.interactive = eff.interactive;
+                let tint = spec.tint.unwrap_or(resolved.tint_color);
+                g.tint_color = Some(tint);
+                opts = opts.glass(g).tint(tint);
+            } else if let Some(t) = spec.tint {
+                opts = opts.tint(t);
             }
             let st_mut = &mut *states;
             // The panel surface + shadow and its content are painted inside the panel's own

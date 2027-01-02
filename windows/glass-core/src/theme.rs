@@ -311,10 +311,10 @@ impl Default for ThemeConfig {
             glass_clarity: crate::contract_generated::DEFAULT_GLASS_CLARITY,
             reduce_transparency: false,
             role_specs: GlassSurfaceRole::default_ranges(),
-            pill_chromatic_aberration: 0.40,
-            lens_press_scale: 1.60,
-            lens_refraction_height_dp: 19.3,
-            lens_refraction_amount_dp: 22.2,
+            pill_chromatic_aberration: LiquidGlassTokens::PILL_CHROMATIC_ABERRATION,
+            lens_press_scale: LiquidGlassTokens::PILL_PRESS_SCALE,
+            lens_refraction_height_dp: LiquidGlassTokens::PILL_REFRACTION_HEIGHT_DP,
+            lens_refraction_amount_dp: LiquidGlassTokens::PILL_REFRACTION_AMOUNT_DP,
             lens_bounce: 0.36,
             lens_squash: 0.50,
             dark_highlight_strength: LiquidGlassTokens::DARK_HIGHLIGHT_STRENGTH,
@@ -507,51 +507,6 @@ impl ThemeConfig {
     #[inline]
     pub fn corner_radius_for(&self, role: GlassSurfaceRole) -> f32 {
         self.role_specs[role as usize].corner_radius_dp
-    }
-
-    /// Exports exact Rust `GlassClarityRange` constants so after manual tuning they can be locked down.
-    pub fn to_role_specs_rust(&self) -> String {
-        let mut s = String::from("// === GlassUI Locked Per-Role Specs ===\n");
-        for role in GlassSurfaceRole::ALL {
-            let r = self.role_specs[role as usize];
-            s.push_str(&format!(
-                "// {:?}: blur [{:.1}..={:.1}] dp | tint L[{:.2}..={:.2}] #{:06X} D[{:.2}..={:.2}] #{:06X} | radius {:.1} dp\n",
-                role, r.blur_min_dp, r.blur_max_dp,
-                r.tint_min_light, r.tint_max_light, r.tint_rgb_light & 0xFFFFFF,
-                r.tint_min_dark, r.tint_max_dark, r.tint_rgb_dark & 0xFFFFFF,
-                r.corner_radius_dp
-            ));
-        }
-        let sidebar = self.resolve_role(GlassSurfaceRole::Sidebar, false);
-        s.push_str(&format!(
-            "// Default global clarity: {:.2} | Sidebar veil: {:.2} | Sidebar frost: {:.1} dp\n",
-            self.glass_clarity, sidebar.tint_alpha, sidebar.blur_dp
-        ));
-        s
-    }
-
-    /// Exports the canonical JSON theme contract for Android / macOS / Windows interop.
-    pub fn to_contract_json(&self) -> String {
-        let mode = match self.color_mode {
-            ColorMode::Light => "light",
-            ColorMode::Dark => "dark",
-            ColorMode::System => "system",
-        };
-        let chrome = self.resolve_role(GlassSurfaceRole::Chrome, false);
-        let sidebar = self.resolve_role(GlassSurfaceRole::Sidebar, false);
-        format!(
-            "{{\n  \"colorMode\": \"{}\",\n  \"accentColorHex\": \"#{:06X}\",\n  \"followSystemAccent\": {},\n  \"glassEnabled\": {},\n  \"glassClarity\": {:.2},\n  \"reduceTransparency\": {},\n  \"glassBlurDp\": {:.2},\n  \"glassTintAlpha\": {:.3},\n  \"sidebarVeilAlpha\": {:.3},\n  \"specularAxis\": \"vertical\",\n  \"autoContrastForeground\": {}\n}}",
-            mode,
-            self.accent_hex & 0xFFFFFF,
-            self.follow_system_accent,
-            self.glass_enabled,
-            self.glass_clarity,
-            self.reduce_transparency,
-            chrome.blur_dp,
-            chrome.tint_alpha,
-            sidebar.tint_alpha,
-            self.auto_contrast_foreground,
-        )
     }
 }
 

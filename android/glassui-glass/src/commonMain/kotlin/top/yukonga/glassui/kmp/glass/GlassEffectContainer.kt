@@ -413,13 +413,7 @@ fun Modifier.glassEffect(
     }
 
     val surfaceMod = if (resolved.isSolidFallback) {
-        val solidColor = if (resolved.tintColor != Color.Unspecified) {
-            resolved.tintColor.copy(alpha = 1f)
-        } else if (isDark) {
-            Color(0xFF2C2C2E)
-        } else {
-            Color(0xFFE5E5EA)
-        }
+        val solidColor = LiquidGlassTokens.solidFallback(isDark)
         Modifier
             .glassBackgroundFill(shape, solidColor)
             .then(

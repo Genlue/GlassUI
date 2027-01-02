@@ -55,9 +55,11 @@ impl Runtime {
             glass_core::AccentPolicy::AppDefined(self.theme.accent_color())
         };
         next_env.color.window_active = self.theme.appears_active;
-        if self.theme.reduce_transparency {
-            next_env.color.transparency = glass_core::TransparencyPreference::Reduced;
-        }
+        next_env.color.transparency = if self.theme.reduce_transparency {
+            glass_core::TransparencyPreference::Reduced
+        } else {
+            glass_core::TransparencyPreference::Normal
+        };
         next_env = next_env.with_dark(self.dark);
         self.environment = next_env;
         self.theme_gen = self.theme_gen.wrapping_add(1);

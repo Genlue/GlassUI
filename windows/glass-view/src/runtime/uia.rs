@@ -3,76 +3,6 @@
 use super::*;
 
 impl Runtime {
-    /// Child fragment candidates for the UI Automation provider (logical dp window
-    /// coordinates): every keyed (`.key(..)`) or focusable node in the main tree that is
-    /// visible and enabled, with a coarse UIA control type and a display name (tooltip /
-    /// button label / text / input value / placeholder / key).
-    pub fn uia_nodes(&self) -> Vec<UiaNodeInfo> {
-        let mut out = Vec::new();
-        for n in self.nodes.iter().take(self.main_len) {
-            if self.is_semantically_hidden(n.id) {
-                continue;
-            }
-            let sem_override = n.el.props.semantics.as_ref();
-            let has_explicit_sem = sem_override
-                .map(|s| s.label.is_some() || s.role.is_some())
-                .unwrap_or(false);
-            if n.el.key.is_none() && !node_focusable(n) && !has_explicit_sem {
-                continue;
-            }
-            let Some(st) = self.states.get(&n.id) else {
-                continue;
-            };
-            if !st.eff_enabled || st.eff_target_opacity <= 0.05 {
-                continue;
-            }
-            let control_type = if let Some(role) = sem_override.and_then(|s| s.role) {
-                role.to_uia_control_type()
-            } else {
-                let Some(ct) = uia_control_type(&n.el.kind, n.el.key.is_some() || has_explicit_sem)
-                else {
-                    continue;
-                };
-                ct
-            };
-            let Some(name) = sem_override
-                .and_then(|s| s.label.clone())
-                .filter(|s| !s.is_empty())
-                .or_else(|| uia_node_name(n, st))
-            else {
-                continue;
-            };
-            out.push(UiaNodeInfo {
-                name,
-                control_type,
-                rect: st.visual,
-                focusable: node_focusable(n) && n.el.props.enabled,
-                enabled: n.el.props.enabled,
-                focused: self.focus == Some(n.id),
-            });
-        }
-        out
-    }
-
-    /// Returns whether `node_id` or any of its ancestors has `.accessibility_hidden(true)`.
-    fn is_semantically_hidden(&self, node_id: u32) -> bool {
-        let mut cur = self.node_index_by_id(node_id);
-        while let Some(i) = cur {
-            if self.nodes[i]
-                .el
-                .props
-                .semantics
-                .as_ref()
-                .map(|s| s.hidden)
-                .unwrap_or(false)
-            {
-                return true;
-            }
-            cur = self.nodes[i].parent;
-        }
-        false
-    }
-
     /// Builds the unified cross-platform [`crate::semantics::SemanticTree`] (Charter Chapter 12)
     /// from the live main tree and active overlay presentations, honoring `.accessibility_hidden`,
     /// `.accessibility_merge_descendants`, explicit labels/roles/values/hints, and modal state.
@@ -549,33 +479,6 @@ impl Runtime {
         out.sort_by(|a, b| a.0.cmp(&b.0));
         out
     }
-}
-
-/// Coarse UIA control type for a node (`uia::control_types::*`); `None` skips the node
-/// (plain containers / icons / unkeyed decorations are not exposed).
-fn uia_control_type(kind: &ElementKind, keyed: bool) -> Option<i32> {
-    use crate::uia::control_types as ct;
-    let t = match kind {
-        ElementKind::Button(_)
-        | ElementKind::IconButton(_)
-        | ElementKind::Segmented { .. }
-        | ElementKind::Picker { .. }
-        | ElementKind::RadioGroup { .. }
-        | ElementKind::Stepper { .. }
-        | ElementKind::DisclosureHeader { .. } => ct::BUTTON,
-        ElementKind::Toggle { .. } | ElementKind::Checkbox { .. } => ct::CHECKBOX,
-        ElementKind::Slider { .. } => ct::SLIDER,
-        ElementKind::TextInput { .. } | ElementKind::TextArea { .. } => ct::EDIT,
-        ElementKind::Text(t) if !t.content.trim().is_empty() => ct::TEXT,
-        _ => {
-            if keyed {
-                ct::GROUP
-            } else {
-                return None;
-            }
-        }
-    };
-    Some(t)
 }
 
 /// Display name for a UIA child fragment: tooltip > button label / text / input value >

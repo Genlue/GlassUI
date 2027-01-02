@@ -471,13 +471,11 @@ fun LiquidGlass.resolveForEnvironment(
     if (semanticRole != null) {
         val s = semanticRole.resolve(clarity, isDark, appearsActive, reduceTransparency)
         val customTint = tintColor != Color.Unspecified
-        val resolvedTint = if (customTint) {
-            if (reduceTransparency) {
-                tintColor.copy(alpha = 1f)
-            } else {
-                LiquidGlassTokens.resolveClarityTint(tintColor, clarity, isDark).let {
-                    if (appearsActive) it else it.copy(alpha = it.alpha * LiquidGlassTokens.InactiveTintFactor)
-                }
+        val resolvedTint = if (reduceTransparency) {
+            LiquidGlassTokens.solidFallback(isDark)
+        } else if (customTint) {
+            LiquidGlassTokens.resolveClarityTint(tintColor, clarity, isDark).let {
+                if (appearsActive) it else it.copy(alpha = it.alpha * LiquidGlassTokens.InactiveTintFactor)
             }
         } else {
             s.tintColor

@@ -348,3 +348,40 @@ fn runtime_mount_instance_accepts_preconstructed_app_and_continuous_fx_does_not_
         "continuous ambient_mesh must not starve Transaction::on_complete"
     );
 }
+
+#[test]
+fn set_theme_toggles_reduce_transparency_both_ways() {
+    let mut rt = Runtime::mount_instance(
+        struct_app_noop(),
+        glass_view::runtime::RuntimeOptions {
+            viewport: (320.0, 200.0),
+            ..Default::default()
+        },
+    );
+    let mut t = rt.theme().clone();
+    t.reduce_transparency = true;
+    rt.set_theme(t.clone());
+    assert_eq!(
+        rt.environment().color.transparency,
+        glass_core::TransparencyPreference::Reduced
+    );
+    t.reduce_transparency = false;
+    rt.set_theme(t);
+    assert_eq!(
+        rt.environment().color.transparency,
+        glass_core::TransparencyPreference::Normal
+    );
+}
+
+fn struct_app_noop() -> impl App {
+    struct Noop;
+    impl App for Noop {
+        fn new(_cx: &mut AppCx) -> Self {
+            Self
+        }
+        fn body(&mut self, _cx: &mut Cx) -> Element {
+            text("ok")
+        }
+    }
+    Noop
+}

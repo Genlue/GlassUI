@@ -597,7 +597,7 @@ impl GlassSurfaceRole {
             refraction_amount_dp: s.refraction_amount_dp,
             depth_effect: matches!(self, Self::ControlLens),
             chromatic_aberration: if matches!(self, Self::ControlLens) && !reduce_transparency {
-                0.38
+                LiquidGlassTokens::PILL_CHROMATIC_ABERRATION
             } else {
                 0.0
             },
