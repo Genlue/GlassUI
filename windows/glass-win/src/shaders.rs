@@ -382,9 +382,12 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
     float radius = min(radiusAt(centeredCoord, cornerRadii), min(halfSize.x, halfSize.y));
 
     bool forceCircle = opacity.y > 0.5;
-    bool useApple = appleEdge2.z > 0.5 && !forceCircle;
+    bool useApple = appleEdge2.z > 0.5;
+    float circleR = min(halfSize.x, halfSize.y);
+    float circleLen = length(centeredCoord);
+    float2 circleGrad = (circleLen > 0.0001) ? (centeredCoord / circleLen) : float2(0.0, -1.0);
     float3 field = forceCircle
-        ? float3(sdRoundedRect(centeredCoord, halfSize, radius), gradSdRoundedRect(centeredCoord, halfSize, radius))
+        ? float3(circleLen - circleR, circleGrad)
         : (useApple
             ? nativeGlassRoundedField(centeredCoord, halfSize, float2(radius, radius), 0.0)
             : float3(sdLiquidSquircle(centeredCoord, halfSize, radius, -1.0), gradSdRoundedRect(centeredCoord, halfSize, radius)));
@@ -425,17 +428,22 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
         float deflect = smoothMeniscusDeflect(u, 1.52);
         float shift = deflect * refrAmp;
         float2 baseUV = clamp((px - g * shift) * texInfo.zw, float2(0.0005, 0.0005), float2(0.9995, 0.9995));
+        float4 baseSample = backdropTex.SampleLevel(linSamp, baseUV, 0);
+        float bgA = clamp(baseSample.a, 0.0, 1.0);
         float3 srgb;
         if (dispAmp > 0.01 && dispBase > 0.05) {{
             float disp = deflect * dispBase * dispAmp;
             srgb = smoothAberrateSample(backdropTex, linSamp, baseUV, g * disp * texInfo.zw);
         }} else {{
-            srgb = backdropTex.SampleLevel(linSamp, baseUV, 0).rgb;
+            srgb = baseSample.rgb;
+        }}
+        if (bgA > 0.0001 && bgA < 0.999) {{
+            srgb = saturate(srgb / bgA);
         }}
         float luma = dot(srgb, float3(0.2126, 0.7152, 0.0722));
         float sat = 1.0 + (appleEdge0.w > 0.5 ? 0.28 : 0.22) * bevelMask;
         srgb = saturate(lerp(float3(luma, luma, luma), srgb, sat));
-        color = float4(srgb, 1.0);
+        color = float4(srgb * bgA, bgA);
     }} else if (refractionHeight <= 0.01 || abs(refractionAmount) <= 0.01 || -sd >= refractionHeight) {{
         color = evalTex(px);
     }} else {{
@@ -507,8 +515,10 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
         float3 original = unpremul(evalTex(px));
         float ring = 0.0;
         if (field.x >= -36.0 * density && ringScale > 0.001) {{
-            float3 shifted = nativeGlassRoundedField(centeredCoord - float2(0.0, 8.0 * density), halfSize, float2(radius, radius), 0.0);
-            ring = nativeGlassRingCoverage(shifted.x, 1.0, density, clearFrac) * edgeAlpha * ringScale;
+            float shiftedX = forceCircle
+                ? (length(centeredCoord - float2(0.0, 8.0 * density)) - circleR)
+                : nativeGlassRoundedField(centeredCoord - float2(0.0, 8.0 * density), halfSize, float2(radius, radius), 0.0).x;
+            ring = nativeGlassRingCoverage(shiftedX, 1.0, density, clearFrac) * edgeAlpha * ringScale;
         }}
         float key = (field.x >= -0.5333333333333333 * density - 1.0 && rimScale > 0.001)
             ? nativeGlassStrokeKeyFill(float3(-field.x, field.yz), density, 1.0, keyThreshold) * edgeAlpha * rimScale
@@ -527,7 +537,13 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {{
             completed = light + completed * (1.0 - light.a);
         }}
         float3 resolved = clamp(completed.rgb + (1.0 - completed.a) * original, 0.0, 1.0);
-        float a = mask * clamp(opacity.x, 0.0, 1.0);
+        // Preserve translucency when drawn over a live-liquid transparent backdrop (e.g. docked
+        // sidebar veil) so the glass button stays luminous instead of punching an opaque dark disc,
+        // while keeping full alpha (1.0) on all opaque window surfaces.
+        float baseAlpha = (color.a < 0.995)
+            ? clamp(max(ta * 0.55, max(highlightMask * 0.90, key * 0.85)), 0.0, 1.0)
+            : 1.0;
+        float a = mask * clamp(opacity.x, 0.0, 1.0) * baseAlpha;
         return float4(resolved * a, a);
     }}
 
