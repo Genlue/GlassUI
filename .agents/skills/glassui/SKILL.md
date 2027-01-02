@@ -273,7 +273,12 @@ fun MyScreen(padding: PaddingValues) {
                 ),
                 trailing = {
                     GlassIconButton(onClick = { showConfirm = true }, contentDescription = "更多") {
-                        GlassSymbols.More(color = LiquidGlassTokens.primaryInk(isDark))
+                        Icon(
+                            painter = rememberSymbolPainter(GlassIcons.Symbol.More),
+                            contentDescription = null,
+                            tint = LiquidGlassTokens.primaryInk(isDark),
+                            modifier = Modifier.size(GlassIconSize.Toolbar).graphicsLayer { rotationZ = 90f },
+                        )
                     }
                 },
             )
@@ -294,7 +299,7 @@ fun MyScreen(padding: PaddingValues) {
 | **Selectors & Inputs** | `GlassPicker` (anchored; latches open index & dismisses immediately on selection with zero flicker), `GlassSegmentedPicker`, `GlassInlinePicker`, `GlassWheelPicker`, `GlassNumberPicker`, `GlassDatePicker`, `GlassMultiDatePicker`, `GlassTimePicker`, `GlassColorPicker`, `GlassTextField`, `GlassSearchField`, `GlassSecureField`, `GlassTextEditor`, `GlassSearchScopeBar` |
 | **Charts** | `GlassBarChart`, `GlassAreaChart`, `GlassDonutChart`, `GlassSparkline`, `GlassHeatmapChart`, `GlassScatterChart` |
 | **Appearance & Design Contract** | `ColorEnvironment` / `LocalColorEnvironment`, `AccentPolicy`, `ForegroundRole` (5-level), `SurfaceRole`, `ComponentStyleResolver`, `StandardMaterial` vs `LiquidGlassEffect` (`Regular`/`Clear`/`Identity` + `.interactive()`/`.tint()`) |
-| **Glass Surface & Fusion** | `GlassLayeredSurface`, `GlassEffectContainer`, `GlassFusionContainer` + `Modifier.glassFusionMember`, `Modifier.standardMaterial`, `Modifier.liquidGlassEffect`, `Modifier.glass`, `Modifier.glassPanel`, `Modifier.glassEffect`, `Modifier.liquidAutoContrastContent` (all auto-inherit backdrop from enclosing `GlassScene` / `GlassEffectContainer`) |
+| **Glass Surface & Fusion** | `GlassLayeredSurface`, `GlassEffectContainer`, `GlassFusionContainer` + `Modifier.glassFusionMember`, `Modifier.standardMaterial`, `Modifier.glassEffect`, `Modifier.glassPanel`, `Modifier.liquidAutoContrastContent` (all accept `LiquidGlassEffect` and auto-inherit backdrop from enclosing `GlassScene` / `GlassEffectContainer`) |
 
 ### 3.3 Android Verification Commands
 

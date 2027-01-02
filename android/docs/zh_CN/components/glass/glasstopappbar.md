@@ -38,7 +38,12 @@ GlassTopBar(
     onBack = { navigator.pop() },
     trailing = {
         GlassIconButton(onClick = onAdd, contentDescription = "添加") {
-            GlassSymbols.Plus(color = ink, size = GlassIconSize.Toolbar)
+            Icon(
+                painter = rememberSymbolPainter(GlassIcons.Symbol.Add),
+                contentDescription = null,
+                tint = ink,
+                modifier = Modifier.size(GlassIconSize.Toolbar),
+            )
         }
     },
 )

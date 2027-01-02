@@ -60,7 +60,7 @@ glass-ui   = { path = "../windows/glass-ui" }
 | `:glassui-blur` | `Backdrop`、`LayerBackdrop`、`drawBackdrop`、`liquidVibrancyBlur`、`frostedBackdropBlur`（AGSL `RuntimeShader` 分离式高斯模糊；已弃用受损原生 `RenderEffect.createBlurEffect`） | 是 |
 | `:glassui-glass` | 全部 `Glass*` 声明式组件、`GlassScene`、`GlassLayeredSurface`、`GlassUITheme`、`GlassMotion`、`rememberAutoContrastInkColor` | **是（主入口）** |
 | `:glassui-squircle` | 连续超椭圆/同心圆角几何实现（覆盖全库圆角算法，无开关） | 是 |
-| `:glassui-icons-symbol` | 统一可变符号图标库（`GlassIcons.Symbol` / `GlassSymbols`） | 是 |
+| `:glassui-icons-symbol` | 统一可变符号图标库（`GlassIcons.Symbol`） | 是 |
 | `:glassui-ui` / `:glassui-preference` / `:glassui-nav` / `:glassui-window` | 主题宿主、基础排版文本、导航与窗口能力 | 按需 |
 | `:example:shared` / `:example:android` | 纯 GlassUI 展示应用（5 个 tab：`首页`/`图标`/`色彩`/`排版`/`设置` + 主题设置/关于） | 否（仅作参考） |
 

@@ -113,7 +113,7 @@ Applies blur/vibrancy, refraction, the single AppleGlass-17 face (role tint fold
 
 ### glassPanel / glass
 
-`Modifier.glassPanel(backdrop, shape, glass, alpha, stroke, shadow, shading, fallback)` is the nullable-backdrop wrapper used by higher-level components (automatic solid fallback). `Modifier.glass(backdrop, shape, glass, alpha, stroke, ...)` is the raw draw pipeline.
+`Modifier.glassPanel(backdrop, shape, glass, alpha, shadow, shading, fallback)` is the nullable-backdrop wrapper used by higher-level components (automatic solid fallback). `Modifier.glassEffect(effect, shape, backdrop, ...)` is the single unified draw pipeline.
 
 ### glassShadow
 

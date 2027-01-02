@@ -430,4 +430,4 @@ Box(
 
 ## 边缘高光
 
-边缘高光与两侧黑线现已内置于 `LiquidGlass` 的统一 AppleGlass 管线，由 `Modifier.glassEffect` / `Modifier.glass` 直接应用，不再存在独立的描边修饰符。所有 AppleGlass 表面都保留该边缘：有 backdrop 的路径运行完整 shader，无 backdrop 的 fallback 通过 `glassFallbackEdge` 绘制 AppleGlass overlay；仅降低透明度时移除，设备不支持 runtime shader 时 fallback 退化为方向性高光渐变（仅高光）。见[玻璃表面](/zh_CN/guide/glass)与[外观与 Token](/zh_CN/components/glass/glassappearance)。
+边缘高光与两侧黑线现已内置于 `LiquidGlassEffect` 的统一 AppleGlass 管线，由唯一的 `Modifier.glassEffect` 直接应用，不再存在独立的描边修饰符或旧版 `Modifier.glass` / `Modifier.liquidGlassEffect`。所有 AppleGlass 表面都保留该边缘：有 backdrop 的路径运行完整 shader，无 backdrop 的 fallback 通过 `glassFallbackEdge` 绘制 AppleGlass overlay；仅降低透明度时移除，设备不支持 runtime shader 时 fallback 退化为方向性高光渐变（仅高光）。见[玻璃表面](/zh_CN/guide/glass)与[外观与 Token](/zh_CN/components/glass/glassappearance)。

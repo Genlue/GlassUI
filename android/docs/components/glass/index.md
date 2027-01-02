@@ -25,7 +25,7 @@
 
 ## Setup
 
-See [Glass Surfaces](/guide/glass#setup) for dependencies and backdrop sampling. Icons come from the single `glassui-icons-symbol` set through `GlassIcons.Symbol`; `GlassSymbols` is a thin compatibility facade over those symbols.
+See [Glass Surfaces](/guide/glass#setup) for dependencies and backdrop sampling. Icons come from the single `glassui-icons-symbol` set through `GlassIcons.Symbol`.
 
 ## Appearance Root
 

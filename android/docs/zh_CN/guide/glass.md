@@ -113,7 +113,7 @@ fun Modifier.glassEffect(
 
 ### glassPanel / glass
 
-`Modifier.glassPanel(backdrop, shape, glass, alpha, stroke, shadow, shading, fallback)` 是可为空 backdrop 的包装（自动实体回退）；`Modifier.glass(backdrop, shape, glass, alpha, stroke, ...)` 是原始绘制管线。
+`Modifier.glassPanel(backdrop, shape, glass, alpha, shadow, shading, fallback)` 是可为空 backdrop 的包装（自动实体回退）；`Modifier.glassEffect(effect, shape, backdrop, ...)` 是唯一的统一绘制管线。
 
 ### glassShadow
 

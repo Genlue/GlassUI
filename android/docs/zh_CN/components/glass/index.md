@@ -25,7 +25,7 @@
 
 ## 配置
 
-依赖与背景采样配置见[玻璃表面](/zh_CN/guide/glass#配置)。图标统一来自 `glassui-icons-symbol` 的 `GlassIcons.Symbol`；`GlassSymbols` 只是这些符号的薄兼容门面。
+依赖与背景采样配置见[玻璃表面](/zh_CN/guide/glass#配置)。图标统一来自 `glassui-icons-symbol` 的 `GlassIcons.Symbol`。
 
 ## 外观根注入
 
