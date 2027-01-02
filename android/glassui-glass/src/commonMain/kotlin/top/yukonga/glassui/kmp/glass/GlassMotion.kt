@@ -20,8 +20,8 @@ object GlassMotion {
     /** Shared minimum press hold (matches Windows PressFeedback): brief taps still reach full swell. */
     const val PRESS_MIN_HOLD_MS: Long = 105L
 
-    /** Default SwiftUI 27 press swell depth (1.0 -> 1.055), shared by buttons, capsules and toolbar actions. */
-    const val PRESS_SCALE_DEPTH: Float = 0.055f
+    /** Default SwiftUI 27 press swell depth (1.0 -> 1.085), matching Windows PressFeedback. */
+    const val PRESS_SCALE_DEPTH: Float = 0.085f
 
     /**
      * Converts a damping ratio and a response time into a Compose [SpringSpec].

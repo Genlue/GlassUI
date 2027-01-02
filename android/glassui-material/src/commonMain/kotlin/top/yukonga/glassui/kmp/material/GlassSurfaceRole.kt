@@ -7,6 +7,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import top.yukonga.glassui.kmp.material.internal.DesignContractGenerated
 import top.yukonga.glassui.kmp.material.internal.GlassRoleRangeToken
 import top.yukonga.glassui.kmp.material.internal.GlassRoleRangesGenerated
 import top.yukonga.glassui.kmp.material.internal.GlassTokensGenerated
@@ -87,8 +88,12 @@ enum class GlassSurfaceRole(
         val rgb = if (isDark) r.tintRgbDark else r.tintRgbLight
         fun rgbColor(alpha: Float): Color = Color(0xFF000000L or rgb).copy(alpha = alpha.coerceIn(0f, 1f))
         if (reduceTransparency) {
-            // Truly opaque matte surface so underlying text never bleeds through in Reduce Transparency mode.
-            val solidColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+            // Truly opaque matte surface sourced from design-contract/contract.v1.json.
+            val solidColor = if (isDark) {
+                DesignContractGenerated.DARK_PALETTE.reducedTransparencySurface
+            } else {
+                DesignContractGenerated.LIGHT_PALETTE.reducedTransparencySurface
+            }
             return ResolvedGlassSurface(
                 role = this,
                 blurDp = 0f,

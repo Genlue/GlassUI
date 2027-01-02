@@ -85,10 +85,13 @@ import top.yukonga.glassui.kmp.blur.liquidVibrancyBlur
 import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.glass.internal.appleGlassEdgeEffect
 import top.yukonga.glassui.kmp.glass.internal.liquidLensEffect
+import top.yukonga.glassui.kmp.material.BorderRole
+import top.yukonga.glassui.kmp.material.ContrastPreference
 import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import top.yukonga.glassui.kmp.material.LocalAppearsActive
+import top.yukonga.glassui.kmp.material.LocalColorEnvironment
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.theme.GlassTheme
@@ -129,12 +132,15 @@ fun GlassToggle(
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
     enabled: Boolean = true,
-    accentColor: Color = GlassTheme.colorScheme.primary,
+    accentColor: Color = Color.Unspecified,
     surfaceColor: Color = Color.Unspecified,
 ) {
     val isDark = isGlassDarkTheme()
     val appearsActive = LocalAppearsActive.current
     val reduceTransparency = LocalReduceTransparency.current
+    val colorEnv = LocalColorEnvironment.current
+    val highContrast = colorEnv.contrast == ContrastPreference.Increased
+    val resolvedAccent = if (accentColor != Color.Unspecified) accentColor else colorEnv.effectiveTint()
     val density = LocalDensity.current
     val currentChecked by rememberUpdatedState(checked)
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
@@ -190,7 +196,7 @@ fun GlassToggle(
         label = "glassToggleThumbH",
     )
 
-    val activeTrack = if (appearsActive) accentColor else accentColor.copy(alpha = 0.72f)
+    val activeTrack = if (appearsActive) resolvedAccent else resolvedAccent.copy(alpha = 0.72f)
     val inactiveTrack = LiquidGlassTokens.toggleInactiveTrack(isDark)
     val trackColor by animateColorAsState(
         targetValue = if (checked) activeTrack else inactiveTrack,
@@ -288,8 +294,14 @@ fun GlassToggle(
                 .clip(CircleShape)
                 .background(trackColor)
                 .border(
-                    width = 0.6.dp,
-                    color = if (checked) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = if (isDark) 0.08f else 0.30f),
+                    width = if (highContrast) 1.25.dp else 0.6.dp,
+                    color = if (highContrast) {
+                        colorEnv.border(BorderRole.StrongBorder)
+                    } else if (checked) {
+                        Color.White.copy(alpha = 0.20f)
+                    } else {
+                        Color.White.copy(alpha = if (isDark) 0.08f else 0.30f)
+                    },
                     shape = CircleShape,
                 ),
         )
@@ -385,7 +397,7 @@ fun GlassSlider(
     steps: Int = 0,
     enabled: Boolean = true,
     backdrop: Backdrop? = LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current,
-    accentColor: Color = GlassTheme.colorScheme.primary,
+    accentColor: Color = Color.Unspecified,
     onValueChangeFinished: (() -> Unit)? = null,
     trackHeight: Dp = 8.dp,
     surfaceColor: Color = Color.Unspecified,
@@ -393,6 +405,9 @@ fun GlassSlider(
     val isDark = isGlassDarkTheme()
     val appearsActive = LocalAppearsActive.current
     val reduceTransparency = LocalReduceTransparency.current
+    val colorEnv = LocalColorEnvironment.current
+    val highContrast = colorEnv.contrast == ContrastPreference.Increased
+    val resolvedAccent = if (accentColor != Color.Unspecified) accentColor else colorEnv.effectiveTint()
     val density = LocalDensity.current
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnFinished by rememberUpdatedState(onValueChangeFinished)
@@ -445,7 +460,8 @@ fun GlassSlider(
     }
 
     val trackBg = LiquidGlassTokens.sliderTrack(isDark)
-    val fillCol = if (appearsActive) accentColor else accentColor.copy(alpha = 0.65f)
+    val fillCol = if (appearsActive) resolvedAccent else resolvedAccent.copy(alpha = 0.65f)
+    val highContrastBorder = if (highContrast) colorEnv.border(BorderRole.StrongBorder) else Color.Unspecified
     val trackBackdrop = rememberLayerBackdrop()
     val useGpuLens = !reduceTransparency && isRuntimeShaderSupported()
     val containerH = 44.dp
@@ -456,6 +472,13 @@ fun GlassSlider(
         drawRoundRect(color = trackBg, cornerRadius = r)
         val fillW = (size.width * frac).coerceAtLeast(h)
         drawRoundRect(color = fillCol, size = Size(fillW, h), cornerRadius = r)
+        if (highContrast && highContrastBorder != Color.Unspecified) {
+            drawRoundRect(
+                color = highContrastBorder,
+                cornerRadius = r,
+                style = Stroke(width = 1.dp.toPx()),
+            )
+        }
         if (steps > 0) {
             val count = steps + 1
             for (i in 0..count) {

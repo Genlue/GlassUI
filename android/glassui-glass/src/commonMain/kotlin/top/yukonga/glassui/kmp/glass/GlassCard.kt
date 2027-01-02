@@ -27,8 +27,11 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.glassui.kmp.basic.CardColors
 import top.yukonga.glassui.kmp.basic.CardDefaults
 import top.yukonga.glassui.kmp.interfaces.HoldDownObserver
+import top.yukonga.glassui.kmp.material.BorderRole
+import top.yukonga.glassui.kmp.material.ContrastPreference
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
+import top.yukonga.glassui.kmp.material.LocalColorEnvironment
 import top.yukonga.glassui.kmp.squircle.squircleBorder
 import top.yukonga.glassui.kmp.squircle.squircleSurface
 import top.yukonga.glassui.kmp.theme.GlassTheme
@@ -221,14 +224,16 @@ private fun GlassCardSurface(
     }
 }
 
-/** Solid cards carry a hairline outline; glass cards rely on their own specular rim. */
+/** Solid cards carry a hairline outline; increased-contrast mode upgrades to strong contract border. */
 @Composable
 private fun Modifier.glassCardOutline(style: GlassSurfaceStyle, cornerRadius: Dp): Modifier {
-    if (style != GlassSurfaceStyle.Solid) return this
+    val colorEnv = LocalColorEnvironment.current
+    val highContrast = colorEnv.contrast == ContrastPreference.Increased
+    if (style != GlassSurfaceStyle.Solid && !highContrast) return this
     val isDark = isGlassDarkTheme()
     return squircleBorder(
-        width = GlassCardDefaults.BorderWidth,
-        color = LiquidGlassTokens.cardBorder(isDark),
+        width = if (highContrast) 1.25.dp else GlassCardDefaults.BorderWidth,
+        color = if (highContrast) colorEnv.border(BorderRole.StrongBorder) else LiquidGlassTokens.cardBorder(isDark),
         cornerRadius = cornerRadius,
     )
 }

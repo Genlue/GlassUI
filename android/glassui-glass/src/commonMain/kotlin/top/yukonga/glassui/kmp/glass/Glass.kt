@@ -34,13 +34,86 @@ import top.yukonga.glassui.kmp.material.GlassDefaults
 import top.yukonga.glassui.kmp.material.GlassShadow
 import top.yukonga.glassui.kmp.material.GlassShadows
 import top.yukonga.glassui.kmp.material.LiquidGlass
+import top.yukonga.glassui.kmp.material.LiquidGlassEffect
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
+import top.yukonga.glassui.kmp.material.LiquidGlassVariant
 import top.yukonga.glassui.kmp.material.LocalAppearsActive
+import top.yukonga.glassui.kmp.material.LocalColorEnvironment
 import top.yukonga.glassui.kmp.material.LocalGlassClarity
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
+import top.yukonga.glassui.kmp.material.StandardMaterial
 import top.yukonga.glassui.kmp.material.isRuntimeShaderSupported
 import top.yukonga.glassui.kmp.material.resolveForEnvironment
 import top.yukonga.glassui.kmp.theme.GlassTheme
+
+/**
+ * Charter 10.1.A standard backdrop material modifier — strictly separated from [LiquidGlass]
+ * refraction and specular edge optics. Resolves blur/tint/saturation through
+ * [StandardMaterial.resolve] and automatically collapses to an opaque surface under
+ * `TransparencyPreference.Reduced`.
+ */
+fun Modifier.standardMaterial(
+    material: StandardMaterial = StandardMaterial.Regular,
+    shape: Shape,
+    backdrop: Backdrop? = null,
+    alpha: Float = 1f,
+): Modifier = composed {
+    val colorEnv = LocalColorEnvironment.current
+    val resolvedBackdrop = backdrop ?: LocalGlassEffectContainer.current?.backdrop ?: LocalGlassSceneBackdrop.current
+    val resolved = remember(material, colorEnv) { material.resolve(colorEnv) }
+    val clampedAlpha = alpha.fastCoerceIn(0f, 1f)
+    val fillColor = if (resolved.isReducedTransparencyFallback) {
+        resolved.tintColor.copy(alpha = clampedAlpha)
+    } else {
+        resolved.tintColor.copy(alpha = (resolved.tintColor.alpha * clampedAlpha).fastCoerceIn(0f, 1f))
+    }
+    if (resolvedBackdrop == null || resolved.isReducedTransparencyFallback || !isRuntimeShaderSupported() || resolved.blurDp <= 0.1f) {
+        this.glassBackgroundFill(shape, fillColor)
+    } else {
+        this.drawBackdrop(
+            backdrop = resolvedBackdrop,
+            shape = { shape },
+            effects = {
+                liquidVibrancyBlur(
+                    radiusPx = resolved.blurDp.dp.toPx(),
+                    saturation = resolved.saturation,
+                )
+            },
+            onDrawSurface = {
+                drawRect(fillColor)
+            },
+        )
+    }
+}
+
+/**
+ * Charter 10.1.B bridge: applies a configurable [LiquidGlassEffect] (`Regular` / `Clear` /
+ * `Identity` + `.interactive()` / `.tint()`) directly through the live AppleGlass pipeline.
+ */
+fun Modifier.liquidGlassEffect(
+    effect: LiquidGlassEffect,
+    shape: Shape,
+    backdrop: Backdrop? = null,
+    alpha: Float = 1f,
+): Modifier {
+    if (effect.variant == LiquidGlassVariant.Identity) {
+        return this
+    }
+    val base = when (effect.variant) {
+        LiquidGlassVariant.Regular -> LiquidGlass.Regular
+        LiquidGlassVariant.Clear -> LiquidGlass.Clear
+        LiquidGlassVariant.Identity -> LiquidGlass.Identity
+    }
+    val configured = base
+        .let { if (effect.interactive) it.interactive() else it }
+        .let { if (effect.tint != null) it.tint(effect.tint!!) else it }
+    return this.glass(
+        backdrop = backdrop,
+        shape = shape,
+        glass = configured,
+        alpha = alpha,
+    )
+}
 
 /**
  * AppleGlass optical surface over [backdrop] using one [LiquidGlass] descriptor.

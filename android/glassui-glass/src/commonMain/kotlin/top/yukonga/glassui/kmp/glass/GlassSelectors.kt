@@ -211,7 +211,7 @@ fun GlassStepper(
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.graphicsLayer { scaleX = minusIconScale; scaleY = minusIconScale }) {
-                GlassSymbols.Minus(color = ink, size = 14.dp, strokeWidth = 1.9.dp)
+                GlassSymbols.Minus(color = ink, size = 14.dp)
             }
         }
         Box(
@@ -258,7 +258,7 @@ fun GlassStepper(
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.graphicsLayer { scaleX = plusIconScale; scaleY = plusIconScale }) {
-                GlassSymbols.Plus(color = ink, size = 14.dp, strokeWidth = 1.9.dp)
+                GlassSymbols.Plus(color = ink, size = 14.dp)
             }
         }
     }

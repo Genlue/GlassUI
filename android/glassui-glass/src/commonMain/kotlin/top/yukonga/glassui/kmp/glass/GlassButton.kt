@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,7 +59,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.material.BorderRole
+import top.yukonga.glassui.kmp.material.ComponentInteractionState
+import top.yukonga.glassui.kmp.material.ComponentSemantic
+import top.yukonga.glassui.kmp.material.ComponentStyleResolver
+import top.yukonga.glassui.kmp.material.ContrastPreference
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
+import top.yukonga.glassui.kmp.material.LocalColorEnvironment
 import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
@@ -92,7 +100,7 @@ enum class GlassButtonStyle {
 /**
  * iOS SwiftUI 27 Liquid Glass capsule button powered by LiquidTab's clear optical pipeline.
  *
- * Includes SwiftUI 27 tactile press swell (`1.0 -> 1.055`) + elastic recovery back to `1.0`, specular
+ * Includes SwiftUI 27 tactile press swell (`1.0 -> 1.085`) + elastic recovery back to `1.0`, specular
  * bloom stroke, optional auto-contrast ink for non-accent [GlassButtonStyle.Glass] buttons,
  * and automatic adherence to the app's in-app accent color (`GlassTheme.colorScheme.primary`).
  */
@@ -113,8 +121,38 @@ fun GlassButton(
     val isDark = isGlassDarkTheme()
     val appearsActive = LocalAppearsActive.current
     val reduceTransparency = LocalReduceTransparency.current
-    val primary = if (tint != Color.Unspecified) tint else GlassTheme.colorScheme.primary
-    val destructiveRed = LiquidGlassTokens.DestructiveColor
+    val colorEnv = LocalColorEnvironment.current
+    val highContrast = colorEnv.contrast == ContrastPreference.Increased
+    val effectiveColorEnv = remember(colorEnv, tint) {
+        if (tint != Color.Unspecified) colorEnv.withTint(tint) else colorEnv
+    }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val componentSemantic = when (style) {
+        GlassButtonStyle.GlassProminent -> ComponentSemantic.Prominent
+        GlassButtonStyle.Destructive -> ComponentSemantic.Destructive
+        GlassButtonStyle.Tinted -> ComponentSemantic.Tinted
+        GlassButtonStyle.Bordered -> ComponentSemantic.Bordered
+        GlassButtonStyle.Glass -> ComponentSemantic.Secondary
+        GlassButtonStyle.Plain -> ComponentSemantic.Plain
+    }
+    val interactionState = when {
+        !enabled -> ComponentInteractionState.Disabled
+        pressed -> ComponentInteractionState.Pressed
+        focused -> ComponentInteractionState.Focused
+        hovered -> ComponentInteractionState.Hovered
+        else -> ComponentInteractionState.Normal
+    }
+    val resolvedComponentStyle = remember(componentSemantic, interactionState, effectiveColorEnv) {
+        ComponentStyleResolver.resolve(componentSemantic, interactionState, effectiveColorEnv)
+    }
+    val primary = effectiveColorEnv.effectiveTint()
+    val destructiveRed = if (style == GlassButtonStyle.Destructive) {
+        resolvedComponentStyle.background
+    } else {
+        colorEnv.status(top.yukonga.glassui.kmp.material.StatusRole.Danger)
+    }
     val pressProgressState = rememberGlassPressProgress(
         interactionSource = interactionSource,
         enabled = enabled && !loading,
@@ -125,35 +163,43 @@ fun GlassButton(
     val activeAlpha = if (appearsActive) 1f else 0.72f
     val contentColor = when (style) {
         GlassButtonStyle.GlassProminent, GlassButtonStyle.Destructive -> {
-            val baseBg = if (style == GlassButtonStyle.Destructive) destructiveRed else primary
-            if (baseBg.luminance() > 0.58f) Color(0xFF111111) else Color.White
+            resolvedComponentStyle.foreground
         }
 
         GlassButtonStyle.Tinted -> {
-            val tintedInk = when {
-                isDark -> lerp(primary, Color.White, 0.36f)
-                primary.luminance() > 0.62f -> lerp(primary, Color(0xFF111114), 0.44f)
-                else -> primary
-            }
+            val tintedInk = resolvedComponentStyle.foreground
             if (appearsActive) tintedInk else tintedInk.copy(alpha = 0.72f)
         }
 
-        GlassButtonStyle.Glass, GlassButtonStyle.Bordered -> LiquidGlassTokens.primaryInk(isDark)
+        GlassButtonStyle.Glass, GlassButtonStyle.Bordered -> {
+            if (enabled) resolvedComponentStyle.foreground else LiquidGlassTokens.primaryInk(isDark)
+        }
 
         GlassButtonStyle.Plain -> if (appearsActive) primary else primary.copy(alpha = 0.65f)
     }
 
-    val pressed by interactionSource.collectIsPressedAsState()
+    val highContrastBorderModifier = if (highContrast && resolvedComponentStyle.border != null && style != GlassButtonStyle.Bordered) {
+        Modifier.border(width = 1.25.dp, color = resolvedComponentStyle.border!!, shape = surfaceShape)
+    } else {
+        Modifier
+    }
+    val focusRingModifier = if (focused && resolvedComponentStyle.focusRing != null) {
+        Modifier.border(width = 1.5.dp, color = resolvedComponentStyle.focusRing!!, shape = surfaceShape)
+    } else {
+        Modifier
+    }
+
     val surfaceModifier = when (style) {
         GlassButtonStyle.Plain -> Modifier
 
         GlassButtonStyle.Bordered -> {
-            val baseBg = LiquidGlassTokens.inputFill(isDark)
+            val baseBg = resolvedComponentStyle.background
+            val borderColor = resolvedComponentStyle.border ?: colorEnv.border(BorderRole.StrongBorder)
             Modifier
                 .glassBackgroundFill(surfaceShape, baseBg.copy(alpha = baseBg.alpha * if (appearsActive) 1f else 0.82f))
                 .border(
-                    width = 0.75.dp,
-                    color = LiquidGlassTokens.cardBorder(isDark),
+                    width = if (highContrast) 1.25.dp else 0.75.dp,
+                    color = borderColor,
                     shape = surfaceShape,
                 )
                 .then(if (pressed) Modifier.background(LiquidGlassTokens.pressVeil(isDark), surfaceShape) else Modifier)
@@ -264,6 +310,8 @@ fun GlassButton(
             }
             .defaultMinSize(minHeight = minHeight)
             .then(surfaceModifier)
+            .then(highContrastBorderModifier)
+            .then(focusRingModifier)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

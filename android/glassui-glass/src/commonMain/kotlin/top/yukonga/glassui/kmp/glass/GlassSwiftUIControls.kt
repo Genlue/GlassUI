@@ -67,9 +67,13 @@ import kotlinx.coroutines.delay
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.blur.Backdrop
 import top.yukonga.glassui.kmp.material.GlassSurfaceRole
+import top.yukonga.glassui.kmp.material.BorderRole
+import top.yukonga.glassui.kmp.material.ComponentStyleResolver
+import top.yukonga.glassui.kmp.material.ContrastPreference
 import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
+import top.yukonga.glassui.kmp.material.LocalColorEnvironment
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
 import top.yukonga.glassui.kmp.theme.GlassTheme
 
@@ -84,9 +88,13 @@ fun GlassCheckbox(
     modifier: Modifier = Modifier,
     label: String? = null,
     enabled: Boolean = true,
-    accentColor: Color = GlassTheme.colorScheme.primary,
+    accentColor: Color = Color.Unspecified,
 ) {
     val isDark = isGlassDarkTheme()
+    val colorEnv = LocalColorEnvironment.current
+    val highContrast = colorEnv.contrast == ContrastPreference.Increased
+    val resolvedAccent = if (accentColor != Color.Unspecified) accentColor else colorEnv.effectiveTint()
+    val checkInk = remember(resolvedAccent) { ComponentStyleResolver.bestContrastForeground(resolvedAccent) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val boxScale by animateFloatAsState(
@@ -100,14 +108,15 @@ fun GlassCheckbox(
         label = "checkboxProgress",
     )
     val boxBg by animateColorAsState(
-        targetValue = if (checked) accentColor else if (isDark) Color.White.copy(alpha = 0.06f) else Color.White,
+        targetValue = if (checked) resolvedAccent else if (isDark) Color.White.copy(alpha = 0.06f) else Color.White,
         animationSpec = GlassMotion.smooth(0.16f),
         label = "checkboxBg",
     )
     val borderColor by animateColorAsState(
         targetValue = when {
-            checked -> accentColor
-            pressed && enabled -> accentColor.copy(alpha = 0.65f)
+            highContrast -> colorEnv.border(BorderRole.StrongBorder)
+            checked -> resolvedAccent
+            pressed && enabled -> resolvedAccent.copy(alpha = 0.65f)
             else -> LiquidGlassTokens.secondaryInk(isDark).copy(alpha = 0.38f)
         },
         animationSpec = GlassMotion.smooth(0.16f),
@@ -160,7 +169,7 @@ fun GlassCheckbox(
                     }
                     drawPath(
                         path = path,
-                        color = Color.White,
+                        color = checkInk,
                         style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
                 }
@@ -192,10 +201,13 @@ fun GlassRadioGroup(
     modifier: Modifier = Modifier,
     horizontal: Boolean = false,
     enabled: Boolean = true,
-    accentColor: Color = GlassTheme.colorScheme.primary,
+    accentColor: Color = Color.Unspecified,
 ) {
     if (options.isEmpty()) return
     val isDark = isGlassDarkTheme()
+    val colorEnv = LocalColorEnvironment.current
+    val highContrast = colorEnv.contrast == ContrastPreference.Increased
+    val resolvedAccent = if (accentColor != Color.Unspecified) accentColor else colorEnv.effectiveTint()
     val safeSelected = selectedIndex.coerceIn(0, options.lastIndex)
 
     @Composable
@@ -215,8 +227,9 @@ fun GlassRadioGroup(
         )
         val ringColor by animateColorAsState(
             targetValue = when {
-                selected -> accentColor
-                pressed && enabled -> accentColor.copy(alpha = 0.6f)
+                highContrast -> colorEnv.border(BorderRole.StrongBorder)
+                selected -> resolvedAccent
+                pressed && enabled -> resolvedAccent.copy(alpha = 0.6f)
                 else -> LiquidGlassTokens.secondaryInk(isDark).copy(alpha = 0.4f)
             },
             animationSpec = GlassMotion.smooth(0.16f),
@@ -259,7 +272,7 @@ fun GlassRadioGroup(
                                 scaleY = dotScale
                             }
                             .clip(CircleShape)
-                            .background(accentColor),
+                            .background(resolvedAccent),
                     )
                 }
             }

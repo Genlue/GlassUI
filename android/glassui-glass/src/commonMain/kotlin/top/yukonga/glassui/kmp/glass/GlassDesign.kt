@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.glassui.kmp.basic.Text
 import top.yukonga.glassui.kmp.blur.Backdrop
+import top.yukonga.glassui.kmp.material.DesignContract
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.material.LocalReduceTransparency
 
@@ -51,9 +52,6 @@ enum class GlassSurfaceStyle {
 enum class GlassTopBarTitleAlignment {
     /** SwiftUI 27 default: title is horizontally centered between leading and trailing slots. */
     Center,
-
-    /** Legacy leading title (opt-in only). */
-    Leading,
 }
 
 /**
@@ -64,124 +62,124 @@ enum class GlassTopBarTitleAlignment {
  */
 object GlassType {
 
-    /** Page large title (`NavigationStack` large title): 34 sp ExtraBold. */
+    /** Page large title (`NavigationStack` large title): contract `LargeTitle` (34 sp) ExtraBold. */
     val LargeTitle: TextStyle = TextStyle(
-        fontSize = 34.sp,
+        fontSize = DesignContract.Typography.LargeTitle,
         fontWeight = FontWeight.ExtraBold,
         lineHeight = 40.sp,
         letterSpacing = (-0.4).sp,
     )
 
-    /** Hero / display title: 30 sp Bold. */
+    /** Hero / display title: contract `Title1` (28 sp) Bold. */
     val Title1: TextStyle = TextStyle(
-        fontSize = 30.sp,
+        fontSize = DesignContract.Typography.Title1,
         fontWeight = FontWeight.Bold,
-        lineHeight = 36.sp,
+        lineHeight = 34.sp,
     )
 
-    /** Modal / sheet title: 24 sp Bold. */
+    /** Modal / sheet title: contract `Title2` (22 sp) Bold. */
     val Title2: TextStyle = TextStyle(
-        fontSize = 24.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 30.sp,
-    )
-
-    /** Card title: 20 sp Bold. */
-    val Title3: TextStyle = TextStyle(
-        fontSize = 20.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 26.sp,
-    )
-
-    /** Grouped-section header: 20 sp Bold. */
-    val SectionHeader: TextStyle = TextStyle(
-        fontSize = 20.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 26.sp,
-    )
-
-    /** Headline / emphasized row title: 18 sp Bold. */
-    val Headline: TextStyle = TextStyle(
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 24.sp,
-    )
-
-    /** Inline top-bar title, centered by default: 22 sp Bold. */
-    val TopBarTitle: TextStyle = TextStyle(
-        fontSize = 22.sp,
+        fontSize = DesignContract.Typography.Title2,
         fontWeight = FontWeight.Bold,
         lineHeight = 28.sp,
     )
 
-    /** Body copy: 17 sp Medium. */
-    val Body: TextStyle = TextStyle(
-        fontSize = 17.sp,
-        fontWeight = FontWeight.Medium,
+    /** Card title: contract `Title3` (20 sp) Bold. */
+    val Title3: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Title3,
+        fontWeight = FontWeight.Bold,
+        lineHeight = 26.sp,
+    )
+
+    /** Grouped-section header: contract `Title3` (20 sp) Bold. */
+    val SectionHeader: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Title3,
+        fontWeight = FontWeight.Bold,
+        lineHeight = 26.sp,
+    )
+
+    /** Headline / emphasized row title: contract `Headline` (17 sp) Bold. */
+    val Headline: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Headline,
+        fontWeight = FontWeight.Bold,
         lineHeight = 23.sp,
     )
 
-    /** Control label / list row title: 17 sp SemiBold. */
-    val ControlLabel: TextStyle = TextStyle(
-        fontSize = 17.sp,
-        fontWeight = FontWeight.SemiBold,
-        lineHeight = 22.sp,
-    )
-
-    /** Form value / trailing text: 16 sp Medium. */
-    val Value: TextStyle = TextStyle(
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Medium,
-        lineHeight = 22.sp,
-    )
-
-    /** Button label: 16 sp SemiBold. */
-    val Button: TextStyle = TextStyle(
-        fontSize = 16.sp,
-        fontWeight = FontWeight.SemiBold,
-        lineHeight = 20.sp,
-    )
-
-    /** Subhead / compact control: 15 sp SemiBold. */
-    val Subhead: TextStyle = TextStyle(
-        fontSize = 15.sp,
-        fontWeight = FontWeight.SemiBold,
-        lineHeight = 20.sp,
-    )
-
-    /** Secondary caption / footnote: 13 sp Medium. */
-    val Footnote: TextStyle = TextStyle(
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
-        lineHeight = 18.sp,
-    )
-
-    /** Caption: 12 sp Medium. */
-    val Caption: TextStyle = TextStyle(
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        lineHeight = 16.sp,
-    )
-
-    /** Tab label: 12 sp SemiBold. */
-    val TabLabel: TextStyle = TextStyle(
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        lineHeight = 15.sp,
-    )
-
-    /** Numeric / badge glyph: 12 sp Bold. */
-    val Badge: TextStyle = TextStyle(
-        fontSize = 12.sp,
+    /** Inline top-bar title, centered by default: contract `Title3` (20 sp) Bold. */
+    val TopBarTitle: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Title3,
         fontWeight = FontWeight.Bold,
+        lineHeight = 26.sp,
+    )
+
+    /** Body copy: contract `Body` (15 sp) Medium. */
+    val Body: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Body,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 21.sp,
+    )
+
+    /** Control label / list row title: contract `Body` (15 sp) SemiBold. */
+    val ControlLabel: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Body,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 20.sp,
+    )
+
+    /** Form value / trailing text: contract `Body` (15 sp) Medium. */
+    val Value: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Body,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 20.sp,
+    )
+
+    /** Button label: contract `Body` (15 sp) SemiBold. */
+    val Button: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Body,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 19.sp,
+    )
+
+    /** Subhead / compact control: contract `Callout` (14 sp) SemiBold. */
+    val Subhead: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Callout,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 19.sp,
+    )
+
+    /** Secondary caption / footnote: contract `Footnote` (12 sp) Medium. */
+    val Footnote: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Footnote,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 17.sp,
+    )
+
+    /** Caption: contract `Caption1` (11 sp) Medium. */
+    val Caption: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Caption1,
+        fontWeight = FontWeight.Medium,
         lineHeight = 15.sp,
     )
 
-    val LargeTitleSize: TextUnit = 34.sp
-    val TitleSize: TextUnit = 24.sp
-    val SectionSize: TextUnit = 20.sp
-    val BodySize: TextUnit = 17.sp
-    val CaptionSize: TextUnit = 12.sp
+    /** Tab label: contract `Caption1` (11 sp) SemiBold. */
+    val TabLabel: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Caption1,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 14.sp,
+    )
+
+    /** Numeric / badge glyph: contract `Caption2` (10 sp) Bold. */
+    val Badge: TextStyle = TextStyle(
+        fontSize = DesignContract.Typography.Caption2,
+        fontWeight = FontWeight.Bold,
+        lineHeight = 13.sp,
+    )
+
+    val LargeTitleSize: TextUnit = DesignContract.Typography.LargeTitle
+    val TitleSize: TextUnit = DesignContract.Typography.Title2
+    val SectionSize: TextUnit = DesignContract.Typography.Title3
+    val BodySize: TextUnit = DesignContract.Typography.Body
+    val CaptionSize: TextUnit = DesignContract.Typography.Caption1
 }
 
 /**

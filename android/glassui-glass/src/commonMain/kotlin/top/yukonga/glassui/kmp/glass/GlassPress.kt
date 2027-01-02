@@ -28,10 +28,10 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 /**
- * Unified AppleGlass press progress (`0f` resting .. `1f` fully compressed) with Windows
- * `PressFeedback` minimum-hold physics: even an instant tap stays compressed for 105 ms before
- * rebounding with the elastic `pressUp` spring. Shared by glassEffect, buttons, FABs and toolbar
- * actions so every interactive surface has identical rhythm.
+ * Unified AppleGlass press progress (`0f` resting .. `1f` fully pressed/swollen) with Windows
+ * `PressFeedback` minimum-hold physics: even an instant tap reaches full press swell (`1.0 -> 1.085`)
+ * and holds for 105 ms before rebounding with the elastic `pressUp` spring. Shared by glassEffect,
+ * buttons, FABs and toolbar actions so every interactive surface has identical rhythm.
  */
 @Composable
 fun rememberGlassPressProgress(

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.glassui.kmp.basic.Text
+import top.yukonga.glassui.kmp.material.DesignContract
 import top.yukonga.glassui.kmp.material.LiquidGlassTokens
 import top.yukonga.glassui.kmp.theme.GlassTheme
 import top.yukonga.glassui.kmp.theme.darkColorScheme
@@ -185,15 +186,15 @@ class GlassDesignLanguageTest {
 
     @Test
     fun typographyAndIconTokensMatchSwiftUI27Scale() {
-        assertEquals(34.sp, GlassType.LargeTitle.fontSize)
+        assertEquals(DesignContract.Typography.LargeTitle, GlassType.LargeTitle.fontSize)
         assertEquals(FontWeight.ExtraBold, GlassType.LargeTitle.fontWeight)
-        assertEquals(20.sp, GlassType.SectionHeader.fontSize)
+        assertEquals(DesignContract.Typography.Title3, GlassType.SectionHeader.fontSize)
         assertEquals(FontWeight.Bold, GlassType.SectionHeader.fontWeight)
-        assertEquals(17.sp, GlassType.Body.fontSize)
+        assertEquals(DesignContract.Typography.Body, GlassType.Body.fontSize)
         assertEquals(FontWeight.SemiBold, GlassType.ControlLabel.fontWeight)
-        assertEquals(22.sp, GlassType.TopBarTitle.fontSize)
+        assertEquals(DesignContract.Typography.Title3, GlassType.TopBarTitle.fontSize)
         assertEquals(FontWeight.Bold, GlassType.TopBarTitle.fontWeight)
-        assertEquals(12.sp, GlassType.Caption.fontSize)
+        assertEquals(DesignContract.Typography.Caption1, GlassType.Caption.fontSize)
 
         assertTrue(GlassIconSize.Toolbar >= 22.dp, "Toolbar icons must be at least 22dp")
         assertTrue(GlassIconSize.ListRow >= 24.dp, "List row leading icons must be at least 24dp")

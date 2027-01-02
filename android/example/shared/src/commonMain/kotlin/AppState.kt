@@ -45,7 +45,7 @@ data class AppState(
 
 const val MIN_GLASS_CLARITY = 0f
 const val MAX_GLASS_CLARITY = 1f
-const val DEFAULT_GLASS_CLARITY = 0.5f
+const val DEFAULT_GLASS_CLARITY = top.yukonga.glassui.kmp.material.DefaultGlassClarity
 
 const val MIN_DENSITY_SCALE = 0.8f
 const val MAX_DENSITY_SCALE = 1.1f

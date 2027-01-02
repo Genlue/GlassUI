@@ -141,7 +141,7 @@ fun GlassSearchField(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                GlassSymbols.Close(color = ink, size = 9.dp, strokeWidth = 1.6.dp)
+                GlassSymbols.Close(color = ink, size = 9.dp)
             }
         }
         if (showMicButton && state.text.isEmpty()) {
@@ -243,7 +243,7 @@ fun GlassSearchField(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                GlassSymbols.Close(color = ink, size = 9.dp, strokeWidth = 1.6.dp)
+                GlassSymbols.Close(color = ink, size = 9.dp)
             }
         }
         if (showMicButton && value.isEmpty()) {

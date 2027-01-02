@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
                 initialPredictiveBack = predictiveBackEnabled,
                 onPredictiveBackChange = onPredictiveBackChange,
                 appearsActive = windowFocused.value,
-                initialGlassClarity = intent.getFloatExtra("shot_clarity", 0.5f),
+                initialGlassClarity = intent.getFloatExtra("shot_clarity", top.yukonga.glassui.kmp.material.DefaultGlassClarity),
                 initialReduceTransparency = intent.getBooleanExtra("shot_reduce", false),
                 initialGlassInactive = intent.getBooleanExtra("shot_inactive", false),
                 initialRoute = when (intent.getStringExtra("shot_page")) {

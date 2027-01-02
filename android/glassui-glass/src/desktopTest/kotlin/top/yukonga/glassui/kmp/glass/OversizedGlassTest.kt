@@ -33,6 +33,7 @@ import top.yukonga.glassui.kmp.blur.drawBackdrop
 import top.yukonga.glassui.kmp.blur.layerBackdrop
 import top.yukonga.glassui.kmp.blur.rememberLayerBackdrop
 import top.yukonga.glassui.kmp.blur.runtimeShaderEffect
+import top.yukonga.glassui.kmp.material.DefaultGlassClarity
 import top.yukonga.glassui.kmp.material.LiquidGlass
 import top.yukonga.glassui.kmp.material.LiquidSquircleShape
 import kotlin.math.abs
@@ -72,7 +73,8 @@ class OversizedGlassTest {
         // while a distant white backdrop stays visible and the tile seam is invisible.
         val farBlack = pixels[100, 90].red
         val farWhite = pixels[2400, 90].red
-        assertTrue(abs(farBlack - 0.5f) <= 0.02f, "AppleGlass clarity veil must apply uniformly: $farBlack")
+        val expectedVeil = 0.24f + (0.76f - 0.24f) * DefaultGlassClarity
+        assertTrue(abs(farBlack - expectedVeil) <= 0.02f, "AppleGlass clarity veil must apply uniformly: $farBlack (expected ~$expectedVeil)")
         assertTrue(farWhite > 0.98f, "The distant white backdrop must show through the glass: $farWhite")
     }
 

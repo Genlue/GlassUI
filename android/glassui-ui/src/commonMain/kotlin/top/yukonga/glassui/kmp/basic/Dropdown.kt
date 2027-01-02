@@ -256,37 +256,6 @@ fun DropdownImpl(
  * @param dialogMode whether the spinner is in dialog mode.
  * @param onSelectedIndexChange the callback to be invoked when the selected index of the spinner is changed.
  */
-@Deprecated(
-    message = "Use DropdownImpl instead. SpinnerItemImpl is a thin alias kept for compatibility.",
-    replaceWith = ReplaceWith(
-        "DropdownImpl(item = entry, optionSize = entryCount, isSelected = isSelected, " +
-            "index = index, dropdownColors = spinnerColors, enabled = entry.enabled, " +
-            "dialogMode = dialogMode, onSelectedIndexChange = onSelectedIndexChange)",
-    ),
-    level = DeprecationLevel.WARNING,
-)
-@Composable
-fun SpinnerItemImpl(
-    entry: DropdownItem,
-    entryCount: Int,
-    isSelected: Boolean,
-    index: Int,
-    spinnerColors: DropdownColors,
-    dialogMode: Boolean = false,
-    onSelectedIndexChange: (Int) -> Unit,
-) {
-    DropdownImpl(
-        item = entry,
-        optionSize = entryCount,
-        isSelected = isSelected,
-        index = index,
-        dropdownColors = spinnerColors,
-        enabled = entry.enabled,
-        dialogMode = dialogMode,
-        onSelectedIndexChange = onSelectedIndexChange,
-    )
-}
-
 /**
  * Colors used by dropdown option rows.
  *
@@ -563,59 +532,3 @@ private val ChevronIconBaseModifier = Modifier
 private val IconCellModifier = Modifier
     .sizeIn(minWidth = DropdownDefaults.IconMinSize, minHeight = DropdownDefaults.IconMinSize)
     .padding(end = DropdownDefaults.IconEndPadding)
-
-@Deprecated(
-    message = "Use DropdownDefaults instead.",
-    replaceWith = ReplaceWith("DropdownDefaults"),
-)
-object SpinnerDefaults {
-    @Composable
-    fun spinnerColors(
-        contentColor: Color = GlassTheme.colorScheme.onSurfaceContainer,
-        summaryColor: Color = GlassTheme.colorScheme.onSurfaceVariantSummary,
-        containerColor: Color = GlassTheme.colorScheme.surfaceContainer,
-        selectedContentColor: Color = GlassTheme.colorScheme.primary,
-        selectedSummaryColor: Color = GlassTheme.colorScheme.primary,
-        selectedContainerColor: Color = GlassTheme.colorScheme.surfaceContainer,
-        selectedIndicatorColor: Color = GlassTheme.colorScheme.primary,
-    ): DropdownColors = DropdownDefaults.dropdownColors(
-        contentColor = contentColor,
-        summaryColor = summaryColor,
-        containerColor = containerColor,
-        selectedContentColor = selectedContentColor,
-        selectedSummaryColor = selectedSummaryColor,
-        selectedContainerColor = selectedContainerColor,
-        selectedIndicatorColor = selectedIndicatorColor,
-    )
-
-    @Composable
-    fun dialogSpinnerColors(
-        contentColor: Color = GlassTheme.colorScheme.onSurfaceContainer,
-        summaryColor: Color = GlassTheme.colorScheme.onSurfaceVariantSummary,
-        containerColor: Color = Color.Transparent,
-        selectedContentColor: Color = GlassTheme.colorScheme.onTertiaryContainer,
-        selectedSummaryColor: Color = GlassTheme.colorScheme.onTertiaryContainer,
-        selectedContainerColor: Color = GlassTheme.colorScheme.tertiaryContainer,
-        selectedIndicatorColor: Color = GlassTheme.colorScheme.onTertiaryContainer,
-    ): DropdownColors = DropdownDefaults.dialogDropdownColors(
-        contentColor = contentColor,
-        summaryColor = summaryColor,
-        containerColor = containerColor,
-        selectedContentColor = selectedContentColor,
-        selectedSummaryColor = selectedSummaryColor,
-        selectedContainerColor = selectedContainerColor,
-        selectedIndicatorColor = selectedIndicatorColor,
-    )
-}
-
-@Deprecated(
-    message = "Use DropdownColors instead.",
-    replaceWith = ReplaceWith("DropdownColors"),
-)
-typealias SpinnerColors = DropdownColors
-
-@Deprecated(
-    message = "Use DropdownItem instead.",
-    replaceWith = ReplaceWith("DropdownItem"),
-)
-typealias SpinnerEntry = DropdownItem

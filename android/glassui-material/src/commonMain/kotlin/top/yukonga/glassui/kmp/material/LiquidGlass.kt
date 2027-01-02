@@ -9,6 +9,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import top.yukonga.glassui.kmp.material.internal.DesignContractGenerated
 import top.yukonga.glassui.kmp.material.internal.GlassTokensGenerated
 
 /**
@@ -29,12 +30,13 @@ val LocalAppearsActive = compositionLocalOf { true }
  * ([LiquidGlassTokens.resolveClarityTint]) together.
  *
  * - `0.0f`: 最通透 — low veil, crisp light blur
- * - `0.5f`: Canonical Regular default (balanced clarity and legibility)
+ * - `0.35f`: Canonical cross-platform default ([DefaultGlassClarity], from `contract.v1.json`)
+ * - `0.5f`: Mathematical neutral scaling point for blur/veil interpolation
  * - `1.0f`: 最浓色 — high-contrast tinted frost (higher veil opacity & heavier blur)
  *
  * Wire it once at the app root (see `GlassUITheme`) so every liquid glass surface follows it.
  */
-val LocalGlassClarity = compositionLocalOf { 0.5f }
+val LocalGlassClarity = compositionLocalOf { DefaultGlassClarity }
 
 /**
  * Mirrors iOS's **Reduce Transparency** accessibility setting.
@@ -73,18 +75,18 @@ object LiquidGlassTokens {
         GlassTokensGenerated.DARK_TINT_A,
     )
 
-    /** Windows `ThemeConfig` solid content palette (page, card, fill, hairline) shared by every screen. */
-    val LightPageBg: Color = Color(0xFFF5F5F7)
-    val DarkPageBg: Color = Color(0xFF111114)
-    val LightCardBg: Color = Color(0xFFFFFFFF)
-    val DarkCardBg: Color = Color(0xFF1B1C20)
-    val LightInspectorBg: Color = Color(0xFFFAFAFC)
-    val DarkInspectorBg: Color = Color(0xFF16171B)
-    val LightFillBg: Color = Color(0x0D000000)
-    val DarkFillBg: Color = Color(0x14FFFFFF)
-    val LightHairline: Color = Color(0x13000000)
-    val DarkHairline: Color = Color(0x16FFFFFF)
-    val CardCornerRadius: Dp = 24.dp
+    /** Solid content palette sourced from `design-contract/contract.v1.json`. */
+    val LightPageBg: Color = DesignContractGenerated.LIGHT_PALETTE.surfaceCanvas
+    val DarkPageBg: Color = DesignContractGenerated.DARK_PALETTE.surfaceCanvas
+    val LightCardBg: Color = DesignContractGenerated.LIGHT_PALETTE.surfacePrimary
+    val DarkCardBg: Color = DesignContractGenerated.DARK_PALETTE.surfacePrimary
+    val LightInspectorBg: Color = DesignContractGenerated.LIGHT_PALETTE.surfaceSecondary
+    val DarkInspectorBg: Color = DesignContractGenerated.DARK_PALETTE.surfaceSecondary
+    val LightFillBg: Color = DesignContractGenerated.LIGHT_PALETTE.fillSecondary
+    val DarkFillBg: Color = DesignContractGenerated.DARK_PALETTE.fillSecondary
+    val LightHairline: Color = DesignContractGenerated.LIGHT_PALETTE.borderSeparator
+    val DarkHairline: Color = DesignContractGenerated.DARK_PALETTE.borderSeparator
+    val CardCornerRadius: Dp = DesignContractGenerated.SHAPE_CARD_RADIUS_DP.dp
 
     /** Outer lens refraction band height & displacement (crisp optical rim without center streaks). */
     val OuterRefractionHeight: Dp = GlassTokensGenerated.OUTER_REFRACTION_HEIGHT_DP.dp
@@ -150,7 +152,8 @@ object LiquidGlassTokens {
     fun cardBackground(isDark: Boolean): Color = if (isDark) DarkCardBg else LightCardBg
 
     @Stable
-    fun cardBorder(isDark: Boolean): Color = if (isDark) Color(0x13FFFFFF) else Color(0x0F000000)
+    fun cardBorder(isDark: Boolean): Color =
+        if (isDark) DesignContractGenerated.DARK_PALETTE.borderSubtle else DesignContractGenerated.LIGHT_PALETTE.borderSubtle
 
     @Stable
     fun inputFill(isDark: Boolean): Color = if (isDark) DarkFillBg else LightFillBg
@@ -167,13 +170,19 @@ object LiquidGlassTokens {
     fun hairline(isDark: Boolean): Color = if (isDark) DarkHairline else LightHairline
 
     @Stable
-    fun primaryInk(isDark: Boolean): Color = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111114)
+    fun primaryInk(isDark: Boolean): Color =
+        if (isDark) DesignContractGenerated.DARK_PALETTE.foregroundBase else DesignContractGenerated.LIGHT_PALETTE.foregroundBase
 
     @Stable
-    fun secondaryInk(isDark: Boolean): Color = if (isDark) Color(0x94EAEAF2) else Color(0x8F1C1C24)
+    fun secondaryInk(isDark: Boolean): Color =
+        primaryInk(isDark).copy(alpha = DesignContractGenerated.FOREGROUND_ALPHA_SECONDARY)
 
-    /** Windows canonical destructive semantic red (`0xEF4444` in `button.rs`, `popovers.rs`, `overlays.rs`, `navigation.rs`). */
-    val DestructiveColor: Color = Color(0xFFEF4444)
+    /** Canonical destructive semantic color sourced from `design-contract/contract.v1.json`. */
+    val DestructiveColor: Color = DesignContractGenerated.LIGHT_PALETTE.statusDanger
+
+    @Stable
+    fun destructiveColor(isDark: Boolean): Color =
+        if (isDark) DesignContractGenerated.DARK_PALETTE.statusDanger else DesignContractGenerated.LIGHT_PALETTE.statusDanger
 
     /** Global selected-row block alpha (`SELECTION_BLOCK_ALPHA = 0.90` in `primitives.rs`). */
     const val SelectionBlockAlpha: Float = 0.90f
@@ -200,7 +209,8 @@ object LiquidGlassTokens {
 
     @Stable
     fun solidFallback(isDark: Boolean): Color =
-        if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+        if (isDark) DesignContractGenerated.DARK_PALETTE.reducedTransparencySurface
+        else DesignContractGenerated.LIGHT_PALETTE.reducedTransparencySurface
 
     @Stable
     fun toggleInactiveTrack(isDark: Boolean): Color =
